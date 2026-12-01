@@ -17,10 +17,11 @@ routine does the work that issue asks for, up to a pull request.
 ## The trigger
 
 - **Scheduled task settings.** Schedule weekly, Monday 8:59 AM,
-  America/New_York. Model: Sonnet 5.5, set explicitly on the task. Push
-  notifications on. Connectors: the GitHub connector only. Repositories:
-  `Adam-S-Daniel/_agent-guidance`, `Adam-S-Daniel/verify-actions-lock` and
-  every repo in [Scope](#scope) the task can attach.
+  America/New_York. Model: Opus 5.5, set explicitly on the task, never left
+  to a default: the run reviews an upstream release diff for changes that
+  could fail a lockfile. Push notifications on. Connectors: the GitHub
+  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 20
+  lockfile repos listed in [Scope](#scope).
 - **Prompt, exactly:**
 
   > Read and follow `docs/routines/lockfile-weekly-check.md` in
@@ -29,9 +30,33 @@ routine does the work that issue asks for, up to a pull request.
 ## Scope
 
 The lockfile repos are every fleet repo, under both owners, whose
-`.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`.
-Take the fleet from `repos.yml` on `main` and a live repo listing of both
-owners, never from memory. Attach each repo with `add_repo` before reading
+`.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
+plus verify-actions-lock itself. On 2026-12-01 there were 20:
+
+- `Adam-S-Daniel/verify-actions-lock`
+- `Adam-S-Daniel/_agent-guidance`
+- `Adam-S-Daniel/4A`
+- `Adam-S-Daniel/acsi-kit`
+- `Adam-S-Daniel/adam-agentskills`
+- `Adam-S-Daniel/adam-agentskills-private`
+- `Adam-S-Daniel/ai-usage-dashboard`
+- `Adam-S-Daniel/claude-memory-map`
+- `Adam-S-Daniel/fastmail-actions`
+- `Adam-S-Daniel/jc`
+- `Adam-S-Daniel/repo-settings`
+- `Adam-S-Daniel/rss-inator`
+- `Adam-S-Daniel/scratch-claude-001`
+- `Adam-S-Daniel/scratch-jules-001`
+- `Adam-S-Daniel/security-alerts`
+- `Adam-S-Daniel/skills-evals`
+- `Adam-S-Daniel/waiting-feed`
+- `Adam-S-Daniel/wsl-automation`
+- `jodidaniel/scratch-claude-002`
+- `jodidaniel/squarespacetemp`
+
+Each run also checks `repos.yml` on `main` and a live repo listing of both
+owners for a repo that gained or lost a lockfile since, and reports it so
+this list can be updated. Attach each repo with `add_repo` before reading
 it; when that fails, read it anonymously (`git ls-remote`, a shallow clone)
 and say which repos you could not read. Never treat a 404 as "gone".
 
@@ -55,11 +80,17 @@ design (ADR 0024).
    `dependabot-auto-merge.yml` sweep merges it once CI passes; one left open
    for more than two days is a finding, with the reason from the sweep's
    latest log.
-3. **Fix what is ours.** On a PR labeled `agent-authored` that is red or
+3. **Fix what is ours.** This step covers only two kinds of open PR in the
+   lockfile repos: lockfile PRs (any PR that changes `actions.lock`,
+   Dependabot's bumps included) and PRs this routine opened (head branch
+   `lockfile-weekly/*`). Skip any PR labeled `agent-working` or
+   `agent-blocked`: another agent holds it. On a PR in scope that is red or
    conflicted: merge the base branch in (never rebase or force-push), keep
    locked-tag pins, regenerate `actions.lock` with `gh actions-lock
    --no-narrow`, run the repo's own tests, push only if they pass, and
-   confirm with `git merge-base --is-ancestor <sha> origin/<branch>`.
+   confirm with `git merge-base --is-ancestor <sha> origin/<branch>`. On a
+   Dependabot PR, comment `@dependabot rebase` instead of pushing: a push to
+   its branch stops Dependabot from maintaining it.
 4. **Adopt a new gh-actions-lock release** once it is at least 7 days old
    and not a prerelease:
    1. Read the diff between the pinned tag and the new one, and name every
@@ -72,7 +103,8 @@ design (ADR 0024).
    3. Run the new binary's `--verify-local` on `main` of every lockfile repo,
       and its full `--verify` wherever the session can read the pinned
       actions. Show that a lockfile with one entry removed fails.
-   4. Open (or update) one verify-actions-lock PR that changes `VERSION` and
+   4. Open (or update) one verify-actions-lock PR, from a branch named
+      `lockfile-weekly/gh-actions-lock-<version>`, that changes `VERSION` and
       `SHA256` in `scripts/install.sh` together, updates the README's pinned
       version and digest, and adds a `CHANGELOG.md` entry headed with the next
       minor version. `self-verify` skips on a PR that changes no workflow
