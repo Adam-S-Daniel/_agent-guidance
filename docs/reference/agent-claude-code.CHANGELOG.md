@@ -45,7 +45,7 @@ window ([process](agent-discrepancy-process.md), last section).
 - [v2.1.333](https://github.com/anthropics/claude-code/releases/tag/v2.1.333), published 2026-11-30T22:30Z (bullet 2.1.333/129)
   > Fixed a plugin skill name running a different skill from one session to the next when two skill folders get the same name, and added a `/plugin` warning that names the folders
 
-**Issues:** PENDING (no label). The fire workflow's comment, if any, is on the issue.
+**Issues:** [_agent-guidance#668](https://github.com/Adam-S-Daniel/_agent-guidance/issues/668) (no label). The fire workflow's comment, if any, is on the issue.
 
 **Prompt-audit sweep:** requested through group 1. Bullet 2.1.333/96 fixes a header (`paths`, `name`) ignored in a skill or rules file with CRLF line endings, and `cms-platform`'s `skills/admin-config-render/SKILL.md` and `skills/editorial-label-audit/SKILL.md` have unquoted globs in their descriptions. Bullet 2.1.333/129 fixes which skill runs when two plugin skill folders share a name. Considered and not counted: 2.1.333/0 (`/code-review` now follows a root `REVIEW.md`; no fleet repo has one), 2.1.333/175 (compaction no longer re-attaches uploaded files and saved tool results; not an instruction file), 2.1.333/130 (tool descriptions refresh on compaction and `/clear`; not an instruction file), and the mod, built-in plugin and spinner changes (the fleet loads no mod; `spinnerVerbs` still shows). No `Prompt-audit sweep trigger:` issue was open at the start of the run ([_agent-guidance#639](https://github.com/Adam-S-Daniel/_agent-guidance/issues/639) is closed).
 
