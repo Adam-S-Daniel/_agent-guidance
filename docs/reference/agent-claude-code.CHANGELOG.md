@@ -30,6 +30,27 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-01 — 2.1.333 through 2.1.333
+
+- **Checked:** 2026-12-01T02:15Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.333](https://github.com/anthropics/claude-code/releases/tag/v2.1.333), published 2026-11-30T22:30Z
+- **Window:** v2.1.333 (published 2026-11-30T22:30Z), the first stable release after v2.1.332: 1 release, 268 bullets (the 2 in group 1 are indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one); the tag page was fetched (HTTP 200) for its publish time.
+- **Repos considered:** 16 of the 17 in `repos.yml` `cron_coverage.fleet` read at the head of their local checkout (`_agent-guidance` 793bb31, `acsi-kit` 4fdcd36, `adam-agentskills` e4f7058, `adam-agentskills-private` 2d4343c, `adamdaniel.ai` b2b2b01, `ai-usage-dashboard` 20630bd, `claude-memory-map` 2d07961, `cms-platform` 9383368, `fastmail-actions` a3ec5c9, `jodidaniel.com` 5c870b9, `repo-settings` 336e2b2, `rss-inator` 53fb936, `security-alerts` 57f4940, `skills-evals` b22a699, `verify-actions-lock` 86d5a75, `wsl-automation` 84aa03e), assessed with a fleet grep; none was re-fetched from the remote this run. `claude-plan-usage-estimator`: its remote head `2ab185f` was read with `git ls-remote`, but it has no local checkout and was not grepped, so its claims stay unassessed until a run can attach it.
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.333](https://github.com/anthropics/claude-code/releases/tag/v2.1.333), published 2026-11-30T22:30Z (bullet 2.1.333/96)
+  > Fixed rules, skills, commands, agents and output styles with Windows line endings ignoring their header (paths, name) when it held an unquoted colon or glob (anthropics/claude-code#80890)
+- [v2.1.333](https://github.com/anthropics/claude-code/releases/tag/v2.1.333), published 2026-11-30T22:30Z (bullet 2.1.333/129)
+  > Fixed a plugin skill name running a different skill from one session to the next when two skill folders get the same name, and added a `/plugin` warning that names the folders
+
+**Issues:** PENDING (no label). The fire workflow's comment, if any, is on the issue.
+
+**Prompt-audit sweep:** requested through group 1. Bullet 2.1.333/96 fixes a header (`paths`, `name`) ignored in a skill or rules file with CRLF line endings, and `cms-platform`'s `skills/admin-config-render/SKILL.md` and `skills/editorial-label-audit/SKILL.md` have unquoted globs in their descriptions. Bullet 2.1.333/129 fixes which skill runs when two plugin skill folders share a name. Considered and not counted: 2.1.333/0 (`/code-review` now follows a root `REVIEW.md`; no fleet repo has one), 2.1.333/175 (compaction no longer re-attaches uploaded files and saved tool results; not an instruction file), 2.1.333/130 (tool descriptions refresh on compaction and `/clear`; not an instruction file), and the mod, built-in plugin and spinner changes (the fleet loads no mod; `spinnerVerbs` still shows). No `Prompt-audit sweep trigger:` issue was open at the start of the run ([_agent-guidance#639](https://github.com/Adam-S-Daniel/_agent-guidance/issues/639) is closed).
+
+No other group met the name-the-surface bar. Considered and dropped: the `--allowedTools` and `--tools` launch change (every fleet call passes one value, such as `--tools ""` or a comma list; `skills-evals`' `removal_review.py` and `retire_skill.py` pass one string); the `claude -p` piped-output wait and the SDK background-command change with `keep_alive` lines (no fleet parser reads stream-json beyond the init event); the `asyncRewake`, `SessionEnd` and `FileChanged` hook fixes (no fleet settings file names them); the plugin marketplace concurrency, optional-dependency and zip-plugin fixes (no fleet doc claims how many sessions may update at once); the Artifact upload limit and the REVIEW.md, PowerShell, memory, CPU and freeze fixes (no fleet doc names them); and all the `[VSCode]`, Windows-only, macOS-only, Bedrock and desktop-app bullets (the fleet uses the terminal and cloud CLI).
+
 ### 2026-11-25 — 2.1.332 through 2.1.332
 
 - **Checked:** 2026-11-25T02:15Z, [release log](https://github.com/anthropics/claude-code/releases)
