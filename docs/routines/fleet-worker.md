@@ -303,7 +303,19 @@ Only a comment whose `author_association` is `OWNER`, `MEMBER` or
 `COLLABORATOR` counts as an existing marker, for both the rebase and the
 recreate marker: anyone can paste a public head sha and the marker into a
 comment, and Dependabot obeys only users with push access, so a stranger's
-comment must never stop the real request.
+comment must never stop the real request. Nor does a comment whose first line
+is not exactly the command: the cloud session's GitHub safety filter inserts
+middle dots (U+00B7) into a bot command (`·@·d·ependabot r·ebase`), so
+Dependabot ignores it
+([#670](https://github.com/Adam-S-Daniel/_agent-guidance/issues/670)).
+
+**Read the comment back after posting it.** If its first line is not exactly
+`@dependabot rebase` (or `@dependabot recreate`), the request was not
+delivered: delete that comment, so its marker stops no later run, do not count
+it under `Dependabot rebase requests` or `Dependabot recreate requests`, and
+list the PR in the summary as `Dependabot request not delivered (altered by
+the GitHub safety filter)` with its link, for the owner to comment by hand.
+Do not re-spell the command to get past the filter.
 
 The marker names the head sha, so a new head gets a new request. On a later
 run, if Dependabot has neither reacted nor rebased, do not post again for that
