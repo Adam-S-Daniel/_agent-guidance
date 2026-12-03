@@ -28012,6 +28012,14 @@ CASES
     git -C "$repo" checkout -q --detach "$base"
     git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m "Add a thing" -m "Captures: skill fan-out"
     sha=$(git -C "$repo" rev-parse HEAD)
+    rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GITHUB_EVENT_NAME=push GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+        bash "$runner" ci "$base" "$sha") >/dev/null 2>"$TEST_DIR/ac-captures.err" </dev/null || rc=$?
+    if [[ $rc -eq 0 ]]; then
+        pass "agent-checks captures-cause: a push run on the default branch does not re-check merged commits"
+    else
+        fail "agent-checks captures-cause: a push run on the default branch does not re-check merged commits — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+    fi
     rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
         AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
         bash "$runner" pre-push origin https://example.com/r.git \

@@ -181,9 +181,9 @@ if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "command
 # agent made it on its own), then `memory` when the lesson came from a memory
 # note. The check reads every commit message in the range and refuses a
 # `Captures:` line without that word; the words are lexical tokens, so a
-# pattern per line is enough. It runs on pre-push and ci: git gives a
-# pre-commit hook no commit message.
-CAPTURES_RE='^[Cc]aptures:[[:space:]]*(check|skill|section)[[:space:]]+[A-Za-z0-9][A-Za-z0-9._-]*[[:space:]]+(asked|approved|unasked)([[:space:]]+memory)?[[:space:]]*$'
+# pattern per line is enough. It runs on pre-push and on ci for a pull
+# request: git gives a pre-commit hook no commit message.
+CAPTURES_RE='^Captures:[[:space:]]*(check|skill|section)[[:space:]]+[A-Za-z0-9][A-Za-z0-9._-]*[[:space:]]+(asked|approved|unasked)([[:space:]]+memory)?[[:space:]]*$'
 
 # check_captures_cause <rev-list args...> — refuse a commit in the range whose
 # Captures trailer does not say who chose the target.
@@ -194,7 +194,7 @@ check_captures_cause() {
     [ -n "$sha" ] || continue
     msg=$(git log -1 --format='%B' "$sha" 2> /dev/null) || continue
     while IFS= read -r line; do
-      case "$line" in [Cc]aptures:*) ;; *) continue ;; esac
+      case "$line" in Captures:*) ;; *) continue ;; esac
       grep -Eq -- "$CAPTURES_RE" <<< "$line" && continue
       case " $bad " in *" ${sha:0:12} "*) ;; *) bad="$bad ${sha:0:12}" ;; esac
     done <<< "$msg"
@@ -1876,7 +1876,12 @@ case "$event" in
     fi
     run_pr_tldr
     run_privacy_ci "$base" "$head"
-    if known_commit "$base"; then
+    # A push to the default branch re-reads commits its pull request already
+    # passed (or that merged before this check existed); a refusal there could
+    # not be fixed by rewording, so only the pull request lane enforces it.
+    if [ "${GITHUB_EVENT_NAME:-}" = push ]; then
+      :
+    elif known_commit "$base"; then
       check_captures_cause "$base..$head"
     else
       check_captures_cause -1 "$head"
