@@ -30,6 +30,20 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-03 — 2.1.335 through 2.1.335
+
+- **Checked:** 2026-12-03T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.335](https://github.com/anthropics/claude-code/releases/tag/v2.1.335), published 2026-12-03T00:17Z
+- **Window:** v2.1.335 (published 2026-12-03T00:17Z), the first stable release after v2.1.334: 1 release, 125 bullets, none indexed (no group). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.335` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` f48c0a4, `acsi-kit` 58ee292, `adam-agentskills` 19309d4, `adam-agentskills-private` 2982362, `adamdaniel.ai` 005e756, `ai-usage-dashboard` 4ab89a7, `claude-memory-map` 065a078, `claude-plan-usage-estimator` 2ab185f, `cms-platform` 0492875, `fastmail-actions` aa1b071, `jodidaniel.com` d1736c9, `repo-settings` 8f16012, `rss-inator` dc14d12, `security-alerts` d727aa0, `skills-evals` 7da0f00, `verify-actions-lock` 86d5a75, `wsl-automation` 7e7707d), and assessed against the local checkouts with a fleet grep.
+
+No group met the name-the-surface bar. Considered and dropped: cloud sessions loading the plugins and mods in a repository's `.claude/skills`, where a hook reaching out of its plugin's folder with `../` fails (the only fleet repos with `.claude/skills` are `adamdaniel.ai` and `acsi-kit`, whose skills hold no plugin manifest and no hooks); plugins fetched during a headless first start that may not load until a later start (the fleet's headless runs use plugins already installed); and the `/claude-api prompt-audit` improvement (not one of the commands the sweep trigger names).
+
+**Prompt-audit sweep:** none. No bullet changes models, `/doctor`, `/skill-doctor` or how instruction files load on a surface the fleet uses (`_agent-guidance#668` is also still open).
+
+**Issues:** none.
+
 ### 2026-12-02 — 2.1.334 through 2.1.334
 
 - **Checked:** 2026-12-02T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)

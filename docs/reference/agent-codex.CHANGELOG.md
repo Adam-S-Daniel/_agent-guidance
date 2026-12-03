@@ -30,6 +30,18 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-03 — 0.173.0 through 0.173.0
+
+- **Checked:** 2026-12-03T02:30Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0), published 2026-12-02T02:16Z
+- **Window:** 0.173.0 (2026-12-02T02:16Z), the first stable release after 0.172.0: 1 stable release, 14 note bullets (new features, bug fixes, documentation, chores) plus a pull request list of 85 entries, none indexed (no group). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC. The 2026-12-02 run saw this tag with no published release; it now has one.
+- **Source text:** the GitHub release list pages 1 and 2 and the tag page; page 1 holds `rust-v0.173.0`, and the previous entry's last version, 0.172.0, is on page 2 of the list.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head (heads as in the Claude Code entry of the same date).
+
+No group met the name-the-surface bar. The notes cover status line alignment, Mermaid and LaTeX rendering in the terminal, MCP connection sharing on by default, `onFailure` blocking for command and MCP tool hooks, `features.daemon_updates` in managed requirements, OAuth discovery for config servers, sidebar previews, pasted image paths and WebSocket error reporting. Considered and dropped: `onFailure` (optional and new; the fleet's Codex hooks in `register-codex-hook.sh` and the `adam-agentskills` harness-agnostic `hooks.json` set no such key, so nothing changes) and the daemon-update switch (`wsl-automation`'s keeper only checks that the `codex app-server ... --managed-daemon` process is alive and does not depend on updates).
+
+**Issues:** none.
+
 ### 2026-11-24 — 0.172.0 through 0.172.0
 
 - **Checked:** 2026-11-24T02:25Z, [release log](https://github.com/openai/codex/releases)
