@@ -30,6 +30,25 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-04 — 2.1.336 through 2.1.336
+
+- **Checked:** 2026-12-04T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.336](https://github.com/anthropics/claude-code/releases/tag/v2.1.336), published 2026-12-03T20:16Z
+- **Window:** v2.1.336 (published 2026-12-03T20:16Z), the first stable release after v2.1.335: 1 release, 182 bullets (the 1 in group 1 is indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.336` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` f48c0a4, `acsi-kit` 459acfc, `adam-agentskills` c74a35d, `adam-agentskills-private` 7e83e7d, `adamdaniel.ai` 8375d2e, `ai-usage-dashboard` 9e7ce77, `claude-memory-map` 065a078, `claude-plan-usage-estimator` 2ab185f, `cms-platform` 66941a8, `fastmail-actions` aa1b071, `jodidaniel.com` 22db617, `repo-settings` 8f16012, `rss-inator` dc14d12, `security-alerts` d727aa0, `skills-evals` f797736, `verify-actions-lock` 86d5a75, `wsl-automation` 7e7707d), and assessed with a fleet grep of the local checkouts.
+
+#### 1. `claude plugin validate --strict` fails a plugin with a `bin/` folder
+
+- [v2.1.336](https://github.com/anthropics/claude-code/releases/tag/v2.1.336), published 2026-12-03T20:16Z (bullet 2.1.336/8)
+  > Added a `claude plugin validate` warning for a plugin with files in its `bin/` folder, which claude.ai refuses; `--strict` now fails on such a plugin
+
+**Issues:** [adam-agentskills#207](https://github.com/Adam-S-Daniel/adam-agentskills/issues/207). `adam-agentskills`' `.github/workflows/ci.yml` runs `claude plugin validate . --strict` on npm-latest Claude Code, and `plugins/adam-coding-local/bin/claude-credit` is a tracked `bin/` file.
+
+**Prompt-audit sweep:** not requested, because one is already open ([_agent-guidance#668](https://github.com/Adam-S-Daniel/_agent-guidance/issues/668)). The only bullets that touch loading are 2.1.336/54 (Stop not ending a turn while some built-in skills still load) and 2.1.336/79 (a plugin's hooks sometimes dropped after `/reload-plugins`); neither changes what instruction, memory or skill files load for a fleet surface, so none would have counted.
+
+No other group met the name-the-surface bar. Considered and dropped: the Enterprise Admin Console settings and sign-in changes (no fleet file sets `allowedAdminConsoleOrgUUIDs`; `forceLoginOrgUUID` appears only in the vendor's own examples); the status line `used_percentage` fix and the new `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS` and `CLAUDE_CODE_WEBFETCH_SILENCE_MS` variables (no fleet file reads or sets them); the `claude plugin update` HTTPS fallback and the `/reload-plugins` hook fix (the fleet's plugin installs are digest-verified by `skills-bootstrap`, not by `plugin update`); the Windows Bash fixes (`wsl-automation` runs Claude inside WSL); the auto mode review change (no new fleet dependency beyond the earlier groups); and the VS Code and Claude Code on the web bullets (not used by the fleet).
+
 ### 2026-12-03 — 2.1.335 through 2.1.335
 
 - **Checked:** 2026-12-03T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
