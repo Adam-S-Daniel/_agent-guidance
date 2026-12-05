@@ -27969,6 +27969,68 @@ test_agent_checks_bump_branch_push() {
     fi
 }
 
+# captures-cause: a commit whose Captures trailer does not say who chose the
+# target (asked, approved or unasked, then optional memory) is refused on
+# pre-push and ci; a full trailer, or no trailer, passes.
+test_agent_checks_captures_cause() {
+    echo ""
+    echo "=== Test: agent-checks refuses a Captures trailer without who chose it ==="
+    local runner="$REPO_ROOT/templates/agent-checks/agent-checks"
+    local repo="$TEST_DIR/ac-captures" zero base sha rc label msg want
+    zero=0000000000000000000000000000000000000000
+    git init -q "$repo"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m base
+    base=$(git -C "$repo" rev-parse HEAD)
+    while IFS='|' read -r label want msg; do
+        git -C "$repo" checkout -q --detach "$base"
+        git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty \
+            -m "Add a thing" -m "$(printf '%b' "$msg")"
+        sha=$(git -C "$repo" rev-parse HEAD)
+        rc=0; (cd "$repo" && env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+            AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+            bash "$runner" ci "$base" "$sha") >/dev/null 2>"$TEST_DIR/ac-captures.err" </dev/null || rc=$?
+        if [[ $want == refuse ]]; then
+            if [[ $rc -eq 1 ]] && grep -qF 'a Captures trailer must say who chose the target' "$TEST_DIR/ac-captures.err"; then
+                pass "agent-checks captures-cause: ci refuses $label"
+            else
+                fail "agent-checks captures-cause: ci refuses $label — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+            fi
+        elif [[ $rc -eq 0 ]]; then
+            pass "agent-checks captures-cause: ci passes $label"
+        else
+            fail "agent-checks captures-cause: ci passes $label — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+        fi
+    done <<'CASES'
+a trailer with no cause word|refuse|Captures: skill fan-out
+a trailer with an unknown cause word|refuse|Captures: check pr-tldr maybe
+memory without a cause word|refuse|Captures: section security memory
+an asked trailer|pass|Captures: check pr-tldr asked
+an approved trailer from memory|pass|Captures: skill fan-out approved memory
+an unasked trailer among other trailers|pass|Agent: claude-code\nCaptures: section security unasked
+a commit with no trailer|pass|Agent: claude-code
+CASES
+    git -C "$repo" checkout -q --detach "$base"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m "Add a thing" -m "Captures: skill fan-out"
+    sha=$(git -C "$repo" rev-parse HEAD)
+    rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GITHUB_EVENT_NAME=push GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+        bash "$runner" ci "$base" "$sha") >/dev/null 2>"$TEST_DIR/ac-captures.err" </dev/null || rc=$?
+    if [[ $rc -eq 0 ]]; then
+        pass "agent-checks captures-cause: a push run on the default branch does not re-check merged commits"
+    else
+        fail "agent-checks captures-cause: a push run on the default branch does not re-check merged commits — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+    fi
+    rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+        bash "$runner" pre-push origin https://example.com/r.git \
+        <<< "refs/heads/work $sha refs/heads/work $zero") >/dev/null 2>"$TEST_DIR/ac-captures.err" || rc=$?
+    if [[ $rc -eq 1 ]] && grep -qF "${sha:0:12}" "$TEST_DIR/ac-captures.err"; then
+        pass "agent-checks captures-cause: pre-push of a new branch refuses the commit and names it"
+    else
+        fail "agent-checks captures-cause: pre-push of a new branch refuses the commit and names it — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+    fi
+}
+
 # agents-md-size: a change that leaves the root AGENTS.md over 32,768 bytes
 # (Codex's project_doc_max_bytes, where it silently truncates) is refused in
 # every event, measured in bytes; a change that does not touch it passes even
@@ -30040,6 +30102,7 @@ GROUP_agent_checks=(
     test_agent_checks_privacy
     test_agent_checks_privacy_ci
     test_agent_checks_bump_branch_push
+    test_agent_checks_captures_cause
     test_agent_checks_agents_md_size
     test_agent_checks_ci_annotation
     test_agent_checks_gha_injection
