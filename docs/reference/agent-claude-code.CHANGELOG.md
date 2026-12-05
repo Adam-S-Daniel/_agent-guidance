@@ -30,6 +30,25 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-05 — 2.1.337 through 2.1.337
+
+- **Checked:** 2026-12-05T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.337](https://github.com/anthropics/claude-code/releases/tag/v2.1.337), published 2026-12-04T19:25Z
+- **Window:** v2.1.337 (published 2026-12-04T19:25Z), the first stable release after v2.1.336: 1 release, 120 bullets (the 1 in group 1 is indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.337` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time and carries the group 1 bullet.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 5e9ac05, `acsi-kit` 9a7ce8f, `adam-agentskills` c74a35d, `adam-agentskills-private` 3f53cc5, `adamdaniel.ai` d5bf38e, `ai-usage-dashboard` 0f1bf23, `claude-memory-map` 065a078, `claude-plan-usage-estimator` 2ab185f, `cms-platform` 60d793c, `fastmail-actions` aa1b071, `jodidaniel.com` 7984606, `repo-settings` 8f16012, `rss-inator` dc14d12, `security-alerts` d727aa0, `skills-evals` af6a76e, `verify-actions-lock` 86d5a75, `wsl-automation` 7e7707d), and assessed with a fleet grep of the local checkouts.
+
+#### 1. `claude -p` exits 1 when auto mode could not check an action
+
+- [v2.1.337](https://github.com/anthropics/claude-code/releases/tag/v2.1.337), published 2026-12-04T19:25Z (bullet 2.1.337/88)
+  > Changed `claude -p` and SDK runs to end with `is_error: true` and exit 1 when auto mode could not check an action; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to opt out
+
+**Issues:** none filed; [wsl-automation#123](https://github.com/Adam-S-Daniel/wsl-automation/issues/123) (open, from the 2026-11-18 entry's group 1) already covers the surface. `wsl-automation`'s `scripts/run-memory-curation.sh` (line 181) runs `claude -p ... --permission-mode auto` and ends with `exit "$rc"`, so a run that auto mode could not check now ends nonzero and logs `exit=1`; `tests/run-memory-curation.test.sh` (line 225) pins that a nonzero claude exit propagates. `skills-evals` runs `claude -p` in auto mode too (`harness/run_eval.py` and `harness/scorers/judge.py`), but already records a nonzero exit or an `is_error` result as an error, so nothing documented there changes.
+
+**Prompt-audit sweep:** not requested, because one is already open ([_agent-guidance#668](https://github.com/Adam-S-Daniel/_agent-guidance/issues/668)). The bullets that touch loading are 2.1.337/46 (the `/plugin` usage page omitting a plugin's skills), 2.1.337/47 (skills from MCP servers, beta), 2.1.337/48 (read-only side chats in the desktop app's Code tab saying CLAUDE.md and rules files were gone) and 2.1.337/78 (an open session loading plugins installed in another terminal or by a SessionStart hook without `/reload-plugins`); none changes which instruction, memory or skill files load for a surface the fleet uses, so none would have counted.
+
+No other group met the name-the-surface bar. Considered and dropped: the `--allowedTools`/`--tools` fix for an old tool name or a bare `*` (no fleet file passes either; the only `--tools` uses pass an empty string); the new `built_in` field in hook MCP server details and the `/plugin install <git address>` addition (no fleet hook or doc reads or claims either); the Enterprise Admin Console sign-in, `allowedMcpServers` and gateway changes (no fleet file sets them); the Windows Bash fixes (`wsl-automation` runs Claude inside WSL); the auto mode wording and self-hosted runner changes (no fleet dependency beyond group 1); and the VS Code, desktop app and mod bullets (not used by the fleet).
+
 ### 2026-12-04 — 2.1.336 through 2.1.336
 
 - **Checked:** 2026-12-04T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
