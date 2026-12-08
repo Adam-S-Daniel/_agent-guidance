@@ -41,6 +41,8 @@ read; only in replies to the user.
 <!-- END MANAGED SECTION -->
 ## Repo-specific additions
 
+- Adding a workflow, changing a workflow's steps or triggers, or moving a file a workflow depends on: run `/adam-coding-anywhere:workflow-path-audit` first, and keep each `pull_request`/`push` workflow's salient-path filter (and any table of them in this file) current.
+
 **`AGENTS.md` in this repo is a generated artifact.** Everything above the marker
 is `scripts/build-agents-md.sh` output. By default (`AGENTS_MD_MODE=stub`, which
 the header's `Mode: stub` line records) that is `agents-md/stub.md`: the pointer,
