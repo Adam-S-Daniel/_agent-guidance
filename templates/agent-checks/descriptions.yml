@@ -1,0 +1,23 @@
+# What each agent-checks check enforces, in one plain sentence, keyed by the
+# check's id in the runner beside this file (`note_ran <id>`, `lesson_checks`).
+# The Improvement Loop Explorer (skills-evals) shows this text on each check's
+# page. scripts/check-agent-check-descriptions.js fails CI when a check id has
+# no entry here, or an entry names no check, so a new check cannot ship
+# without its description. Not delivered to consumer repos.
+checks:
+  agents-md-size: Refuses a commit that grows the root AGENTS.md past the byte limit where Codex silently cuts off project instructions.
+  bump-branch-push: Refuses a push to the skills.lock bumper's own branch, where one extra commit would strand its pull request and break its later runs.
+  captures-cause: Refuses a commit whose Captures trailer does not say who chose the target (asked, approved or unasked), so the explorer can tell what the owner asked for from what agents made on their own.
+  dated-phrasing: Warns, and never refuses, when Markdown that agents load as instructions holds dated history or phrasing relative to a migration.
+  gha-template-injection: Refuses a workflow that pastes a ${{ }} expression an outsider can steer straight into a run or script block, where its value could run as code.
+  lesson-memory-485-1: Refuses a guidance eval fixture scored by a command_succeeds check, which fails in every arm inside the eval containers and so can never tell the arms apart.
+  local-identity: Refuses a file that holds this computer's account name in a home-directory path, or its hostname, because a public repo ships it to everyone who clones it.
+  persistent-delete: Refuses a push that deletes a persistent/* branch, which outlives its pull requests and holds data such as results and usage records.
+  pr-tldr: In CI, fails a pull request whose description does not open with a TLDR heading and text under it.
+  privacy: Refuses a push whose branch name or commit messages hold this computer's account name, its hostname or a term on the privacy denylist, because they stay public for good; in CI it scans the pull request's commits for denylisted terms.
+  push-to-default: Refuses a push straight to a default branch, which takes changes only through pull requests.
+  repo-local: Runs a repo's own checks (.agent-checks/local.sh) and refuses when they do.
+  rules-dir: Refuses path-scoped rules files (.claude/rules/), which only one tool reads; the rule belongs in AGENTS.md, a skill or a check.
+  secret-file: Refuses a file that looks like a secret or credential file, because git history in a public repo is public.
+  skill-shell: Refuses a skill line that would run a shell command the moment the skill loads, before anyone reads it.
+  staged-index: Refuses a push while staged changes sit in no commit, so a commit a hook refused cannot slip out with the one before it.
