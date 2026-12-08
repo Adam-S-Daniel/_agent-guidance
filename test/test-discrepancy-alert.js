@@ -146,7 +146,11 @@ test("parseEntries: regression — the real agent-claude-code.DISCREPANCIES.md p
   const text = fs.readFileSync(p, "utf8");
   const entries = parseEntries(text);
   assert.ok(entries.length >= 1);
-  assert.equal(entries[0].heading, "2026-11-08 — A repo's own skills never load after `cd` into it from a multi-repo parent folder");
+  // New entries go on top, so look the long-standing entry up by heading, not by position.
+  assert.ok(
+    entries.some((e) => e.heading === "2026-11-08 — A repo's own skills never load after `cd` into it from a multi-repo parent folder"),
+    "the 2026-11-08 entry parses",
+  );
   for (const e of entries) {
     assert.match(e.heading, /^\d{4}-\d{2}-\d{2} — /, `entry heading ${e.heading}`);
     assert.ok(!e.heading.includes("YYYY"), "the template inside the code fence is not an entry");
