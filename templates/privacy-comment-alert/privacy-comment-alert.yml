@@ -28,7 +28,10 @@
 # Bot authors are scanned: this workflow writes no comment, so it cannot loop,
 # and an agent that posts the term is exactly the leak this exists to catch.
 name: privacy-comment-alert
-run-name: "${{ github.event_name }} ${{ github.event.action }}"
+# The run-name branches on the trigger, so runs from the four events never share
+# one title (cms-platform's workflow-run-name lint asks for that). It reads
+# only the event name and action, never the text.
+run-name: "${{ github.event_name == 'issues' && 'Issue' || github.event_name == 'issue_comment' && 'Comment' || github.event_name == 'pull_request_review' && 'Review' || 'Review comment' }} ${{ github.event.action }}"
 
 on:
   issue_comment:
@@ -44,13 +47,20 @@ permissions:
   contents: read
 
 jobs:
-  scan:
+  # NOT `scan`: in cms-platform `scan / scan` is the secrets scan's required
+  # context, and a job named `scan` there would publish a bare `scan` too.
+  privacy-comment-alert:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: .githooks
           persist-credentials: false
+      # Pin the interpreter: the runner image's python3 changes with the image
+      # (Ubuntu 26.04 from 2026-10-19, actions/runner-images#14748).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
       - name: Scan the event text for a denylisted term
         id: scan
         env:
