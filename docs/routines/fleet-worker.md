@@ -529,7 +529,9 @@ here holds, each read fresh:
      renamed. One the narrow rule can take stays under the narrow rule
      alone. For such a fix, the review below also applies every condition
      step 2a's `CLEAN` requires, and item 6's exit 2 parks it as
-     step 2c does instead of sending it to the owner
+     step 2c does instead of sending it to the owner, except that for a
+     cross-repo issue (below) it only comments on the issue which findings
+     were held, and never closes it or changes its labels
      ([ADR 0045, addendum](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md#addendum-2026-12-08)).
      Its issue is issue `<n>` from the branch name, and the first line of
      the body after the `## TLDR` section must be
@@ -659,8 +661,9 @@ worker: an agent-made change that passed CI and an independent review (ADR
 `agent/issue-*` PR, handle its issue as step 2b does: for `Closes`, confirm
 the issue closed; for `Refs`, unless it carries `on-hold`, swap
 `agent-working` for `agent-ready` and comment which findings the merged PR
-fixed. For a cross-repo issue, only comment which findings the merged PR
-fixed and leave its labels alone. A merge the API refuses, a `FINDINGS`
+fixed. For a cross-repo `Refs` issue, only comment which findings the merged PR
+fixed and leave its labels alone; a cross-repo `Closes` issue is still
+confirmed closed. A merge the API refuses, a `FINDINGS`
 review, a hook pin bump that fails item 1's checks, a failed item 5, or
 item 6's exit 2 (except a sweep or memory-promotion fix, which step 2c
 parks) goes to the owner under step 3.

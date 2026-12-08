@@ -76,7 +76,9 @@ step 2d. It gets step 2d's full review plus every condition step 2a's
 each `Correctness fix:` line is of the class it names, and for a memory
 promotion, no personal data and nothing the file already says).
 When the eval-protection gate refuses one, step 2c parks it, as it would
-under the narrow rule, instead of sending it to the owner. A fix the narrow
+under the narrow rule, instead of sending it to the owner, except that for a cross-repo issue
+it only comments which findings were held and never closes the issue or
+changes its labels. A fix the narrow
 rule can take stays under that rule alone, so this widens nothing for the
 instruction-text fixes the narrow rule was built for. These PRs stay with
 the loop role, which already handles their issues; this amends the role
