@@ -2,7 +2,9 @@
 
 **Status:** Accepted (2026-11-15). Splits the single task of
 [0025](0025-a-cloud-fleet-worker-merges-narrow-instruction-fixes.md); the
-merge rules of 0028, 0041, 0044 and 0045 are unchanged.
+merge rules of 0028, 0041, 0044 and 0045 are unchanged. Amended by 0045's
+addendum (2026-12-08): a sweep or memory-promotion fix that step 2d takes
+belongs to the loop role.
 
 ## Context
 
