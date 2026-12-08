@@ -295,8 +295,14 @@ and comments the merged PRs, so this run's step 3 does only the findings no
 merged PR fixed. That swap no longer depends on the fleet worker being the
 one that merged: a `Refs` PR merged by the owner or a project thread used to
 strand its issue for good (wsl-automation#120, 2026-11-18). Fixture-request
-issues (`needs-fixtures`, `needs-harder-fixtures`) are skipped: skills-evals'
-sweep closes them.
+issues (`needs-fixtures`, `needs-harder-fixtures`) are released, not requeued:
+the script removes `agent-working` and does not add `agent-ready`, because
+the issue pass runs right after it and would take the issue again before the
+weekly sweep judged whether its need is met. skills-evals'
+`work_item_issues.py` never closes or refreshes an issue labeled
+`agent-working`, so nothing else would release it. The sweep then closes the
+issue if the need is gone, or labels it `agent-ready` if the need still
+stands, and only then does the worker take it again.
 
 Any other issue labeled `agent-working` with no linked open PR for more than
 24 hours (the script's `stale` and `closes-open` rows) is reported in the

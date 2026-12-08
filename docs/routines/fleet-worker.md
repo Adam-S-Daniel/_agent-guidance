@@ -868,7 +868,9 @@ First hand back half-done claims: run
 `SYNC_OWNERS="<the owners above>" node scripts/stale-claims.js --apply` from
 this repo's checkout ([`agent-issue-worker.md`](../reference/agent-issue-worker.md),
 "Stale claims"). It requeues every `agent-working` issue whose `Refs` PR
-merged, whoever merged it, so the candidate list below includes them. Its
+merged, whoever merged it, so the candidate list below includes them, except
+fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`), whose claim
+it only releases (no `agent-ready`) for skills-evals' weekly sweep to judge. Its
 `stale` and `closes-open` rows go in the summary as stale claims; an exit 1
 is noted in the summary and the pass goes on.
 
