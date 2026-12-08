@@ -15,20 +15,29 @@
  * the issue pass skips such an issue forever: wsl-automation#120 sat that way
  * from 2026-11-18. This makes the swap depend on the merge, not on who merged.
  *
- * Fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`) get no
- * special case. An earlier version skipped them as `sweep-owned`, assuming
- * skills-evals' scripts/work_item_issues.py closes such an issue when its need
- * is met. That was wrong for a claimed issue: work_item_issues.py never closes
- * or refreshes an issue labeled `agent-working`, so once a worker claimed one
- * and its Refs PR merged, neither side touched it again (skills-evals#1212,
- * #1203, #1198 and a dozen more sat open for weeks). They are requeued like any
- * other issue; the weekly sweep then closes the issue if the need is gone, or
- * the worker takes it again if the need still stands.
+ * Fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`) are
+ * RELEASED, not requeued. An earlier version skipped them as `sweep-owned`,
+ * assuming skills-evals' scripts/work_item_issues.py closes such an issue when
+ * its need is met. That was wrong for a claimed issue: work_item_issues.py
+ * never closes or refreshes an issue labeled `agent-working`, so once a worker
+ * claimed one and its Refs PR merged, neither side touched it again
+ * (skills-evals#1212, #1203, #1198 and a dozen more sat open for weeks).
+ * Requeueing them (adding `agent-ready`) would be just as wrong: this script
+ * runs at the start of the issue pass, so the worker would take the issue
+ * again in the same run, before the weekly sweep judged whether its need is
+ * met, and fixture work would duplicate every run. So the claim is released
+ * (`agent-working` removed, `agent-ready` NOT added) and the sweep decides:
+ * it closes the issue if the need is gone, or labels it `agent-ready` if the
+ * need still stands (skills-evals' work_item_issues.py), and only then does
+ * the worker take it again.
  *
  * Classification of each open `agent-working` issue in a fleet repo (classify):
  *   hold         the issue or a linked PR carries `on-hold`: report only.
- *   in-progress  a linked PR is open.
- *   requeue      no linked PR is open, and a PR that says `Refs` for this
+ *   in-progress  a linked PR is open (sweep-owned issues included).
+ *   release      a SWEEP_OWNED label, no linked PR is open, and a Refs PR
+ *                merged after the latest claim: remove `agent-working` only
+ *                and comment the merged PRs, for the weekly sweep to judge.
+ *   requeue      not sweep-owned, no linked PR is open, and a PR that says `Refs` for this
  *                issue merged after the issue's latest `agent-working` label:
  *                swap `agent-working` for `agent-ready` and comment the
  *                merged PRs, so a later issue pass does only what is left
@@ -61,8 +70,10 @@ const { execFileSync } = require("node:child_process");
 const CLAIM = "agent-working";
 const READY = "agent-ready";
 const HOLD = "on-hold";
+const SWEEP_OWNED = ["needs-fixtures", "needs-harder-fixtures"];
 const STALE_MS = 24 * 60 * 60 * 1000;
 const MARKER = "<!-- fleet-worker: refs-requeued -->";
+const RELEASE_MARKER = "<!-- fleet-worker: refs-released -->";
 const SIGNATURE = "<sub>🤖 Written by Claude Code on behalf of @Adam-S-Daniel</sub>";
 
 function escapeRe(s) {
@@ -136,9 +147,12 @@ function classify(issue, timeline, now) {
   const tagged = merged.map((p) => ({ p, ...references(p.body, p.repo, issue.repo, issue.number) }));
   const refsAfterClaim = tagged.filter((t) => t.refs && !t.closes && Date.parse(t.p.merged_at) > claimMs);
   if (refsAfterClaim.length) {
+    const owned = SWEEP_OWNED.some((l) => labels.includes(l));
     return {
-      action: "requeue",
-      reason: "a Refs PR merged after the claim and none is open",
+      action: owned ? "release" : "requeue",
+      reason: owned
+        ? "a Refs PR merged after the claim and none is open; the sweep owns this issue's need"
+        : "a Refs PR merged after the claim and none is open",
       prs: refsAfterClaim.map((t) => brief(t.p)),
     };
   }
@@ -155,6 +169,11 @@ function classify(issue, timeline, now) {
 function requeueComment(prs) {
   const list = prs.map((p) => `- ${p.url || `${p.repo}#${p.number}`}`).join("\n");
   return `${MARKER}\nRequeued by the fleet worker: these \`Refs\` PRs merged and no PR for this issue is open, so the rest of its findings go back to the issue pass (\`agent-working\` swapped for \`agent-ready\`). The next pass does only what no merged PR fixed, and closes the issue as completed if nothing is left.\n\n${list}\n\n${SIGNATURE}`;
+}
+
+function releaseComment(prs) {
+  const list = prs.map((p) => `- ${p.url || `${p.repo}#${p.number}`}`).join("\n");
+  return `${RELEASE_MARKER}\nClaim released by the fleet worker: these \`Refs\` PRs merged and no PR for this issue is open. \`agent-working\` was removed and \`agent-ready\` was not added, so the weekly sweep judges whether the fixture need is met: it closes the issue if so, and marks it \`agent-ready\` if the need still stands.\n\n${list}\n\n${SIGNATURE}`;
 }
 
 function defaultGh(args) {
@@ -192,13 +211,13 @@ function timelineOf(gh, repo, number) {
 
 // Re-reads the issue's labels just before writing; refuses on on-hold or a
 // claim that is already gone (another run got there first).
-function applyRequeue(gh, issue, prs) {
+function applyRequeue(gh, issue, prs, release = false) {
   const fresh = ghJson(gh, ["api", `repos/${issue.repo}/issues/${issue.number}`]);
   const labels = labelNames(fresh.labels);
   if (fresh.state !== "open" || labels.includes(HOLD) || !labels.includes(CLAIM)) return false;
   gh(["api", "-X", "DELETE", `repos/${issue.repo}/issues/${issue.number}/labels/${CLAIM}`]);
-  gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/labels`, "-f", `labels[]=${READY}`]);
-  gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/comments`, "-f", `body=${requeueComment(prs)}`]);
+  if (!release) gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/labels`, "-f", `labels[]=${READY}`]);
+  gh(["api", "-X", "POST", `repos/${issue.repo}/issues/${issue.number}/comments`, "-f", `body=${release ? releaseComment(prs) : requeueComment(prs)}`]);
   return true;
 }
 
@@ -210,7 +229,9 @@ function run({ gh = defaultGh, owners, fleet, now, apply }) {
   for (const issue of issues) {
     const verdict = classify(issue, timelineOf(gh, issue.repo, issue.number), now);
     const row = { repo: issue.repo, number: issue.number, title: issue.title, ...verdict, applied: false };
-    if (apply && verdict.action === "requeue") row.applied = applyRequeue(gh, issue, verdict.prs);
+    if (apply && (verdict.action === "requeue" || verdict.action === "release")) {
+      row.applied = applyRequeue(gh, issue, verdict.prs, verdict.action === "release");
+    }
     results.push(row);
   }
   return { issues: results };
@@ -252,6 +273,6 @@ function main() {
   }
 }
 
-module.exports = { classify, references, linkedPrs, claimedAt, requeueComment, run, parseArgs, MARKER };
+module.exports = { classify, references, linkedPrs, claimedAt, requeueComment, releaseComment, run, parseArgs, MARKER, RELEASE_MARKER, SWEEP_OWNED };
 
 if (require.main === module) process.exitCode = main();
