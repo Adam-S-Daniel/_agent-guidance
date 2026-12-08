@@ -21765,14 +21765,15 @@ test_agents_md_size_budget() {
     # STUB mode, which is what all 19 repos are on. The stub is loaded once
     # per attached repo on every model call, so a five-repo session pays for
     # it five times (_agent-guidance#473). The floor lives in base.md, the
-    # installed user-memory block; the stub keeps only the verdict pointer and
-    # the irreversible rules. 2048 holds it near the ~1 KB that design chose.
+    # installed user-memory block; the stub keeps only the irreversible rules,
+    # the first-reply check and a pointer to the contributor file (ADR 0052).
+    # 1536 holds it near the ~1.2 KB that design reached.
     local stub_bytes
     stub_bytes=$("$REPO_ROOT/scripts/build-agents-md.sh" | wc -c | tr -d ' ')
-    if [[ "$stub_bytes" -le 2048 ]]; then
-        pass "size budget: stub build is $stub_bytes bytes (<= 2048)"
+    if [[ "$stub_bytes" -le 1536 ]]; then
+        pass "size budget: stub build is $stub_bytes bytes (<= 1536)"
     else
-        fail "size budget: stub build is $stub_bytes bytes, over 2048 — agents-md/stub.md is the always-on floor in every repo"
+        fail "size budget: stub build is $stub_bytes bytes, over 1536 — agents-md/stub.md is the always-on floor in every repo"
     fi
 }
 
