@@ -1,6 +1,7 @@
 # 0045 — The fleet worker merges its own reviewed issue fixes
 
-**Status:** Accepted (2026-11-15). Widens
+**Status:** Accepted (2026-11-15); widened by the addendum below
+(2026-12-08). Widens
 [0041](0041-the-fleet-worker-merges-reviewed-agent-made-changes.md) to the
 issue worker's own PRs.
 
@@ -53,3 +54,42 @@ the stricter check for them.
   one revert undoes, and the next health audit.
 - The cms-platform-managed repos stay excluded, as in 0041: a merge there
   publishes the live site.
+
+## Addendum (2026-12-08)
+
+Two green, reviewed PRs from the 2026-11-25 maintenance run had no rule
+that let the worker merge them
+([`_agent-guidance` #647](https://github.com/Adam-S-Daniel/_agent-guidance/issues/647)):
+a memory-promotion fix whose right home was a repo doc, outside the narrow
+rule's file list, and a fix on an `agent/issue-621-*` branch in another
+repo that refers to a `_agent-guidance` issue the owner had allowed to be
+worked across the fleet. Step 2d excluded the first by its issue's kind and
+the second by its issue's repo, so both waited for the owner, and four to
+six more like them waited by 2026-12-08. The owner asked for the change on
+2026-12-08.
+
+**Decision.** A sweep or memory-promotion fix that the narrow rule cannot
+take, because a changed file falls outside its list, a file is deleted or
+renamed, or its issue is in another repo, is an agent-made change under
+step 2d. It gets step 2d's full review plus step 2a's requirements for its
+issue's kind (each hunk adds or fixes something the issue lists; for a
+memory promotion, no personal data and nothing the file already says).
+When the eval-protection gate refuses one, step 2c parks it, as it would
+under the narrow rule, instead of sending it to the owner. A fix the narrow
+rule can take stays under that rule alone, so this widens nothing for the
+instruction-text fixes the narrow rule was built for. These PRs stay with
+the loop role, which already handles their issues.
+
+Any step 2d PR may also name its issue in another fleet repo, when the
+issue is in `_agent-guidance` and its body names the PR's repo, or when it
+has an unmarked comment from `Adam-S-Daniel` allowing it to be worked in
+other repos. The issue number must still match the branch. Every agent
+session posts as `Adam-S-Daniel`, and only the fleet's write hook adds the
+agent marker, so the comment test is a pointer to the issue the change
+fixes, not the authority to merge it: the review, the checks and the
+refusal list still decide.
+
+**Consequences.** Kept as they were: the cms-platform-managed repos stay
+out, a change that widens merge or push authority or touches a plugin
+runtime still goes to the owner, and fleet guidance still waits for its
+merge window.

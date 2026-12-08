@@ -114,6 +114,7 @@ role applies to a run of either role, to the steps it runs.
 | PR pass step 1 (bring up to date) and 1b (Dependabot) | no | yes, for every PR |
 | PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes | no |
 | Step 2d, the hook pin bump | yes | no |
+| Step 2d, a sweep or memory-promotion fix the narrow rule cannot take | yes | no |
 | Step 2d, every other agent-made change | no | yes |
 | Step 2e (skill removals) | yes | no |
 | Step 3 (tell the owner which PRs need him) | the PRs the loop role handles (below), plus failing lesson-check PRs | every other PR |
@@ -519,14 +520,26 @@ here holds, each read fresh:
      `agent-authored`, in a fleet repo other than the three
      cms-platform-managed repos (`cms-platform`, `adamdaniel.ai`,
      `jodidaniel.com`), where a merge publishes the live site. A PR on an
-     `agent/issue-<n>-<slug>` branch is this kind only when its issue is
-     neither a sweep nor a memory-promotion issue (the titles in merge rule
-     item 1): those stay under the narrow rule alone
+     `agent/issue-<n>-<slug>` branch is this kind when its issue is neither
+     a sweep nor a memory-promotion issue (the titles in merge rule item 1)
      ([ADR 0045](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md)).
-     Its issue is issue `<n>` from the branch name, in the PR's own repo,
-     and the first line of the body after the `## TLDR` section must be
+     A sweep or memory-promotion fix is this kind only when the narrow rule
+     cannot take it: its issue is in another repo (below), a changed file
+     falls outside merge rule item 2's list, or a file is deleted or
+     renamed. One the narrow rule can take stays under the narrow rule
+     alone. For such a fix, the review below also applies step 2a's
+     requirements for its issue's kind, and item 6's exit 2 parks it as
+     step 2c does instead of sending it to the owner
+     ([ADR 0045, addendum](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md#addendum-2026-12-08)).
+     Its issue is issue `<n>` from the branch name, and the first line of
+     the body after the `## TLDR` section must be
      `Closes <owner>/<repo>#<n>` or `Refs <owner>/<repo>#<n>` naming that
-     same issue; any other first line, issue or repo goes to the owner. Nor is a PR on a `retire-skill/*` branch:
+     same issue. The issue is in the PR's own repo, or in another fleet repo
+     when either it is in `Adam-S-Daniel/_agent-guidance` and its body names
+     the PR's repo as `<owner>/<repo>`, or it has a comment from
+     `Adam-S-Daniel` that carries no agent marker (`🤖 Written by`) and
+     allows the issue to be worked in other repos. Any other first line,
+     issue or repo goes to the owner. Nor is a PR on a `retire-skill/*` branch:
      only step 2e may merge it. Nor is a PR from a `persistent/*` branch,
      whose routine's own merge gate decides it. Nor is an `agent/lesson-check-<id>` PR or any
      PR with auto-merge armed (`auto_merge` not null): those merge themselves
@@ -563,7 +576,8 @@ here holds, each read fresh:
    on the head that runs the repo's tests concluded `success`. A repo with
    no required CI goes to the owner.
 6. The eval-protection gate (item 7 of the merge rule above) exits 0. Here,
-   exit 2 sends the PR to the owner under step 3; step 2c does not park it.
+   exit 2 sends the PR to the owner under step 3; step 2c does not park it,
+   except a sweep or memory-promotion fix (item 1), which step 2c parks.
    Exit 1 is no decision: do not merge, and retry next run.
 7. The review below, run by this run's own subagent on the current head,
    answered `CLEAN`. A stamp comment already on the PR, from anyone, counts
@@ -840,7 +854,8 @@ A PR **needs the owner** when any of these holds:
   failed step 2d item 5 or step 2e item 4 or 5, a step 2d item 6 or step 2e
   item 7 exit 2, or a refused merge does make it one. Nor is
   a PR held only by merge rule item 7: one it refused is parked (step 2c;
-  a step 2d PR it refused goes to the owner instead),
+  a step 2d PR it refused goes to the owner instead, unless it is a sweep
+  or memory-promotion fix, which is parked),
   and one it could not decide is retried next run. Nor is
   a Decap CMS post that is still a draft or in review (a `decap-cms/draft`
   or `decap-cms/pending_review` label): merging one publishes it, and the
