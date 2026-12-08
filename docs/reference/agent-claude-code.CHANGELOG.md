@@ -30,6 +30,46 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-08 — 2.1.339 through 2.1.339
+
+- **Checked:** 2026-12-08T02:40Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.339](https://github.com/anthropics/claude-code/releases/tag/v2.1.339), published 2026-12-07T21:23Z
+- **Window:** v2.1.339 (published 2026-12-07T21:23Z), the first stable release after v2.1.337: 1 release, 123 bullets (the 2 in group 1 are indexed). Version 2.1.338 has no tag and no changelog section, so it is skipped as a gap. The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.339` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 1da496e, `acsi-kit` 9a7ce8f, `adam-agentskills` c334139, `adam-agentskills-private` 5349a89, `adamdaniel.ai` 4d61ae7, `ai-usage-dashboard` e50f2a6, `claude-memory-map` 46aae80, `claude-plan-usage-estimator` c09d088, `cms-platform` b773f30, `fastmail-actions` eadf3f9, `jodidaniel.com` 58b73db (owner `jodidaniel`), `repo-settings` c5aef7e, `rss-inator` 429e125, `security-alerts` d4bdfc3, `skills-evals` 53f3a79, `verify-actions-lock` 59b533c, `wsl-automation` 1015f77), and assessed with a fleet grep of the local checkouts.
+
+#### 1. Remote Control asks before it turns on; `remoteControlAtStartup` is now an admin setting
+
+- [v2.1.339](https://github.com/anthropics/claude-code/releases/tag/v2.1.339), published 2026-12-07T21:23Z (bullet 2.1.339/53)
+  > Changed Remote Control to ask in the terminal before it turns on by default; admins can still turn it on with `remoteControlAtStartup` in MDM or `managed-settings.json`
+- [v2.1.339](https://github.com/anthropics/claude-code/releases/tag/v2.1.339), published 2026-12-07T21:23Z (bullet 2.1.339/54)
+  > Changed how `disableRemoteControl` is read: to get Remote Control back where it's now off, remove `disableRemoteControl: true` from your settings files
+
+**Issues:** [adam-agentskills#210](https://github.com/Adam-S-Daniel/adam-agentskills/issues/210). `adam-agentskills`' `plugins/adam-coding-local/skills/launch-top-level-claude-session/SKILL.md` (line 198) says Remote Control engages automatically at startup when `remoteControlAtStartup: true` is set in the user's settings, so a launch needs no flag; the quoted change names only MDM and `managed-settings.json` and adds a terminal prompt. `wsl-automation`'s keeper starts `claude rc --spawn same-dir` explicitly (`Start-ClaudeSession.ps1`), which is probably not "by default"; that is named in the issue's checks, not filed separately.
+
+**Prompt-audit sweep:** not requested, because one is already open ([_agent-guidance#668](https://github.com/Adam-S-Daniel/_agent-guidance/issues/668)). One bullet fixes what loads on a surface the fleet uses ("Fixed `CLAUDE.md` imports of Markdown files not loading when a comma or period follows, and `@agent-name` mentions being ignored when a period follows", 2.1.339/28), but the fleet's `CLAUDE.md` files import with `@AGENTS.md` on a line of its own, so it would not have changed what loads; the others that touch loading are the plugin install and `/plugin` changes (2.1.339/57 to 2.1.339/58), which change a prompt or a command, not which files load.
+
+No other group met the name-the-surface bar. Considered and dropped: the auto mode warnings and "ask instead of refuse" changes (2.1.339/5, 2.1.339/6, 2.1.339/55; the fleet's hooks (`github-write-marker.sh`, the memory-home Stop hook) read tool input but none is documented as editing it, and `claude -p` auto mode use is already tracked by [wsl-automation#123](https://github.com/Adam-S-Daniel/wsl-automation/issues/123)); `/btw` now following `promptCacheTtl` (`skills-evals`' `docs/cache-ttl.md` names `promptCacheTtl` but not `/btw`); the HTTP hook and `sandbox.network.allowedDomains` change (no fleet hook is of type `http`; `skills-evals`' `allowedDomains` use is its sandbox for eval arms, not hooks); the worktree removal fix (no fleet file depends on the removal rule); the Stop hook `last_assistant_message` fix and the numeric environment variable unit fix (no fleet file reads `last_assistant_message` or sets such a variable); the scheduled task and routine fixes (the fleet's routines run on claude.ai, and none of its text describes the fixed schedule or resume behavior); the Haiku 5.5 on Bedrock, Vertex and Foundry addition (the fleet uses none of them); the self-hosted runner, VS Code, Windows, mod, Claude Tag and Code Mode bullets (surfaces the fleet does not use).
+
+### 2026-12-05 — 2.1.337 through 2.1.337
+
+- **Checked:** 2026-12-05T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.337](https://github.com/anthropics/claude-code/releases/tag/v2.1.337), published 2026-12-04T19:25Z
+- **Window:** v2.1.337 (published 2026-12-04T19:25Z), the first stable release after v2.1.336: 1 release, 120 bullets (the 1 in group 1 is indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.337` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time and carries the group 1 bullet.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 5e9ac05, `acsi-kit` 9a7ce8f, `adam-agentskills` c74a35d, `adam-agentskills-private` 3f53cc5, `adamdaniel.ai` d5bf38e, `ai-usage-dashboard` 0f1bf23, `claude-memory-map` 065a078, `claude-plan-usage-estimator` 2ab185f, `cms-platform` 60d793c, `fastmail-actions` aa1b071, `jodidaniel.com` 7984606, `repo-settings` 8f16012, `rss-inator` dc14d12, `security-alerts` d727aa0, `skills-evals` af6a76e, `verify-actions-lock` 86d5a75, `wsl-automation` 7e7707d), and assessed with a fleet grep of the local checkouts.
+
+#### 1. `claude -p` exits 1 when auto mode could not check an action
+
+- [v2.1.337](https://github.com/anthropics/claude-code/releases/tag/v2.1.337), published 2026-12-04T19:25Z (bullet 2.1.337/88)
+  > Changed `claude -p` and SDK runs to end with `is_error: true` and exit 1 when auto mode could not check an action; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to opt out
+
+**Issues:** none filed; [wsl-automation#123](https://github.com/Adam-S-Daniel/wsl-automation/issues/123) (open, from the 2026-11-18 entry's group 1) already covers the surface. `wsl-automation`'s `scripts/run-memory-curation.sh` (line 181) runs `claude -p ... --permission-mode auto` and ends with `exit "$rc"`, so a run that auto mode could not check now ends nonzero and logs `exit=1`; `tests/run-memory-curation.test.sh` (line 225) pins that a nonzero claude exit propagates. `skills-evals` runs `claude -p` in auto mode too (`harness/run_eval.py` and `harness/scorers/judge.py`), but already records a nonzero exit or an `is_error` result as an error, so nothing documented there changes.
+
+**Prompt-audit sweep:** not requested, because one is already open ([_agent-guidance#668](https://github.com/Adam-S-Daniel/_agent-guidance/issues/668)). The bullets that touch loading are 2.1.337/46 (the `/plugin` usage page omitting a plugin's skills), 2.1.337/47 (skills from MCP servers, beta), 2.1.337/48 (read-only side chats in the desktop app's Code tab saying CLAUDE.md and rules files were gone) and 2.1.337/78 (an open session loading plugins installed in another terminal or by a SessionStart hook without `/reload-plugins`); none changes which instruction, memory or skill files load for a surface the fleet uses, so none would have counted.
+
+No other group met the name-the-surface bar. Considered and dropped: the `--allowedTools`/`--tools` fix for an old tool name or a bare `*` (no fleet file passes either; the only `--tools` uses pass an empty string); the new `built_in` field in hook MCP server details and the `/plugin install <git address>` addition (no fleet hook or doc reads or claims either); the Enterprise Admin Console sign-in, `allowedMcpServers` and gateway changes (no fleet file sets them); the Windows Bash fixes (`wsl-automation` runs Claude inside WSL); the auto mode wording and self-hosted runner changes (no fleet dependency beyond group 1); and the VS Code, desktop app and mod bullets (not used by the fleet).
+
 ### 2026-12-04 — 2.1.336 through 2.1.336
 
 - **Checked:** 2026-12-04T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
