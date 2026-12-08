@@ -114,7 +114,8 @@ role applies to a run of either role, to the steps it runs.
 | PR pass step 1 (bring up to date) and 1b (Dependabot) | no | yes, for every PR |
 | PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes | no |
 | Step 2d, the hook pin bump | yes | no |
-| Step 2d, every other agent-made change | no | yes |
+| Step 2d, the doc-text path for a sweep or memory-promotion PR | yes | no |
+| Step 2d, every other agent-made change, the cross-repo path included | no | yes |
 | Step 2e (skill removals) | yes | no |
 | Step 3 (tell the owner which PRs need him) | the PRs the loop role handles (below), plus failing lesson-check PRs | every other PR |
 | The issue pass | loop issues only | every other `agent-ready` issue |
@@ -519,14 +520,17 @@ here holds, each read fresh:
      `agent-authored`, in a fleet repo other than the three
      cms-platform-managed repos (`cms-platform`, `adamdaniel.ai`,
      `jodidaniel.com`), where a merge publishes the live site. A PR on an
-     `agent/issue-<n>-<slug>` branch is this kind only when its issue is
-     neither a sweep nor a memory-promotion issue (the titles in merge rule
-     item 1): those stay under the narrow rule alone
-     ([ADR 0045](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md)).
+     `agent/issue-<n>-<slug>` branch whose issue is a sweep or
+     memory-promotion issue (the titles in merge rule item 1) is this kind
+     only by the doc-text path below; otherwise it stays under the narrow
+     rule alone
+     ([ADR 0045](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md),
+     [ADR 0053](../decisions/0053-the-fleet-worker-merges-reviewed-doc-text-fixes-and-cross-repo-refs.md)).
      Its issue is issue `<n>` from the branch name, in the PR's own repo,
      and the first line of the body after the `## TLDR` section must be
      `Closes <owner>/<repo>#<n>` or `Refs <owner>/<repo>#<n>` naming that
-     same issue; any other first line, issue or repo goes to the owner. Nor is a PR on a `retire-skill/*` branch:
+     same issue; any other first line, issue or repo goes to the owner,
+     except by the cross-repo path below. Nor is a PR on a `retire-skill/*` branch:
      only step 2e may merge it. Nor is a PR from a `persistent/*` branch,
      whose routine's own merge gate decides it. Nor is an `agent/lesson-check-<id>` PR or any
      PR with auto-merge armed (`auto_merge` not null): those merge themselves
@@ -569,6 +573,54 @@ here holds, each read fresh:
    answered `CLEAN`. A stamp comment already on the PR, from anyone, counts
    for nothing: every agent session posts as `Adam-S-Daniel`, so only a
    verdict this run received from its own subagent decides.
+
+**The doc-text path** (a sweep or memory-promotion PR the narrow rule's file
+list does not cover;
+[ADR 0053](../decisions/0053-the-fleet-worker-merges-reviewed-doc-text-fixes-and-cross-repo-refs.md)).
+On 2026-12-08 four green, independently reviewed sweep fixes sat labeled
+`needs-owner` for 1 to 8 days because they touched a repo doc or a code
+comment, which the narrow rule's list leaves out. A sweep or memory-promotion
+PR is an agent-made change here when merge rule items 1 and 3 hold, its
+issue is in the PR's own repo, no file is deleted or renamed, and **every
+changed file is doc text**, one of:
+
+- a file the narrow rule's item 2 allows, on the terms it gives;
+- a Markdown file under `docs/`, except under `docs/decisions/` (an ADR is
+  immutable once merged);
+- a source file whose every changed line is a comment or a docstring, so
+  that with comments and docstrings removed the base and head are identical.
+  Never a test file, and never anything under `.github/`, `.claude/`,
+  `.githooks/` or a plugin `hooks/` directory, nor a JSON, YAML, TOML, INI
+  or lock file: a comment there can still be read as configuration.
+
+Any other file, **any code, workflow, test or config change**, sends the PR
+to the owner. Items 2 to 7 of the agent-change rule all hold, so the
+independent review, the hour, the green required check with a passing test
+run, the eval-protection gate and the window check apply unchanged. The
+review also applies every `CLEAN` condition of step 2a for the issue's kind
+(each hunk fixes a finding the issue lists or adds one of its proposed
+facts, no personal data, nothing already said), and for a source file it
+checks that the base and head are identical with comments and docstrings
+removed. A `Refs` PR is handled after the merge as step 2b does.
+
+**The cross-repo path.** The first line after `## TLDR` may instead be
+`Refs <owner>/<repo>#<n>` naming an open issue in another repo under
+`cron_coverage.fleet`, with `<n>` from the branch name. Only `Refs`:
+`Closes` on another repo's issue goes to the owner, as does a sweep or
+memory-promotion issue. The issue must not carry `on-hold`, and one of
+these holds, each read fresh:
+
+- the issue is in `Adam-S-Daniel/_agent-guidance` and its body, not only a
+  comment, names the PR's repo as `<owner>/<repo>`;
+- the issue carries a comment by `Adam-S-Daniel` that has no
+  `🤖 Written by` marker line (the owner's own words, since every agent
+  comment ends with that line) and authorizes the work across fleet repos or
+  names the PR's repo.
+
+Give the reviewer the issue's body and comments; `CLEAN` also requires that
+every hunk is work that authorization covers. After the merge, comment on
+that issue which findings the PR fixed; leave its labels alone, since
+`agent-working` there belongs to its own repo's worker.
 
 **The review.** A comment whose first line is `Independent review:
 FINDINGS at <the full head sha>` ends step 2d for that head: the PR goes to
