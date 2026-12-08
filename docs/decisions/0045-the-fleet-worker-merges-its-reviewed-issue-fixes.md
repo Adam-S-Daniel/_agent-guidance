@@ -71,19 +71,30 @@ six more like them waited by 2026-12-08. The owner asked for the change on
 **Decision.** A sweep or memory-promotion fix that the narrow rule cannot
 take, because a changed file falls outside its list, a file is deleted or
 renamed, or its issue is in another repo, is an agent-made change under
-step 2d. It gets step 2d's full review plus step 2a's requirements for its
-issue's kind (each hunk adds or fixes something the issue lists; for a
-memory promotion, no personal data and nothing the file already says).
+step 2d. It gets step 2d's full review plus every condition step 2a's
+`CLEAN` requires (among them: each hunk fixes a finding the issue lists,
+each `Correctness fix:` line is of the class it names, and for a memory
+promotion, no personal data and nothing the file already says).
 When the eval-protection gate refuses one, step 2c parks it, as it would
 under the narrow rule, instead of sending it to the owner. A fix the narrow
 rule can take stays under that rule alone, so this widens nothing for the
 instruction-text fixes the narrow rule was built for. These PRs stay with
-the loop role, which already handles their issues.
+the loop role, which already handles their issues; this amends the role
+split of [0046](0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md),
+which gave all of step 2d but the hook pin bump to the maintenance role.
 
 Any step 2d PR may also name its issue in another fleet repo, when the
 issue is in `_agent-guidance` and its body names the PR's repo, or when it
-has an unmarked comment from `Adam-S-Daniel` allowing it to be worked in
-other repos. The issue number must still match the branch. Every agent
+has an unmarked comment from `Adam-S-Daniel`, older than the PR, allowing
+it to be worked in the PR's repo or in every fleet repo. The issue number
+must still match the branch, and when the PR's own repo has an issue of
+that number, that issue is the one, so a PR cannot pick which issue it
+claims. The Decision's guard against a sweep fix passing as a regular one
+now rests on that rule and on a new review requirement: every hunk of an
+`agent/issue-*` PR addresses a finding the named issue lists. A cross-repo
+PR uses `Refs` unless the issue names no other repo, and after its merge
+the worker only comments on the issue, leaving its labels alone, since the
+issue may still need work in other repos. Every agent
 session posts as `Adam-S-Daniel`, and only the fleet's write hook adds the
 agent marker, so the comment test is a pointer to the issue the change
 fixes, not the authority to merge it: the review, the checks and the
