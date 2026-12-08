@@ -19,6 +19,7 @@ each is enforced:
 | skills-evals' guidance improvement loop (`eval-guidance-improve/<section>` heads), `routine-guidance-improve-gate.yml` | auto-merge armed at open | skills-evals ADR 0017 |
 | skills-evals' guidance retirement loop (`retire-guidance/<section>` heads), `scripts/retire_skill.py` | auto-merge armed at open | skills-evals ADR 0017 |
 | The fleet worker (`docs/routines/fleet-worker.md`), including lesson-check PRs | merges a reviewed PR; arms auto-merge on lesson-check PRs | this ADR |
+| The article lift routine (`docs/routines/article-lift.md`) | merges its own PR | this ADR: `base-md-merge-window.js` first, else left open |
 | A person | any time | none, by design |
 
 `vendor-changelog-merge.yml` (its gate allowlists only the changelog files),

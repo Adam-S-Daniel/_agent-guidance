@@ -73,6 +73,10 @@ SKILLS_ORPHAN_SIDECAR="${OUTPUT_FILE%.md}-skills-orphans.txt"
 # (ADR 0003 ruled against collapsing them), so each nudge must be able to close
 # while the other stands (_agent-guidance#423).
 CRON_SIDECAR="${OUTPUT_FILE%.md}-cron-unclassified.txt"
+# Plugin copies of the fleet guidance that no longer match their source, one
+# `path (status)` line each, for drift-report.yml's nudge step. Written only
+# when every copy was read, and removed up front: ABSENT concludes nothing.
+PLUGIN_SIDECAR="${OUTPUT_FILE%.md}-plugin-copy-drift.txt"
 MARKER="## Repo-specific additions"
 # Codex's `project_doc_max_bytes` default (codex-rs/core/src/agents_md.rs,
 # codex-cli 0.154.0, measured 2026-09-14). Same constant in
@@ -1609,6 +1613,7 @@ fi
 # Reported, never an exit code, for the reason the classification blocks give.
 FLEET_PLUGIN_REPO="${FLEET_PLUGIN_REPO:-Adam-S-Daniel/adam-agentskills}"
 FLEET_PLUGIN_DIR="plugins/adam-anything-anywhere/hooks/fleet-guidance"
+rm -f "$PLUGIN_SIDECAR"
 plugin_owner="${FLEET_PLUGIN_REPO%%/*}"
 plugin_owner_scanned=false
 for scanned_owner in "${OWNERS[@]}"; do
@@ -1629,6 +1634,8 @@ else
         unset GH_TOKEN || true
     fi
     plugin_drifted=0
+    plugin_unread=0
+    plugin_drift_lines=()
     {
         echo ""
         echo "## Plugin copies of the fleet guidance"
@@ -1650,10 +1657,12 @@ else
             copy_cell="?"
             found="unread"
             plugin_drifted=$((plugin_drifted + 1))
+            plugin_unread=$((plugin_unread + 1))
         elif [[ "$FETCH_FILE_PRESENT" != "yes" ]]; then
             copy_cell="**missing**"
             found="missing"
             plugin_drifted=$((plugin_drifted + 1))
+            plugin_drift_lines+=("$copy_path (missing)")
         else
             found_sha=$(sha256sum "$copy_file")
             found="\`${found_sha:0:8}\`"
@@ -1662,12 +1671,21 @@ else
             else
                 copy_cell="**drifted**"
                 plugin_drifted=$((plugin_drifted + 1))
+                plugin_drift_lines+=("$copy_path (drifted)")
             fi
         fi
         echo "| [\`$copy_path\`](https://github.com/$FLEET_PLUGIN_REPO/blob/HEAD/$copy_path) | \`$source_rel\` | $copy_cell | \`${expected_sha:0:8}\` / $found |" >> "$OUTPUT_FILE"
     done
     rm -f "$WORK_DIR/plugin-copy"
     echo "  $plugin_drifted plugin fleet-guidance copy(ies) not matching their source"
+    # A copy that could not be read is not evidence either way, so the sidecar
+    # is withheld and the workflow's nudge concludes nothing from this run.
+    if [[ "$plugin_unread" -eq 0 ]]; then
+        : > "$PLUGIN_SIDECAR"
+        if [[ "${#plugin_drift_lines[@]}" -gt 0 ]]; then
+            printf '%s\n' "${plugin_drift_lines[@]}" >> "$PLUGIN_SIDECAR"
+        fi
+    fi
 fi
 
 # ── Footer ─────────────────────────────────────────────────────────────────

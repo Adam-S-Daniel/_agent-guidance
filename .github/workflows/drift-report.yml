@@ -419,3 +419,60 @@ jobs:
           else
             gh issue create --title "$ISSUE_TITLE" --label ci --body-file /tmp/orphan-nudge-body.md
           fi
+
+      # The plugin's bundled copies of the fleet guidance, its own issue. The
+      # report has said "drifted" for these since adam-agentskills#113, but a
+      # report nobody opens tells no one (the copy sat stale from Nov 23).
+      # ABSENT concludes nothing: drift-report.sh withholds the sidecar when the
+      # copy's owner is not scanned or a copy could not be read; an EMPTY file
+      # means every copy matched, and closes the issue. The refresh itself is a
+      # plugin runtime change that waits on that repo's review.
+      - name: Nudge on stale plugin copies of the fleet guidance
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIDECAR: drift-report-plugin-copy-drift.txt
+          ISSUE_TITLE: "Plugin copies of the fleet guidance have drifted"
+        run: |
+          set -euo pipefail
+
+          if [[ ! -f "$SIDECAR" ]]; then
+            echo "::warning::$SIDECAR was not written — the plugin copies were not all read this run, so nothing is concluded here"
+            exit 0
+          fi
+
+          existing=$(gh issue list --state open --label half-built-or-broken \
+            --search "$ISSUE_TITLE in:title" --json number,title \
+            --jq "[.[] | select(.title == env.ISSUE_TITLE)] | .[0].number // empty")
+
+          if [[ ! -s "$SIDECAR" ]]; then
+            if [[ -n "$existing" ]]; then
+              gh issue close "$existing" --comment \
+                "Every plugin copy of the fleet guidance matches its source again. Closed by the nightly drift report."
+              echo "closed #$existing — plugin copies match"
+            else
+              echo "plugin copies match, and no open nudge to close"
+            fi
+            exit 0
+          fi
+
+          # Body from a FILE, never an argument: paths come from the report.
+          {
+            echo "Finding-ID: _agent-guidance/plugin-fleet-guidance-copy-drift"
+            echo
+            echo "The nightly drift report found plugin copies that no longer match their source in this repo:"
+            echo
+            sed 's/^/- `/; s/ (/` (/' "$SIDECAR"
+            echo
+            echo "The plugin falls back to its bundled copy when a session cannot fetch the current guidance, so a stale copy silently serves older rules."
+            echo
+            echo "For the fixer: open one refresh pull request in \`Adam-S-Daniel/adam-agentskills\` that copies each listed file verbatim from its source here. That is a plugin runtime change, so it waits for that repo's review and a person's merge. See the drift report's \"Plugin copies of the fleet guidance\" section on the \`persistent/drift-report\` branch for the hashes."
+            echo
+            echo "This issue closes itself on the next nightly run once every copy matches."
+          } > /tmp/plugin-copy-nudge-body.md
+
+          if [[ -n "$existing" ]]; then
+            gh issue edit "$existing" --body-file /tmp/plugin-copy-nudge-body.md
+            echo "updated #$existing"
+          else
+            gh issue create --title "$ISSUE_TITLE" --label half-built-or-broken --label agent-ready --body-file /tmp/plugin-copy-nudge-body.md
+          fi

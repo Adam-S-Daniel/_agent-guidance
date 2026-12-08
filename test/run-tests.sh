@@ -4681,7 +4681,8 @@ test_drift_report_plugin_copies() {
     local dir="plugins/adam-anything-anywhere/hooks/fleet-guidance"
     local rpt="$TEST_DIR/drift-plugin-copy.md"
     local rc expected_sha found_sha
-    rm -rf "$bare" "$work"
+    local side="$TEST_DIR/drift-plugin-copy-plugin-copy-drift.txt"
+    rm -rf "$bare" "$work" "$side"
     mkdir -p "$bare" "$work/$dir"
     git init --bare --initial-branch=main "$bare" >/dev/null 2>&1
     git init --initial-branch=main "$work" >/dev/null 2>&1
@@ -4705,6 +4706,11 @@ test_drift_report_plugin_copies() {
         "plugin copies: a current fleet-memory.sh reads ok"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "0 plugin fleet-guidance copy(ies) not matching" \
         "plugin copies: the run log counts zero when both match"
+    if [[ -f "$side" && ! -s "$side" ]]; then
+        pass "plugin copies: the sidecar is written and empty when both copies match"
+    else
+        fail "plugin copies: the sidecar is written and empty when both copies match"
+    fi
     if [[ "$rc" -eq 0 ]]; then
         pass "plugin copies: the report exits 0"
     else
@@ -4725,6 +4731,10 @@ test_drift_report_plugin_copies() {
         "plugin copies (control): the untouched copy still reads ok"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "1 plugin fleet-guidance copy(ies) not matching" \
         "plugin copies: the run log counts the drifted copy"
+    assert_contains "$side" "$dir/fleet-guidance.md (drifted)" \
+        "plugin copies: the sidecar names the drifted copy for the nudge step"
+    assert_not_contains "$side" "fleet-memory.sh" \
+        "plugin copies (control): the sidecar leaves out the copy that matches"
 
     # A copy that is gone is as stale as one that changed.
     git -C "$work" rm -q "$dir/fleet-memory.sh"
@@ -4732,6 +4742,8 @@ test_drift_report_plugin_copies() {
     run_plugin_copy_report fleetorg/plugin-registry || true
     assert_row_contains "$rpt" "$dir/fleet-memory.sh" "**missing**" \
         "plugin copies: an absent fleet-memory.sh is reported missing"
+    assert_contains "$side" "$dir/fleet-memory.sh (missing)" \
+        "plugin copies: the sidecar names the missing copy"
 
     # An owner this run does not scan is not asked at all: no section, and the
     # log says why. This is what keeps fixture runs off the real repo.
@@ -4740,6 +4752,30 @@ test_drift_report_plugin_copies() {
         "plugin copies: no section when the copy's owner is not scanned"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "not checked: otherorg is not an owner this run scans" \
         "plugin copies: the log says the copies were not checked, and why"
+    if [[ ! -e "$side" ]]; then
+        pass "plugin copies: no sidecar when the owner is not scanned (absent concludes nothing)"
+    else
+        fail "plugin copies: no sidecar when the owner is not scanned (absent concludes nothing)"
+    fi
+
+    # And the workflow reads it. PARSED, never grepped.
+    local wired
+    wired=$(node -e '
+      const YAML = require("yaml"), fs = require("fs");
+      const d = YAML.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const job = Object.values(d.jobs || {})[0];
+      const nudge = (job.steps || []).find(s => (s.env || {}).SIDECAR === "drift-report-plugin-copy-drift.txt");
+      const ok = nudge
+        && /Finding-ID: _agent-guidance\/plugin-fleet-guidance-copy-drift/.test(nudge.run)
+        && /gh issue close/.test(nudge.run) && /gh issue create/.test(nudge.run)
+        && /--label half-built-or-broken --label agent-ready/.test(nudge.run);
+      process.stdout.write(ok ? "yes" : "no");
+    ' "$REPO_ROOT/.github/workflows/drift-report.yml" 2>/dev/null)
+    if [[ "$wired" == "yes" ]]; then
+        pass "plugin copies: drift-report.yml opens, updates and closes one labeled issue from the sidecar"
+    else
+        fail "plugin copies: drift-report.yml opens, updates and closes one labeled issue from the sidecar"
+    fi
     unset -f push_plugin_fixture
 }
 
