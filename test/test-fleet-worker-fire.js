@@ -47,6 +47,7 @@ test('fires on the schedule or by hand, with no permissions, no uses and no inte
     EVERY_VAR: '${{ matrix.every_var }}',
     EVERY_REQUIRED: '${{ matrix.every_required }}',
     FIRE_TEXT: '${{ matrix.text }}',
+    EVALS_REPO: '${{ vars.EVALS_REPO }}',
   });
 });
 
@@ -75,14 +76,15 @@ test('actions.lock lists the workflow with no actions', () => {
 });
 
 // The step's env: with the matrix entry and the three configured values.
-function stepEnv(role, { url, bearer, every }) {
+function stepEnv(role, { url, bearer, every, evals }) {
   const e = entry(role);
   const out = {};
   for (const [name, expr] of Object.entries(step().env)) {
     const lookup = expr.match(/^\$\{\{ (vars|secrets)\[matrix\.(\w+)\] \}\}$/);
     const plain = expr.match(/^\$\{\{ matrix\.(\w+) \}\}$/);
     const named = expr.match(/^\$\{\{ secrets\.(\w+) \}\}$/);
-    if (named) out[name] = named[1] === e.bearer_var ? bearer : 'other-task-value';
+    if (expr === '${{ vars.EVALS_REPO }}') out[name] = evals;
+    else if (named) out[name] = named[1] === e.bearer_var ? bearer : 'other-task-value';
     else if (lookup) out[name] = ({ [e.url_var]: url, [e.bearer_var]: bearer, [e.every_var]: every })[e[lookup[2]]];
     else if (plain) out[name] = e[plain[1]];
     else throw new Error(`unresolved env expression ${expr}`);
@@ -92,7 +94,7 @@ function stepEnv(role, { url, bearer, every }) {
 
 function runFire({ role = 'fleet', url = 'https://api.example.com/fire', bearer = 'placeholder-value', status = 200,
   every = role === 'loop' ? '6' : '', event = 'schedule', line = '20 3,9,15,21 * * *', hour = '9',
-  hold = 'pace_hold=false', gitStatus = 0 } = {}) {
+  hold = 'pace_hold=false', gitStatus = 0, evals = 'Adam-S-Daniel/skills-evals' } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-fire-test-'));
   try {
     const log = path.join(temp, 'calls.jsonl');
@@ -133,7 +135,7 @@ process.exit(2);
     fs.writeFileSync(eventPath, JSON.stringify(event === 'schedule' ? { schedule: line } : {}));
     const result = spawnSync('bash', ['-c', step().run], { encoding: 'utf8', env: {
       PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATUS: String(status),
-      ...stepEnv(role, { url, bearer, every }), GITHUB_EVENT_NAME: event,
+      ...stepEnv(role, { url, bearer, every, evals }), GITHUB_EVENT_NAME: event,
       GITHUB_EVENT_PATH: eventPath, TEST_HOUR: hour, TEST_HOLD: hold, TEST_GIT_LOG: gitLog,
       TEST_GIT_STATUS: String(gitStatus) } });
     const lines = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
@@ -301,6 +303,36 @@ test('LOOP_WORKER_EVERY_HOURS gates scheduled loop fires on the cron line, and a
     assert.equal(curl.length, 0, every);
     assert.ok(result.stdout.includes('LOOP_WORKER_EVERY_HOURS'), every);
   }
+});
+
+test('EVALS_REPO none skips the loop worker before any other check, and fires and clones nothing', () => {
+  for (const extra of [{}, { every: '' }, { event: 'workflow_dispatch' }, { url: '', bearer: '' }]) {
+    const { result, curl, git } = runFire({ role: 'loop', evals: 'none', ...extra });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes('::notice::skipped: EVALS_REPO is none'), result.stdout);
+    assert.equal(curl.length, 0, 'nothing fires');
+    assert.equal(git.length, 0, 'nothing is cloned');
+  }
+});
+
+test('an unset, empty or malformed EVALS_REPO fails the loop worker naming it, and the fleet worker ignores it', () => {
+  for (const evals of ['', 'not-a-repo']) {
+    const { result, curl } = runFire({ role: 'loop', evals });
+    assert.equal(result.status, 1);
+    assert.ok(result.stdout.includes('EVALS_REPO'), result.stdout);
+    assert.equal(curl.length, 0);
+  }
+  for (const evals of ['', 'none']) {
+    const { result, curl } = runFire({ role: 'fleet', evals });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(curl.length, 1, 'the fleet worker still fires');
+  }
+});
+
+test('the pace hold clones the repository EVALS_REPO names', () => {
+  const { result, git } = runFire({ role: 'loop', line: '20 6,18 * * *', evals: 'example-org/my-evals' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(git.some(a => a.includes('https://github.com/example-org/my-evals.git')), JSON.stringify(git));
 });
 
 test('a scheduled loop fire is skipped while skills-evals reports the pace hold', () => {

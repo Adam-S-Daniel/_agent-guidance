@@ -14573,10 +14573,10 @@ test_fleet_worker_fire() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "18" && "$fail_n" == "0" ]]; then
-        pass "fleet worker fire workflow: 18 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "21" && "$fail_n" == "0" ]]; then
+        pass "fleet worker fire workflow: 21 passed"
     else
-        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=18, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=21, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -28711,6 +28711,68 @@ test_agent_checks_ci_annotation() {
     fi
 }
 
+test_agent_checks_british_spelling() {
+    echo ""
+    echo "=== Test: agent-checks warns on British spelling in prose and never blocks ==="
+    local tmpl="$REPO_ROOT/templates/agent-checks" mods="$REPO_ROOT/node_modules"
+    local repo="$TEST_DIR/ac-british" out="$TEST_DIR/ac-british" rc got
+    if [[ ! -f "$mods/markdown-it/package.json" ]]; then
+        fail "british-spelling: markdown-it is installed in $mods (run npm ci at the repo root)"
+        return
+    fi
+    rm -rf "$repo"
+    mkdir -p "$repo"
+    git init -q "$repo"
+    git -C "$repo" remote add origin https://github.com/example-owner/widgets.git
+    printf '%s\n' \
+        '# AGENTS.md' \
+        '' \
+        '## Repo-specific additions' \
+        '' \
+        'Keep the colour and behaviour stable.' \
+        '' \
+        'Organise, recognise, catalogue, programme, centre, favour, honour and analyse.' \
+        '' \
+        'Color, behavior, organize, analyses, licence and a centered view are fine.' \
+        '' \
+        'Inline `colour`, a [colour link](https://example.com/colour) and https://example.com/colour are exempt.' \
+        '' \
+        '```' \
+        'colour in code' \
+        '```' \
+        '' \
+        'The honourable exception is quoted here.' > "$repo/AGENTS.md"
+    git -C "$repo" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m base
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" \
+        bash "$tmpl/agent-checks" tree) > "$out.out" 2> "$out.err" || rc=$?
+    got=$(sed -n 's/^agent-checks (warning): AGENTS.md:\([0-9]*\): British spelling: "\([^"]*\)".*/\1:\2/p' "$out.err" | tr '\n' ' ')
+    if [[ $rc -eq 0 && "$got" == "5:colour 5:behaviour 7:Organise 7:recognise 7:catalogue 7:programme 7:centre 7:favour 7:honour 7:analyse 17:honourable " ]]; then
+        pass "british-spelling: listed words warn in prose at their line, the exit stays 0, and American forms, code, links and URLs do not warn"
+    else
+        fail "british-spelling: listed words warn in prose at their line, the exit stays 0 — exit $rc, got: $got"
+    fi
+    if grep -qF 'AGENTS.md:5: British spelling: "colour". The fleet writes American English (color).' "$out.err" \
+       && grep -qF '.agent-checks/dated-phrasing-allowlist.txt' "$out.err"; then
+        pass "british-spelling: a warning names the word, the American form and the allowlist"
+    else
+        fail "british-spelling: a warning names the word, the American form and the allowlist — $(head -2 "$out.err")"
+    fi
+    mkdir -p "$repo/.agent-checks"
+    echo 'example-owner/widgets AGENTS.md :: The honourable exception' > "$repo/.agent-checks/dated-phrasing-allowlist.txt"
+    git -C "$repo" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m allow
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" \
+        bash "$tmpl/agent-checks" tree) > "$out.out" 2> "$out.err" || rc=$?
+    if [[ $rc -eq 0 ]] && ! grep -qF 'honourable' "$out.err" && grep -qF 'British spelling: "colour"' "$out.err"; then
+        pass "british-spelling: the repo allowlist silences its entry's block only"
+    else
+        fail "british-spelling: the repo allowlist silences its entry's block only — exit $rc: $(head -3 "$out.err")"
+    fi
+}
+
 test_agent_checks_dated_phrasing() {
     echo ""
     echo "=== Test: agent-checks warns on dated phrasing and never blocks ==="
@@ -30132,6 +30194,7 @@ GROUP_agent_checks=(
     test_agent_checks_gha_injection
     test_agent_checks_lint
     test_agent_checks_dated_phrasing
+    test_agent_checks_british_spelling
     test_agent_checks_dated_phrasing_lock
     test_self_agent_checks
     test_privacy_comment_alert

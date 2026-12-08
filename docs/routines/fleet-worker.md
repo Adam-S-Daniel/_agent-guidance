@@ -203,6 +203,10 @@ no merge.
   Environment: `My Whitelist`. Model: Sonnet 5.5, set explicitly on the task,
   never left to a default. Push notifications on, email off. "Auto-fix pull
   requests" on. Connectors: the GitHub connector only.
+- **No eval loop.** The repository variable `EVALS_REPO` (no default) is
+  `none` or `<owner>/skills-evals`. `none` makes the Loop worker's fire and
+  `impact-report.yml` skip green with a notice; unset fails them naming it.
+  The pace hold reads the repository it names.
 - **Cadence.** The Fleet worker's is `FLEET_WORKER_EVERY_HOURS` (optional;
   unset fires every 3 hours). The Loop worker's is `LOOP_WORKER_EVERY_HOURS`
   (required, no default; unset fails its fire naming it), set so its spend
