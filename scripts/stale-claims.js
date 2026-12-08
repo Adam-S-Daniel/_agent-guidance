@@ -15,11 +15,18 @@
  * the issue pass skips such an issue forever: wsl-automation#120 sat that way
  * from 2026-11-18. This makes the swap depend on the merge, not on who merged.
  *
+ * Fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`) get no
+ * special case. An earlier version skipped them as `sweep-owned`, assuming
+ * skills-evals' scripts/work_item_issues.py closes such an issue when its need
+ * is met. That was wrong for a claimed issue: work_item_issues.py never closes
+ * or refreshes an issue labeled `agent-working`, so once a worker claimed one
+ * and its Refs PR merged, neither side touched it again (skills-evals#1212,
+ * #1203, #1198 and a dozen more sat open for weeks). They are requeued like any
+ * other issue; the weekly sweep then closes the issue if the need is gone, or
+ * the worker takes it again if the need still stands.
+ *
  * Classification of each open `agent-working` issue in a fleet repo (classify):
  *   hold         the issue or a linked PR carries `on-hold`: report only.
- *   sweep-owned  a label in SWEEP_OWNED: the issue's filer closes it when its
- *                need is met (skills-evals' scripts/work_item_issues.py), so
- *                its Refs PRs are not partial work. Skipped.
  *   in-progress  a linked PR is open.
  *   requeue      no linked PR is open, and a PR that says `Refs` for this
  *                issue merged after the issue's latest `agent-working` label:
@@ -54,7 +61,6 @@ const { execFileSync } = require("node:child_process");
 const CLAIM = "agent-working";
 const READY = "agent-ready";
 const HOLD = "on-hold";
-const SWEEP_OWNED = ["needs-fixtures", "needs-harder-fixtures"];
 const STALE_MS = 24 * 60 * 60 * 1000;
 const MARKER = "<!-- fleet-worker: refs-requeued -->";
 const SIGNATURE = "<sub>🤖 Written by Claude Code on behalf of @Adam-S-Daniel</sub>";
@@ -122,8 +128,6 @@ function classify(issue, timeline, now) {
   if (labels.includes(HOLD) || prs.some((p) => p.labels.includes(HOLD))) {
     return { action: "hold", reason: "on-hold on the issue or a linked PR", prs: [] };
   }
-  const owned = SWEEP_OWNED.find((l) => labels.includes(l));
-  if (owned) return { action: "sweep-owned", reason: `label ${owned}: its filer closes it`, prs: [] };
 
   const open = prs.filter((p) => p.state === "open");
   if (open.length) return { action: "in-progress", reason: "a linked PR is open", prs: open.map(brief) };
@@ -248,6 +252,6 @@ function main() {
   }
 }
 
-module.exports = { classify, references, linkedPrs, claimedAt, requeueComment, run, parseArgs, MARKER, SWEEP_OWNED };
+module.exports = { classify, references, linkedPrs, claimedAt, requeueComment, run, parseArgs, MARKER };
 
 if (require.main === module) process.exitCode = main();

@@ -82,11 +82,22 @@ test("on-hold on the issue or a linked PR is report only", () => {
   assert.equal(mod.classify(ISSUE, held, NOW).action, "hold");
 });
 
-test("a fixture-request issue is the sweep's to close, never requeued", () => {
-  for (const label of mod.SWEEP_OWNED) {
+test("a fixture-request issue with a merged Refs PR and none open is requeued, not skipped", () => {
+  for (const label of ["needs-fixtures", "needs-harder-fixtures"]) {
     const tl = [claimed("2026-11-17T08:01:04Z"),
       pr({ merged_at: "2026-11-18T20:54:01Z", body: `Refs ${REPO}#120` })];
-    assert.equal(mod.classify({ ...ISSUE, labels: ["agent-working", label] }, tl, NOW).action, "sweep-owned");
+    const v = mod.classify({ ...ISSUE, labels: ["agent-working", label] }, tl, NOW);
+    assert.equal(v.action, "requeue");
+    assert.deepEqual(v.prs.map((p) => p.number), [121]);
+  }
+});
+
+test("a fixture-request issue with an open linked PR stays in progress", () => {
+  for (const label of ["needs-fixtures", "needs-harder-fixtures"]) {
+    const tl = [claimed("2026-11-17T08:01:04Z"),
+      pr({ merged_at: "2026-11-18T20:54:01Z", body: `Refs ${REPO}#120` }),
+      pr({ number: 130, state: "open", body: `Refs ${REPO}#120` })];
+    assert.equal(mod.classify({ ...ISSUE, labels: ["agent-working", label] }, tl, NOW).action, "in-progress");
   }
 });
 
