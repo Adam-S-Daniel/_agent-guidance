@@ -303,7 +303,35 @@ Only a comment whose `author_association` is `OWNER`, `MEMBER` or
 `COLLABORATOR` counts as an existing marker, for both the rebase and the
 recreate marker: anyone can paste a public head sha and the marker into a
 comment, and Dependabot obeys only users with push access, so a stranger's
-comment must never stop the real request.
+comment must never stop the real request. Nor does a comment whose first line
+is not exactly the command.
+
+**Read the comment back after posting it.** Keep the id the POST returned and
+read that comment again. If its first line is not exactly
+`@dependabot rebase` (or `@dependabot recreate`), the request was not
+delivered. Observed 2026-12-08 from a claude.ai cloud session: a comment
+posted through `gh api` with the body `@dependabot rebase` reached GitHub as
+`·@·d·ependabot r·ebase` (U+00B7 inserted), and the claude.ai GitHub
+connector refused the same write (403). So the alteration happens somewhere
+in the cloud session's outbound path for any client there. The mechanism is
+not established ([#670](https://github.com/Adam-S-Daniel/_agent-guidance/issues/670)). Then:
+
+- Delete only that comment, by the id this run's POST returned, never one
+  found by searching. Do not re-spell the command to get past the alteration,
+  and do not retry the request.
+- Post one marker comment with no `@` command in it:
+  `<!-- fleet-worker: owner asked at <head sha> -->`, a line saying the
+  rebase or recreate request could not be delivered from here and the owner
+  should comment it himself, and the standard agent marker footer. It counts
+  as an existing marker under the same `author_association` rule, so
+  a later run at the same head posts nothing.
+- Do not count the PR under `Dependabot rebase requests` or `Dependabot
+  recreate requests`. List it in the summary as
+  `Dependabot request needs the owner` with its link: only a comment the owner posts himself (or from his
+  own computer) reaches Dependabot.
+
+An existing `owner asked at <head sha>` marker for the current head means
+skip the PR; list it in the summary again only if it is still behind.
 
 The marker names the head sha, so a new head gets a new request. On a later
 run, if Dependabot has neither reacted nor rebased, do not post again for that
