@@ -34,6 +34,25 @@ it. Merging the PR alerts the repo owner.
 
 ## Entries
 
+### 2026-12-08 — `remoteControlAtStartup: true` in user settings still turns Remote Control on at startup, with no prompt
+
+- **Kind:** changelog ambiguous
+- **Status:** open
+- **Observed on:** `2.1.339 (Claude Code)`; interactive local CLI in tmux, and `claude rc`; WSL2 (Linux)
+- **Changelog says:** > Changed Remote Control to ask in the terminal before it turns on by default; admins can still turn it on with `remoteControlAtStartup` in MDM or `managed-settings.json` — [v2.1.339](https://github.com/anthropics/claude-code/releases/tag/v2.1.339), published 2026-12-07T21:23Z
+- **Docs say:** > To turn auto-connect on from a settings file instead, set `remoteControlAtStartup` to `true` in your user `~/.claude/settings.json` or in managed settings. — [Remote Control](https://code.claude.com/docs/en/remote-control), "Enable Remote Control for all sessions", read 2026-12-08
+- **Observed:** The bullet names only admin sources for `remoteControlAtStartup`, which reads as if a user-level `true` stopped working. It did not. With `remoteControlAtStartup: true` only in the user's `~/.claude/settings.json` (no managed settings, not in `~/.claude.json`), in a fresh scratch directory after the trust prompt:
+  - `claude`: no prompt; the header shows `· /rc` and the `/remote-control` command reads "Disconnect Remote Control" (connected).
+  - `claude --remote-control <name>`: no prompt; prints `/remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_…`.
+  - `claude --settings '{"remoteControlAtStartup":false}'`: no prompt, Remote Control off (no `/rc` in the header).
+  - `claude --settings '{"remoteControlAtStartup":false}' --remote-control <name>`: no prompt; active.
+  - `claude rc --spawn same-dir`: no prompt; `Connected`.
+  Not measured: the key absent from every settings file, which is where the docs' one-time confirmation (`Enable Remote Control? (y/n)` for `claude remote-control`) would show. This account may already have accepted it, so the absence of a prompt above may come from that, not from the setting.
+- **Evidence:** the run recorded in [adam-agentskills#210](https://github.com/Adam-S-Daniel/adam-agentskills/issues/210).
+- **Found in / action taken:** [adam-agentskills#210](https://github.com/Adam-S-Daniel/adam-agentskills/issues/210). No change: the `launch-top-level-claude-session` skill's "Remote control" section (user-level `true` engages it; otherwise pass `-RemoteControlName`) is still correct, and wsl-automation's keeper (`claude rc --spawn same-dir`) is unaffected.
+- **Vendor issues:** none found — searched 2026-12-08: "remoteControlAtStartup"; "Remote Control ask before"
+- **Vendor proposal:** `not proposed — works as the docs describe; only the changelog bullet is ambiguous`
+
 ### 2026-11-08 — A repo's own skills never load after `cd` into it from a multi-repo parent folder
 
 - **Kind:** contradicts changelog
