@@ -29075,6 +29075,29 @@ test_privacy_comment_alert() {
     else
         fail "privacy-comment-alert: the template has no pull_request or push trigger"
     fi
+    # cms-platform's node-unit-lints hold every workflow in its root to three
+    # rules the delivered copy must meet, or the sync PR there stays red
+    # (cms-platform#1131): a multi-event run-name branches on the trigger, a
+    # python3 step follows actions/setup-python, and no job is named `scan`.
+    got=$(yq -r '."run-name"' "$tmpl/privacy-comment-alert.yml")
+    if [[ "$got" == *"github.event_name =="* ]]; then
+        pass "privacy-comment-alert: the template's run-name branches on the trigger"
+    else
+        fail "privacy-comment-alert: the template's run-name branches on the trigger — got: $got"
+    fi
+    got=$(yq -r '.jobs | keys | .[]' "$tmpl/privacy-comment-alert.yml")
+    if ! grep -qxF -- scan <<<"$got"; then
+        pass "privacy-comment-alert: the template has no job named scan"
+    else
+        fail "privacy-comment-alert: the template has no job named scan"
+    fi
+    got=$(yq -r '.jobs[].steps[] | select(((.uses // "") | test("^actions/setup-python@")) or ((.run // "") | test("python3"))) | (.uses // "python3")' "$tmpl/privacy-comment-alert.yml")
+    got=${got%%$'\n'*}
+    if [[ "$got" == actions/setup-python@* ]]; then
+        pass "privacy-comment-alert: the template sets up Python before its first python3 step"
+    else
+        fail "privacy-comment-alert: the template sets up Python before its first python3 step — got: ${got:-none}"
+    fi
 
     # The scan script, template layout (privacy-denylist.py is found in
     # templates/agent-checks) and delivered layout (beside it in .githooks).
