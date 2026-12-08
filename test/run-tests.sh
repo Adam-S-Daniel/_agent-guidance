@@ -21505,6 +21505,44 @@ test_check_ci_shards() {
     fi
 }
 
+# The agent-checks description gate (scripts/check-agent-check-descriptions.js).
+# The node:test suite covers the gate's verdicts on fixtures and the real
+# runner; this wrapper adds that CI actually runs it, in `checks`,
+# unconditionally. Without that step a check added to the runner without a
+# description ships, and the explorer shows a placeholder on its page.
+test_check_agent_check_descriptions() {
+    echo ""
+    echo "=== Test: check-agent-check-descriptions.js (every agent-checks check described) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "check descriptions: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/check-agent-check-descriptions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-check-agent-check-descriptions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 9 is the suite's actual count; a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 9 ]]; then
+        pass "check descriptions: node:test suite is green ($pass_n passed)"
+    else
+        fail "check descriptions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=9): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+
+    local facts="$TEST_DIR/check-agent-check-descriptions-step.txt"
+    if workflow_step_by_run "$REPO_ROOT/.github/workflows/ci.yml" "check-agent-check-descriptions.js" checks > "$facts" 2>/dev/null \
+            && grep -qxF -- "found" "$facts" && grep -qxF -- "if -" "$facts"; then
+        pass "check descriptions: ci.yml's checks job runs the gate unconditionally"
+    else
+        fail "check descriptions: ci.yml's checks job should run node scripts/check-agent-check-descriptions.js with no if: — got: $(tr '\n' ' ' < "$facts" 2>/dev/null)"
+    fi
+}
+
 # ── fleet-memory.sh ────────────────────────────────────────────────────────
 #
 # The hook that replaced the per-repo managed block with a single user-memory
@@ -29772,6 +29810,7 @@ GROUP_self_hosted=(
     test_fleet_guidance_mirror
     test_check_agent_markdown
     test_check_ci_shards
+    test_check_agent_check_descriptions
     test_self_hosted_gitattributes
 )
 
