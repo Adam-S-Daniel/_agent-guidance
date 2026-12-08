@@ -42,7 +42,9 @@ Configuration, each set in one place with no default:
 | `ARTICLE_WATCH_FIRE_URL` | repository variable | this routine's API trigger URL |
 | `ARTICLE_WATCH_FIRE_BEARER` | Actions secret | this routine's API trigger token |
 
-A missing one fails the run with a message naming it. To skip everything now
+A missing one fails the run with a message naming it. Set
+`ARTICLE_WATCH_FEED_URL` to `none` to turn the watch off: the run then exits
+green with a notice. To skip everything now
 in the feed, run the workflow by hand with `reseed` checked.
 
 Agent sessions have reported that the feed host could not be reached from a

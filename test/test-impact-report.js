@@ -8,6 +8,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
+const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const YAML = require("yaml");
 
@@ -372,8 +374,8 @@ test("workflow: read tokens are read-only; the write token reaches skills-evals 
   const writers = mints.filter((s) => Object.values(perms(s)).includes("write"));
   assert.equal(writers.length, 1);
   assert.deepEqual(perms(writers[0]), { "permission-contents": "write" });
-  assert.equal(writers[0].with.repositories, "skills-evals");
-  assert.equal(writers[0].with.owner, "Adam-S-Daniel");
+  assert.equal(writers[0].with.repositories, "${{ steps.gate.outputs.name }}");
+  assert.equal(writers[0].with.owner, "${{ steps.gate.outputs.owner }}");
   for (const s of mints.filter((m) => m !== writers[0])) {
     assert.equal(s.with.repositories, undefined);
     assert.deepEqual(Object.values(perms(s)).sort(), ["read", "read", "read", "read", "read"]);
@@ -395,13 +397,41 @@ test("workflow: the publish commits only usage/weekly-ci.json to persistent/eval
   const env = WF.jobs.report.env;
   assert.equal(env.PUBLISH_PATH, "usage/weekly-ci.json");
   assert.equal(env.PUBLISH_BRANCH, "persistent/eval-results");
-  assert.equal(env.PUBLISH_REPO, "Adam-S-Daniel/skills-evals");
+  assert.equal(env.PUBLISH_REPO, "${{ vars.EVALS_REPO }}");
   const publish = steps.find((s) => s.name === "Publish usage/weekly-ci.json");
   const adds = publish.run.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("git add"));
   assert.deepEqual(adds, ['git add -- "$PUBLISH_PATH"']);
   assert.ok(publish.run.includes('"$staged" != "$PUBLISH_PATH"'));
   assert.ok(publish.run.includes('git merge-base --is-ancestor HEAD "origin/$PUBLISH_BRANCH"'));
   assert.ok(publish.run.includes('-m "propagation: impact report [skip ci]"'));
+});
+
+test("workflow: EVALS_REPO decides in the first step and every later step waits on it", () => {
+  assert.equal(steps[0].id, "gate");
+  for (const s of steps.slice(1)) {
+    assert.equal(s.if, "steps.gate.outputs.publish == 'true'", `${s.name || s.uses} is not gated`);
+  }
+  const run = (evals) => {
+    const output = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gate-")), "out");
+    fs.writeFileSync(output, "");
+    const r = spawnSync("bash", ["-c", steps[0].run], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, EVALS_REPO: evals, GITHUB_OUTPUT: output },
+    });
+    return { ...r, written: fs.readFileSync(output, "utf8") };
+  };
+  const none = run("none");
+  assert.equal(none.status, 0, none.stdout + none.stderr);
+  assert.ok(none.stdout.includes("EVALS_REPO is none"));
+  assert.equal(none.written, "publish=false\n");
+  for (const bad of ["", "not-a-repo"]) {
+    const r = run(bad);
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.includes("EVALS_REPO"));
+  }
+  const ok = run("example-org/my-evals");
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.equal(ok.written, "publish=true\nowner=example-org\nname=my-evals\n");
 });
 
 test("workflow: no inputs or event payload is interpolated into a run: block", () => {

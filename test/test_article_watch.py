@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import subprocess
 import tempfile
 import unittest
 
@@ -154,6 +155,37 @@ class ArticleWatch(unittest.TestCase):
                         os.environ.pop(k, None)
                     else:
                         os.environ[k] = v
+
+
+class WorkflowGateTest(unittest.TestCase):
+    """The workflow's first lines: ARTICLE_WATCH_FEED_URL=none turns the watch off."""
+
+    def run_step(self, feed_url):
+        import yaml
+
+        wf = yaml.safe_load((ROOT / ".github" / "workflows" / "article-watch.yml").read_text(encoding="utf-8"))
+        run = wf["jobs"]["watch"]["steps"][0]["run"]
+        # Stop after the gate: a feed URL that passes it hits `exit 3` first.
+        gate = run.split('repo="$GITHUB_REPOSITORY"')[0] + "exit 3\n"
+        env = {"PATH": os.environ["PATH"], "FEED_URL": feed_url}
+        return subprocess.run(["bash", "-c", gate], env=env, capture_output=True, text=True, check=False)
+
+    def test_none_skips_green_with_a_notice(self):
+        r = self.run_step("none")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ARTICLE_WATCH_FEED_URL is none", r.stdout)
+
+    def test_unset_still_fails_naming_the_variable_and_none(self):
+        r = self.run_step("")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("ARTICLE_WATCH_FEED_URL", r.stdout)
+        self.assertIn("none", r.stdout)
+
+    def test_a_real_url_passes_the_gate(self):
+        self.assertEqual(self.run_step("https://example.com/feed.xml").returncode, 3)
+
+    def test_a_non_https_url_still_fails(self):
+        self.assertEqual(self.run_step("http://example.com/feed.xml").returncode, 1)
 
 
 if __name__ == "__main__":
