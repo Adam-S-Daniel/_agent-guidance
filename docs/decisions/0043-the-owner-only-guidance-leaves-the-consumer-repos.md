@@ -7,7 +7,10 @@ the Codex route), [0016](0016-the-freshest-delivery-wins-the-shared-global-block
 [0040](0040-the-repo-stub-keeps-only-the-pointer-and-the-irreversible-rules.md)
 (where the stub's degraded pointer leads), and builds on
 [0042](0042-the-guidance-hooks-are-opt-in-on-a-durable-machine.md) (the owner
-signal). Partly implemented: the owner's routes and the contributor file are
+signal). Amended by
+[0052](0052-the-stub-points-at-the-contributor-file-which-holds-the-owner-fallback.md)
+(2026-12-08), which moves the degraded pointer's owner test into the
+contributor file. Partly implemented: the owner's routes and the contributor file are
 in place, and the removal from the consumer repos is not. See
 [Implementation status](#implementation-status-2026-11-16).
 
