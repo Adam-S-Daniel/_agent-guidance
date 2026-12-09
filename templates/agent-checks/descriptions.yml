@@ -5,6 +5,7 @@
 # no entry here, or an entry names no check, so a new check cannot ship
 # without its description. Not delivered to consumer repos.
 checks:
+  action-release-age: In CI, fails a pull request that pins a third-party GitHub Action to a release less than 7 days old, and fails rather than passes when it cannot check.
   agents-md-size: Refuses a commit that grows the root AGENTS.md past the byte limit where Codex silently cuts off project instructions.
   bump-branch-push: Refuses a push to the skills.lock bumper's own branch, where one extra commit would strand its pull request and break its later runs.
   captures-cause: Refuses a commit whose Captures trailer does not say who chose the target (asked, approved or unasked), so the explorer can tell what the owner asked for from what agents made on their own.
