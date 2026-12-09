@@ -308,7 +308,10 @@ Any other issue labeled `agent-working` with no linked open PR for more than
 24 hours (the script's `stale` and `closes-open` rows) is reported in the
 run's summary, never silently re-taken: a worker that died mid-issue may
 have left a branch or a half-written comment, and a person decides whether
-to reset the labels.
+to reset the labels. An issue whose timeline cannot be read (a repo the
+session has not attached) is an `unreadable` row: the script handles every
+other issue, then exits 2 naming the unreadable ones on stderr, so one missing
+repo never stops the rest.
 
 Held issues and issues with held linked PRs stay on hold, even when a claim
 is stale. Report them read-only; never suggest resetting their labels.

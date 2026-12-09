@@ -903,8 +903,16 @@ this repo's checkout ([`agent-issue-worker.md`](../reference/agent-issue-worker.
 merged, whoever merged it, so the candidate list below includes them, except
 fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`), whose claim
 it only releases (no `agent-ready`) for skills-evals' weekly sweep to judge. Its
-`stale` and `closes-open` rows go in the summary as stale claims; an exit 1
-is noted in the summary and the pass goes on.
+`stale` and `closes-open` rows go in the summary as stale claims. **Before
+running it, attach every fleet repo that holds an `agent-working` issue**
+(the search in step 1 lists them; `add_repo` each one the session lacks): the
+cloud refuses a repo the session has not attached, and the script then writes
+an `unreadable` row for each of that repo's issues and exits 2. On exit 2,
+attach the repos it names on stderr and rerun once; any repo still unreadable
+is `NOT REACHED` in the summary. An exit 1 (usage or search failure) is noted
+in the summary and the pass goes on. Before this, a run threw on the first
+unreadable repo and handed back nothing; 21 stranded claims were found on
+Dec 9, 2026.
 
 Follow [`agent-issue-worker.md`](../reference/agent-issue-worker.md), "Each
 run", with the cloud notes in its "Where it runs" section. Take only the issues
