@@ -56,6 +56,13 @@ routine again.
 4. **Nothing private.** A change to the private registry's manifest or its
    `starter/` tree goes to the owner: the kit's CI cannot read that source,
    so nothing proves those files, and moving that pin is his decision.
+   Amended 2026-12-09 (owner's pick on acsi-kit#167): a file in that tree
+   that is a byte-identical template copy of a file under
+   `starter/agent-guidance/` (a `copy_from_kit` entry from
+   `_agent-guidance`) does not send the PR to the owner, because the kit's
+   CI proves the file it copies. Fix PRs touching those copies had been
+   sent to the owner and then stale-closed by the next re-sync, which kept
+   the kit held at one `_agent-guidance` commit from Nov 28.
 5. **Every moved pin is a commit its source merged**, checked against the
    source's default branch with the compare API, the way 0041 checks the
    hook pin.
