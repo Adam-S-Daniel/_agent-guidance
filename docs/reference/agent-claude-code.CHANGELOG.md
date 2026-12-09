@@ -30,6 +30,27 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-09 — 2.1.340 through 2.1.340
+
+- **Checked:** 2026-12-09T02:30Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.340](https://github.com/anthropics/claude-code/releases/tag/v2.1.340), published 2026-12-08T22:05Z
+- **Window:** v2.1.340 (published 2026-12-08T22:05Z), the first stable release after v2.1.339: 1 release, 75 bullets (the 2 in group 1 are indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.340` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 26bcde5, `acsi-kit` 1bec0f6, `adam-agentskills` 8d0239c, `adam-agentskills-private` f393ead, `adamdaniel.ai` 9e2ec2b, `ai-usage-dashboard` 8a38e9d, `claude-memory-map` 0bbdda5, `claude-plan-usage-estimator` 7e2f22a, `cms-platform` ef05da6, `fastmail-actions` cb621c7, `jodidaniel.com` 5eeb65c (owner `jodidaniel`), `repo-settings` db1d986, `rss-inator` f0d7e04, `security-alerts` f71385d, `skills-evals` 4da35c7, `verify-actions-lock` 0b30383, `wsl-automation` 263ef7a), and assessed with a fleet grep of fresh fetches of the local checkouts (`origin/main`).
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.340](https://github.com/anthropics/claude-code/releases/tag/v2.1.340), published 2026-12-08T22:05Z (bullet 2.1.340/25)
+  > Fixed some plugins being turned off by an update (regression in 2.1.339)
+- [v2.1.340](https://github.com/anthropics/claude-code/releases/tag/v2.1.340), published 2026-12-08T22:05Z (bullet 2.1.340/48)
+  > Changed skills, commands, and agents from a project or plugin to not load if the frontmatter at the top of their file is over 64 KB; `/status` names the file
+
+**Issues:** [_agent-guidance#703](https://github.com/Adam-S-Daniel/_agent-guidance/issues/703) (the trigger issue, filed with no label; step 4a). Both bullets change what loads on a surface the fleet uses (plugins delivering skills and hooks): a plugin turned off by an update leaves its skills and hooks out of the session, and a skill header over 64 KB no longer loads. The largest `SKILL.md` header in `adam-agentskills` at `8d0239c` is about 1.3 KB, so none there should be affected; other registries are not measured (a to-check box in the issue).
+
+**Prompt-audit sweep:** requested, [_agent-guidance#703](https://github.com/Adam-S-Daniel/_agent-guidance/issues/703); the previous trigger, [_agent-guidance#668](https://github.com/Adam-S-Daniel/_agent-guidance/issues/668), is closed and no other `Prompt-audit sweep trigger: ` issue is open.
+
+No other group met the name-the-surface bar. Considered and dropped: accept edits mode asking before every `mv` (2.1.340/41; no fleet file sets `acceptEdits` or an allow rule for `mv`, and the fleet's headless `claude -p` runs use auto mode, tracked by [wsl-automation#123](https://github.com/Adam-S-Daniel/wsl-automation/issues/123)); the auto mode change for MCP browser and simulator actions (no fleet MCP config names Playwright or a simulator); the Windows Bash backslash change (the fleet's `SKILL.md` and `AGENTS.md` files hold no doubled backslashes in commands, and `wsl-automation` runs Claude inside WSL); the self-hosted runner, Gateway, managed settings and Enterprise Admin Console bullets (no fleet file names `managed-settings.json` keys such as `lockedEffortLevel`, or uses the self-hosted runner as a Claude host); the plugin marketplace listing and `insteadOf` changes (no fleet doc claims either behavior); SessionStart hook output after an edit in the desktop app (the fleet hooks run in the CLI and cloud); the `pkill` and `kill` fix and the `claude respawn --all` fix (no fleet file documents either); cloud scheduled-task, Remote Control and Claude Tag fixes (no fleet claim depends on them).
+
 ### 2026-12-08 — 2.1.339 through 2.1.339
 
 - **Checked:** 2026-12-08T02:40Z, [release log](https://github.com/anthropics/claude-code/releases)
