@@ -47,3 +47,5 @@ claude-code/2026-11-25/1 Adam-S-Daniel/_agent-guidance#639
 claude-code/2026-12-01/1 Adam-S-Daniel/_agent-guidance#668
 claude-code/2026-12-04/1 Adam-S-Daniel/adam-agentskills#207
 claude-code/2026-12-08/1 Adam-S-Daniel/adam-agentskills#210
+claude-code/2026-12-09/1 Adam-S-Daniel/_agent-guidance#703
+codex/2026-12-09/1 Adam-S-Daniel/wsl-automation#147
