@@ -42,7 +42,9 @@ Configuration, each set in one place with no default:
 | `ARTICLE_WATCH_FIRE_URL` | repository variable | this routine's API trigger URL |
 | `ARTICLE_WATCH_FIRE_BEARER` | Actions secret | this routine's API trigger token |
 
-A missing one fails the run with a message naming it. To skip everything now
+A missing one fails the run with a message naming it. Set
+`ARTICLE_WATCH_FEED_URL` to `none` to turn the watch off: the run then exits
+green with a notice. To skip everything now
 in the feed, run the workflow by hand with `reseed` checked.
 
 Agent sessions have reported that the feed host could not be reached from a
@@ -75,8 +77,10 @@ PR bodies.
    assignee, its own tests run and reported with counts. Merge your own PR with
    a merge commit once its required checks are green, **except**:
    - any change to `_agent-guidance`'s `agents-md/base.md` or
-     `agents-md/sections/` before **2026-11-09 17:05 UTC** (12:05 PM ET Mon
-     Nov 9): open it and leave it unmerged, and say so in the report;
+     `agents-md/sections/`: run `node scripts/base-md-merge-window.js` in that
+     repo first (ADR 0039) and merge only when it says the weekly merge window
+     is open; otherwise open it and leave it unmerged for the window, and say
+     so in the report;
    - anything the repo's own rules hold for a person (a plugin runtime review,
      an eval-protected skill without its correctness-fix line, a one-way
      door's adversarial round);

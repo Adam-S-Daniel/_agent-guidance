@@ -114,6 +114,7 @@ role applies to a run of either role, to the steps it runs.
 | PR pass step 1 (bring up to date) and 1b (Dependabot) | no | yes, for every PR |
 | PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes | no |
 | Step 2d, the hook pin bump | yes | no |
+| Step 2d, a sweep or memory-promotion fix the narrow rule cannot take | yes | no |
 | Step 2d, every other agent-made change | no | yes |
 | Step 2e (skill removals) | yes | no |
 | Step 3 (tell the owner which PRs need him) | the PRs the loop role handles (below), plus failing lesson-check PRs | every other PR |
@@ -202,6 +203,10 @@ no merge.
   Environment: `My Whitelist`. Model: Sonnet 5.5, set explicitly on the task,
   never left to a default. Push notifications on, email off. "Auto-fix pull
   requests" on. Connectors: the GitHub connector only.
+- **No eval loop.** The repository variable `EVALS_REPO` (no default) is
+  `none` or `<owner>/skills-evals`. `none` makes the Loop worker's fire and
+  `impact-report.yml` skip green with a notice; unset fails them naming it.
+  The pace hold reads the repository it names.
 - **Cadence.** The Fleet worker's is `FLEET_WORKER_EVERY_HOURS` (optional;
   unset fires every 3 hours). The Loop worker's is `LOOP_WORKER_EVERY_HOURS`
   (required, no default; unset fails its fire naming it), set so its spend
@@ -303,7 +308,35 @@ Only a comment whose `author_association` is `OWNER`, `MEMBER` or
 `COLLABORATOR` counts as an existing marker, for both the rebase and the
 recreate marker: anyone can paste a public head sha and the marker into a
 comment, and Dependabot obeys only users with push access, so a stranger's
-comment must never stop the real request.
+comment must never stop the real request. Nor does a comment whose first line
+is not exactly the command.
+
+**Read the comment back after posting it.** Keep the id the POST returned and
+read that comment again. If its first line is not exactly
+`@dependabot rebase` (or `@dependabot recreate`), the request was not
+delivered. Observed 2026-12-08 from a claude.ai cloud session: a comment
+posted through `gh api` with the body `@dependabot rebase` reached GitHub as
+`·@·d·ependabot r·ebase` (U+00B7 inserted), and the claude.ai GitHub
+connector refused the same write (403). So the alteration happens somewhere
+in the cloud session's outbound path for any client there. The mechanism is
+not established ([#670](https://github.com/Adam-S-Daniel/_agent-guidance/issues/670)). Then:
+
+- Delete only that comment, by the id this run's POST returned, never one
+  found by searching. Do not re-spell the command to get past the alteration,
+  and do not retry the request.
+- Post one marker comment with no `@` command in it:
+  `<!-- fleet-worker: owner asked at <head sha> -->`, a line saying the
+  rebase or recreate request could not be delivered from here and the owner
+  should comment it himself, and the standard agent marker footer. It counts
+  as an existing marker under the same `author_association` rule, so
+  a later run at the same head posts nothing.
+- Do not count the PR under `Dependabot rebase requests` or `Dependabot
+  recreate requests`. List it in the summary as
+  `Dependabot request needs the owner` with its link: only a comment the owner posts himself (or from his
+  own computer) reaches Dependabot.
+
+An existing `owner asked at <head sha>` marker for the current head means
+skip the PR; list it in the summary again only if it is still behind.
 
 The marker names the head sha, so a new head gets a new request. On a later
 run, if Dependabot has neither reacted nor rebased, do not post again for that
@@ -491,14 +524,34 @@ here holds, each read fresh:
      `agent-authored`, in a fleet repo other than the three
      cms-platform-managed repos (`cms-platform`, `adamdaniel.ai`,
      `jodidaniel.com`), where a merge publishes the live site. A PR on an
-     `agent/issue-<n>-<slug>` branch is this kind only when its issue is
-     neither a sweep nor a memory-promotion issue (the titles in merge rule
-     item 1): those stay under the narrow rule alone
+     `agent/issue-<n>-<slug>` branch is this kind when its issue is neither
+     a sweep nor a memory-promotion issue (the titles in merge rule item 1)
      ([ADR 0045](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md)).
-     Its issue is issue `<n>` from the branch name, in the PR's own repo,
-     and the first line of the body after the `## TLDR` section must be
+     A sweep or memory-promotion fix is this kind only when the narrow rule
+     cannot take it: its issue is in another repo (below), a changed file
+     falls outside merge rule item 2's list, or a file is deleted or
+     renamed. One the narrow rule can take stays under the narrow rule
+     alone. For such a fix, the review below also applies every condition
+     step 2a's `CLEAN` requires, and item 6's exit 2 parks it as
+     step 2c does instead of sending it to the owner, except that for a
+     cross-repo issue (below) it only comments on the issue which findings
+     were held, and never closes it or changes its labels
+     ([ADR 0045, addendum](../decisions/0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md#addendum-2026-12-08)).
+     Its issue is issue `<n>` from the branch name, and the first line of
+     the body after the `## TLDR` section must be
      `Closes <owner>/<repo>#<n>` or `Refs <owner>/<repo>#<n>` naming that
-     same issue; any other first line, issue or repo goes to the owner. Nor is a PR on a `retire-skill/*` branch:
+     same issue. The issue is in the PR's own repo whenever an issue `<n>`
+     exists there. Only when none does may it be in another fleet repo, and
+     then only when either it is in `Adam-S-Daniel/_agent-guidance` and its
+     body names the PR's repo as `<owner>/<repo>` as a repo to fix, or it
+     has a comment from `Adam-S-Daniel`, older than the PR, that carries no
+     agent marker (`🤖 Written by`) and allows the issue to be worked in the
+     PR's repo or in every fleet repo. Agent sessions post as
+     `Adam-S-Daniel` too, so that comment only points to the issue the
+     change fixes; it grants no authority to merge, which the review and
+     the checks still decide. A cross-repo PR uses `Refs`, unless the issue
+     names no repo but the PR's. Any other first line, issue or repo goes
+     to the owner. Nor is a PR on a `retire-skill/*` branch:
      only step 2e may merge it. Nor is a PR from a `persistent/*` branch,
      whose routine's own merge gate decides it. Nor is an `agent/lesson-check-<id>` PR or any
      PR with auto-merge armed (`auto_merge` not null): those merge themselves
@@ -535,7 +588,8 @@ here holds, each read fresh:
    on the head that runs the repo's tests concluded `success`. A repo with
    no required CI goes to the owner.
 6. The eval-protection gate (item 7 of the merge rule above) exits 0. Here,
-   exit 2 sends the PR to the owner under step 3; step 2c does not park it.
+   exit 2 sends the PR to the owner under step 3; step 2c does not park it,
+   except a sweep or memory-promotion fix (item 1), which step 2c parks.
    Exit 1 is no decision: do not merge, and retry next run.
 7. The review below, run by this run's own subagent on the current head,
    answered `CLEAN`. A stamp comment already on the PR, from anyone, counts
@@ -558,7 +612,8 @@ else, is itself a finding. Its job is to break the change, not approve it.
 It answers `CLEAN` only if all of these hold, and otherwise `FINDINGS` with
 each problem:
 
-- every hunk does what the body says and nothing else;
+- every hunk does what the body says and nothing else, and for an
+  `agent/issue-*` PR every hunk addresses a finding the named issue lists;
 - new behavior has a test and a bug fix has a regression test, as the fleet
   guidance requires, and the tests the body names exist in the checkout;
 - nothing adds a secret, credential, token or personal data, or prints one
@@ -610,9 +665,12 @@ worker: an agent-made change that passed CI and an independent review (ADR
 `agent/issue-*` PR, handle its issue as step 2b does: for `Closes`, confirm
 the issue closed; for `Refs`, unless it carries `on-hold`, swap
 `agent-working` for `agent-ready` and comment which findings the merged PR
-fixed. A merge the API refuses, a `FINDINGS` review, a hook pin bump
-that fails item 1's checks, a failed item 5, or item 6's exit 2 goes to
-the owner under step 3.
+fixed. For a cross-repo `Refs` issue, only comment which findings the merged PR
+fixed and leave its labels alone; a cross-repo `Closes` issue is still
+confirmed closed. A merge the API refuses, a `FINDINGS`
+review, a hook pin bump that fails item 1's checks, a failed item 5, or
+item 6's exit 2 (except a sweep or memory-promotion fix, which step 2c
+parks) goes to the owner under step 3.
 
 <!-- kit-only:begin -->
 **The kit's re-sync pull requests.** The adoption kit follows its source
@@ -809,10 +867,12 @@ A PR **needs the owner** when any of these holds:
   review, a retried review, item 4's hour (step 2e item 5's), the merge
   window, or step 2e item 3's or item 7's retry. A step 2d or step 2e
   `FINDINGS` review, a hook pin bump failing step 2d item 1's checks, a
-  failed step 2d item 5 or step 2e item 4 or 5, a step 2d item 6 or step 2e
-  item 7 exit 2, or a refused merge does make it one. Nor is
+  failed step 2d item 5 or step 2e item 4 or 5, a step 2d item 6 (except a
+  sweep or memory-promotion fix, which step 2c parks) or step 2e item 7
+  exit 2, or a refused merge does make it one. Nor is
   a PR held only by merge rule item 7: one it refused is parked (step 2c;
-  a step 2d PR it refused goes to the owner instead),
+  a step 2d PR it refused goes to the owner instead, unless it is a sweep
+  or memory-promotion fix, which is parked),
   and one it could not decide is retried next run. Nor is
   a Decap CMS post that is still a draft or in review (a `decap-cms/draft`
   or `decap-cms/pending_review` label): merging one publishes it, and the
@@ -840,7 +900,9 @@ First hand back half-done claims: run
 `SYNC_OWNERS="<the owners above>" node scripts/stale-claims.js --apply` from
 this repo's checkout ([`agent-issue-worker.md`](../reference/agent-issue-worker.md),
 "Stale claims"). It requeues every `agent-working` issue whose `Refs` PR
-merged, whoever merged it, so the candidate list below includes them. Its
+merged, whoever merged it, so the candidate list below includes them, except
+fixture-request issues (`needs-fixtures`, `needs-harder-fixtures`), whose claim
+it only releases (no `agent-ready`) for skills-evals' weekly sweep to judge. Its
 `stale` and `closes-open` rows go in the summary as stale claims; an exit 1
 is noted in the summary and the pass goes on.
 

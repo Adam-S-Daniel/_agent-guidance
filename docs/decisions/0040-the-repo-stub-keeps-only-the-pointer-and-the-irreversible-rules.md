@@ -1,6 +1,9 @@
 # 0040 — The repo stub keeps only the pointer and the irreversible rules
 
-**Status:** Accepted (2026-11-08).
+**Status:** Accepted (2026-11-08). Amended by
+[0052](0052-the-stub-points-at-the-contributor-file-which-holds-the-owner-fallback.md)
+(2026-12-08): the owner fallback moves to the contributor file, the 32 KiB
+sentence leaves the stub, and the cap is 1,536 bytes.
 
 ## Context
 

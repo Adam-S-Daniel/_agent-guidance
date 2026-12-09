@@ -408,6 +408,13 @@ jobs:
       - name: CI shards cover every test group
         run: node scripts/check-ci-shards.js
 
+      # Every agent-checks check has a plain description in
+      # templates/agent-checks/descriptions.yml, which the Improvement Loop
+      # Explorer shows on the check's page; a check without one showed a
+      # placeholder there. Also fails on an entry that names no check.
+      - name: Every agent-checks check has a description
+        run: node scripts/check-agent-check-descriptions.js
+
       # The real `gh actions-lock --no-fix` against what the sync's lockfile
       # helper (scripts/actions-lock-entry.sh) writes, on vendored real
       # lockfiles: the suite's own model of that rule is the helper's rule

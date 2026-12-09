@@ -1,0 +1,45 @@
+section_id,rule,kept_text_first_80_chars
+security,validate input that crosses a trust boundary,"- Validate anything crossing a trust boundary — user input, API responses,"
+security,escape or encode untrusted data for each context,"- **Escape or encode untrusted data for each context it reaches**, just"
+security,"never commit secrets or disable TLS, auth or CSRF","- Never commit secrets, credentials or `.env` files, or disable TLS"
+security,"automation authenticates as a scoped GitHub App, not a PAT","- **Automation authenticates as a scoped GitHub App, not a PAT.**"
+data-exposure-in-ci,"CI logs, run pages and git history are public on a public repo","CI logs, summaries, artifacts, run pages and git history are public on a"
+data-exposure-in-ci,never print personal or sensitive data to a log,"- **Never print personal or sensitive data to a log** — emails, contacts,"
+data-exposure-in-ci,do not interpolate inputs or event fields into run blocks,- **Don't interpolate `${{ inputs.* }}` / `${{ github.event.* }}` into a
+data-exposure-in-ci,"sensitive config goes in secrets, not inputs or vars","- **Sensitive config goes in secrets**, not inputs or `vars`."
+data-exposure-in-ci,sanitize error output; never dump an API body,- **Sanitize error output** — never dump an API/HTTP body; log a status code
+data-exposure-in-ci,least privilege permissions and fork-PR approval,- **Least privilege:** minimal `permissions:` (usually `contents: read`);
+data-exposure-in-ci,fixtures use example.com and example.net only,- **Fixtures use `example.com` / `example.net` only.**
+data-exposure-in-ci,sanitize before the first commit,- **Sanitize before the first commit.** Committed sensitive data means
+data-exposure-in-ci,commit with the users.noreply identity on public repos,- **Commit with the `…@users.noreply.github.com` identity** on public repos.
+automation-vs-branch-protection,fleet repos are PR-only on the default branch via ruleset,"Fleet repos are PR-only on the default branch via ruleset, managed in"
+automation-vs-branch-protection,never design a bot that pushes to a protected default branch,- Never design a bot that pushes to a protected default branch — rejected
+automation-vs-branch-protection,a required status check gets no concurrency group when it can fire twice on a sha,- **A required status check gets no `concurrency` group** when its job can
+automation-vs-branch-protection,workflows filter on salient paths; a required check cannot use on.paths,- **Every `pull_request`/`push` workflow filters on its salient paths**
+watch-finished-is-not-ci-passed,a pipe into grep -q is a race,"- **A pipe into `grep -q` is a race.** `grep -q` exits at the first match, so"
+git-push-does-not-mean-commit-exists,"verify the commit, not the push","- **Verify the commit, not the push:** `git log --oneline -1` shows your"
+git-push-does-not-mean-commit-exists,a push can carry the wrong ref; check ancestry after every push,- **A push can carry the WRONG ref while both checks pass.**
+dependency-updates,"Dependabot cooldown config (default 7, semver-major 30 not on github-actions)","Dependabot `cooldown`: `default-days: 7`, `semver-major-days: 30` (not"
+dependency-updates,"by hand, take the newest release past 7 days, pinned exact",passes. **By hand**: newest release past 7 days
+name-becomes-scanner-data,a name that hits the gitleaks keyword list turns CI red,gitleaks' `generic-api-key` rule fires on a keyword next to a
+name-becomes-scanner-data,check a name against the keyword list before it lands in a generated artifact,- **Check a name against that list** whenever it lands in a generated
+name-becomes-scanner-data,"fix it at the source, not with an allowlist","- **Fix it at the source, not with an allowlist.** A `.gitleaksignore`"
+name-becomes-scanner-data,"suppress by value, never by path","- **Suppress by value, never by path.** A `paths` entry skips the file before"
+pinning-github-actions,the runner runs whatever commit the lockfile names; verify the lock,"- **The runner runs whatever commit the lockfile names**, even off-tag:"
+pinning-github-actions,wait 7 days after a third-party release,"- **Wait 7 days after a third-party release**, else pin the previous."
+test-that-can-signal-kills-every-session,the kill(-1) incident statement,"A mocked pid became `kill(-1, SIGKILL)`; every user process died"
+test-that-can-signal-kills-every-session,code that signals refuses any pid or group but an int > 1,"- **Code that signals refuses any pid or group but an `int` > 1**, before the"
+test-that-can-signal-kills-every-session,a test that mocks a spawn patches every signal call,- **A test that mocks a spawn patches every signal call** the code can reach.
+test-that-can-signal-kills-every-session,a sandboxed 137 with no OOM is a finding; never escalate out,- **A sandboxed 137 with no OOM is a finding.** Never escalate out
+test-that-can-signal-kills-every-session,a session that dies mid-verifier is evidence against it; find the killer before re-running,- **A session that dies mid-verifier is evidence against it.** After a
+test-that-can-signal-kills-every-session,run spawning or signaling suites in a PID namespace,- **Run spawning or signaling suites in a PID namespace:**
+subagent-delegation,delegated work is done when a named verifier exits 0; prove it can fail,"- Delegated work is done when a verifier exits 0: name the exact command,"
+subagent-delegation,a working subagent owns the tree; do not commit or push under it,- **A working subagent OWNS the tree — do not commit or push under it.** A
+subagent-delegation,a reported subagent may still be holding the tree via background children,- **A subagent that has REPORTED can still be holding the tree**: its
+subagent-delegation,a live-test prompt states the credential boundary,- **A live-test prompt states the credential boundary** — which
+subagent-delegation,a scratch tree can still reach production (disarm origin),- **A scratch tree can still reach production.** `cp -a` copies
+skills-ecosystem,new reusable skills graduate into the registry,- New reusable skills graduate into the registry (sensitive ones in
+git-practices,never amend published commits or force-push shared branches,Never amend published commits or force-push shared branches.
+git-practices,merge with a merge commit; squash and rebase are off,- **Merge with a merge commit — `gh pr merge --merge`.** Squash and rebase
+git-practices,a closing keyword before,"- **A closing keyword before `#N` or an issue/PR URL, any repo, closes it,"
+git-practices,"before a PR, git log origin/<base>..HEAD lists only this task's commits","- **Before a PR, `git log origin/<base>..HEAD --oneline` lists only this"

@@ -30,6 +30,30 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-04 — 0.174.0 through 0.174.0
+
+- **Checked:** 2026-12-04T02:30Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.174.0](https://github.com/openai/codex/releases/tag/rust-v0.174.0), published 2026-12-04T02:05Z
+- **Window:** 0.174.0 (2026-12-04T02:05Z), the first stable release after 0.173.0: 1 stable release, 17 note bullets (new features, bug fixes, documentation, chores) plus a pull request list, none indexed (no group). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC; the release was published about a minute before this run started.
+- **Source text:** the GitHub release list page 1 and the tag page; page 1 holds `rust-v0.174.0`, and the previous entry's last version, 0.173.0, is on the list's later pages (read at the previous run).
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head (heads as in the Claude Code entry of the same date).
+
+No group met the name-the-surface bar. The notes cover `codex --cloud` and `codex resume --cloud`, the Agent Command Center, `/diff` and file citations, reasoning summary choices in `/config`, Vertex AI and custom gateway sign-in, a tabbed `/status`, Cloud reconnection, read-only chat restrictions on resume, sandbox symlink and junction checks, `codex exec` approval handling, multiline pastes, bidirectional text, signed remote plugin archives and ripgrep 16.0.0. Considered and dropped: `codex exec` honoring configured approvals (no fleet workflow or script runs `codex exec`; `acsi-kit`'s hook registration script only mentions it in a comment); the sandbox and read-only resume fixes (`wsl-automation` registers the Codex tasks disabled by default and its keeper only checks the `codex remote-control` daemon, which these notes do not touch); `/status` (no fleet file parses it); and the Cloud reconnection items (no fleet file depends on `codex --cloud`). The open Codex `/import` discrepancy is untouched by this release.
+
+**Issues:** none.
+
+### 2026-12-03 — 0.173.0 through 0.173.0
+
+- **Checked:** 2026-12-03T02:30Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0), published 2026-12-02T02:16Z
+- **Window:** 0.173.0 (2026-12-02T02:16Z), the first stable release after 0.172.0: 1 stable release, 14 note bullets (new features, bug fixes, documentation, chores) plus a pull request list of 85 entries, none indexed (no group). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC. The 2026-12-02 run saw this tag with no published release; it now has one.
+- **Source text:** the GitHub release list pages 1 and 2 and the tag page; page 1 holds `rust-v0.173.0`, and the previous entry's last version, 0.172.0, is on page 2 of the list.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head (heads as in the Claude Code entry of the same date).
+
+No group met the name-the-surface bar. The notes cover status line alignment, Mermaid and LaTeX rendering in the terminal, MCP connection sharing on by default, `onFailure` blocking for command and MCP tool hooks, `features.daemon_updates` in managed requirements, OAuth discovery for config servers, sidebar previews, pasted image paths and WebSocket error reporting. Considered and dropped: `onFailure` (optional and new; the fleet's Codex hooks in `register-codex-hook.sh` and the `adam-agentskills` harness-agnostic `hooks.json` set no such key, so nothing changes) and the daemon-update switch (`wsl-automation`'s keeper only checks that the `codex app-server ... --managed-daemon` process is alive and does not depend on updates).
+
+**Issues:** none.
+
 ### 2026-11-24 — 0.172.0 through 0.172.0
 
 - **Checked:** 2026-11-24T02:25Z, [release log](https://github.com/openai/codex/releases)

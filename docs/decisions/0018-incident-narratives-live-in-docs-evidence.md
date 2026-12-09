@@ -1,6 +1,6 @@
 # 0018 — Incident narratives live in `docs/evidence/`, and the guidance keeps a pointer
 
-**Status:** Accepted (2026-10-04)
+**Status:** Accepted (2026-10-04). Amended 2026-12-08: the size cap is 26 KiB (see "Amendment" below).
 
 ## Context
 
@@ -61,3 +61,23 @@ within the limit and stayed.
 - Long stories in a consumer repo's own `## Repo-specific additions` (such as
   this repo's `AGENTS.md` note on commits `c86465f`..`7b87581`) are not
   covered here; that text is the repo's, not the fleet's.
+
+## Amendment (2026-12-08): the cap is 26 KiB
+
+The Context above gives the budget as 25 KiB (25,600 bytes). The cap was
+raised to 26 KiB on 2026-11-04, when the section on turning lessons into
+checks was added (the entry in `docs/guidance-impact.md` records it): every
+existing section is eval-protected and cannot be trimmed for room, so the
+budget grew instead. What holds now is:
+
+- `base.md` stays under 26 KiB, strictly below 26,624 bytes. The one test that
+  enforces it is `test/test-on-hold-label.js` (`Buffer.byteLength(...) < 26624`);
+  `base.md` states the same figure in its own header, and nothing else reads it.
+- The 32 KiB limit on a full-mode `AGENTS.md`, where Codex silently cuts, is
+  unchanged.
+- The decision itself is unchanged: stories move to `docs/evidence/` and
+  leave a pointer, because the budget is tight, not because it is 25 KiB.
+
+Raising the cap again is an owner decision; do not shrink eval-protected
+sections to fit under an older figure. A later change to the cap edits the
+test and `base.md`'s header, and amends this note.

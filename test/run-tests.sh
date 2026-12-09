@@ -4681,7 +4681,8 @@ test_drift_report_plugin_copies() {
     local dir="plugins/adam-anything-anywhere/hooks/fleet-guidance"
     local rpt="$TEST_DIR/drift-plugin-copy.md"
     local rc expected_sha found_sha
-    rm -rf "$bare" "$work"
+    local side="$TEST_DIR/drift-plugin-copy-plugin-copy-drift.txt"
+    rm -rf "$bare" "$work" "$side"
     mkdir -p "$bare" "$work/$dir"
     git init --bare --initial-branch=main "$bare" >/dev/null 2>&1
     git init --initial-branch=main "$work" >/dev/null 2>&1
@@ -4705,6 +4706,11 @@ test_drift_report_plugin_copies() {
         "plugin copies: a current fleet-memory.sh reads ok"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "0 plugin fleet-guidance copy(ies) not matching" \
         "plugin copies: the run log counts zero when both match"
+    if [[ -f "$side" && ! -s "$side" ]]; then
+        pass "plugin copies: the sidecar is written and empty when both copies match"
+    else
+        fail "plugin copies: the sidecar is written and empty when both copies match"
+    fi
     if [[ "$rc" -eq 0 ]]; then
         pass "plugin copies: the report exits 0"
     else
@@ -4725,6 +4731,10 @@ test_drift_report_plugin_copies() {
         "plugin copies (control): the untouched copy still reads ok"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "1 plugin fleet-guidance copy(ies) not matching" \
         "plugin copies: the run log counts the drifted copy"
+    assert_contains "$side" "$dir/fleet-guidance.md (drifted)" \
+        "plugin copies: the sidecar names the drifted copy for the nudge step"
+    assert_not_contains "$side" "fleet-memory.sh" \
+        "plugin copies (control): the sidecar leaves out the copy that matches"
 
     # A copy that is gone is as stale as one that changed.
     git -C "$work" rm -q "$dir/fleet-memory.sh"
@@ -4732,6 +4742,8 @@ test_drift_report_plugin_copies() {
     run_plugin_copy_report fleetorg/plugin-registry || true
     assert_row_contains "$rpt" "$dir/fleet-memory.sh" "**missing**" \
         "plugin copies: an absent fleet-memory.sh is reported missing"
+    assert_contains "$side" "$dir/fleet-memory.sh (missing)" \
+        "plugin copies: the sidecar names the missing copy"
 
     # An owner this run does not scan is not asked at all: no section, and the
     # log says why. This is what keeps fixture runs off the real repo.
@@ -4740,6 +4752,30 @@ test_drift_report_plugin_copies() {
         "plugin copies: no section when the copy's owner is not scanned"
     assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "not checked: otherorg is not an owner this run scans" \
         "plugin copies: the log says the copies were not checked, and why"
+    if [[ ! -e "$side" ]]; then
+        pass "plugin copies: no sidecar when the owner is not scanned (absent concludes nothing)"
+    else
+        fail "plugin copies: no sidecar when the owner is not scanned (absent concludes nothing)"
+    fi
+
+    # And the workflow reads it. PARSED, never grepped.
+    local wired
+    wired=$(node -e '
+      const YAML = require("yaml"), fs = require("fs");
+      const d = YAML.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const job = Object.values(d.jobs || {})[0];
+      const nudge = (job.steps || []).find(s => (s.env || {}).SIDECAR === "drift-report-plugin-copy-drift.txt");
+      const ok = nudge
+        && /Finding-ID: _agent-guidance\/plugin-fleet-guidance-copy-drift/.test(nudge.run)
+        && /gh issue close/.test(nudge.run) && /gh issue create/.test(nudge.run)
+        && /--label half-built-or-broken --label agent-ready/.test(nudge.run);
+      process.stdout.write(ok ? "yes" : "no");
+    ' "$REPO_ROOT/.github/workflows/drift-report.yml" 2>/dev/null)
+    if [[ "$wired" == "yes" ]]; then
+        pass "plugin copies: drift-report.yml opens, updates and closes one labeled issue from the sidecar"
+    else
+        fail "plugin copies: drift-report.yml opens, updates and closes one labeled issue from the sidecar"
+    fi
     unset -f push_plugin_fixture
 }
 
@@ -14573,10 +14609,10 @@ test_fleet_worker_fire() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "18" && "$fail_n" == "0" ]]; then
-        pass "fleet worker fire workflow: 18 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "21" && "$fail_n" == "0" ]]; then
+        pass "fleet worker fire workflow: 21 passed"
     else
-        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=18, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=21, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21029,11 +21065,11 @@ test_stale_claims() {
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
 
-    # 15 is the suite's count, so a deleted test fails here.
-    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 15 ]]; then
+    # 17 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 17 ]]; then
         pass "stale claims: node:test suite is green ($pass_n passed)"
     else
-        fail "stale claims: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=15): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "stale claims: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=17): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21469,6 +21505,44 @@ test_check_ci_shards() {
     fi
 }
 
+# The agent-checks description gate (scripts/check-agent-check-descriptions.js).
+# The node:test suite covers the gate's verdicts on fixtures and the real
+# runner; this wrapper adds that CI actually runs it, in `checks`,
+# unconditionally. Without that step a check added to the runner without a
+# description ships, and the explorer shows a placeholder on its page.
+test_check_agent_check_descriptions() {
+    echo ""
+    echo "=== Test: check-agent-check-descriptions.js (every agent-checks check described) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "check descriptions: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/check-agent-check-descriptions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-check-agent-check-descriptions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 9 is the suite's actual count; a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 9 ]]; then
+        pass "check descriptions: node:test suite is green ($pass_n passed)"
+    else
+        fail "check descriptions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=9): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+
+    local facts="$TEST_DIR/check-agent-check-descriptions-step.txt"
+    if workflow_step_by_run "$REPO_ROOT/.github/workflows/ci.yml" "check-agent-check-descriptions.js" checks > "$facts" 2>/dev/null \
+            && grep -qxF -- "found" "$facts" && grep -qxF -- "if -" "$facts"; then
+        pass "check descriptions: ci.yml's checks job runs the gate unconditionally"
+    else
+        fail "check descriptions: ci.yml's checks job should run node scripts/check-agent-check-descriptions.js with no if: — got: $(tr '\n' ' ' < "$facts" 2>/dev/null)"
+    fi
+}
+
 # ── fleet-memory.sh ────────────────────────────────────────────────────────
 #
 # The hook that replaced the per-repo managed block with a single user-memory
@@ -21765,14 +21839,15 @@ test_agents_md_size_budget() {
     # STUB mode, which is what all 19 repos are on. The stub is loaded once
     # per attached repo on every model call, so a five-repo session pays for
     # it five times (_agent-guidance#473). The floor lives in base.md, the
-    # installed user-memory block; the stub keeps only the verdict pointer and
-    # the irreversible rules. 2048 holds it near the ~1 KB that design chose.
+    # installed user-memory block; the stub keeps only the irreversible rules,
+    # the first-reply check and a pointer to the contributor file (ADR 0052).
+    # 1536 holds it near the ~1.2 KB that design reached.
     local stub_bytes
     stub_bytes=$("$REPO_ROOT/scripts/build-agents-md.sh" | wc -c | tr -d ' ')
-    if [[ "$stub_bytes" -le 2048 ]]; then
-        pass "size budget: stub build is $stub_bytes bytes (<= 2048)"
+    if [[ "$stub_bytes" -le 1536 ]]; then
+        pass "size budget: stub build is $stub_bytes bytes (<= 1536)"
     else
-        fail "size budget: stub build is $stub_bytes bytes, over 2048 — agents-md/stub.md is the always-on floor in every repo"
+        fail "size budget: stub build is $stub_bytes bytes, over 1536 — agents-md/stub.md is the always-on floor in every repo"
     fi
 }
 
@@ -27969,6 +28044,68 @@ test_agent_checks_bump_branch_push() {
     fi
 }
 
+# captures-cause: a commit whose Captures trailer does not say who chose the
+# target (asked, approved or unasked, then optional memory) is refused on
+# pre-push and ci; a full trailer, or no trailer, passes.
+test_agent_checks_captures_cause() {
+    echo ""
+    echo "=== Test: agent-checks refuses a Captures trailer without who chose it ==="
+    local runner="$REPO_ROOT/templates/agent-checks/agent-checks"
+    local repo="$TEST_DIR/ac-captures" zero base sha rc label msg want
+    zero=0000000000000000000000000000000000000000
+    git init -q "$repo"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m base
+    base=$(git -C "$repo" rev-parse HEAD)
+    while IFS='|' read -r label want msg; do
+        git -C "$repo" checkout -q --detach "$base"
+        git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty \
+            -m "Add a thing" -m "$(printf '%b' "$msg")"
+        sha=$(git -C "$repo" rev-parse HEAD)
+        rc=0; (cd "$repo" && env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+            AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+            bash "$runner" ci "$base" "$sha") >/dev/null 2>"$TEST_DIR/ac-captures.err" </dev/null || rc=$?
+        if [[ $want == refuse ]]; then
+            if [[ $rc -eq 1 ]] && grep -qF 'a Captures trailer must say who chose the target' "$TEST_DIR/ac-captures.err"; then
+                pass "agent-checks captures-cause: ci refuses $label"
+            else
+                fail "agent-checks captures-cause: ci refuses $label — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+            fi
+        elif [[ $rc -eq 0 ]]; then
+            pass "agent-checks captures-cause: ci passes $label"
+        else
+            fail "agent-checks captures-cause: ci passes $label — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+        fi
+    done <<'CASES'
+a trailer with no cause word|refuse|Captures: skill fan-out
+a trailer with an unknown cause word|refuse|Captures: check pr-tldr maybe
+memory without a cause word|refuse|Captures: section security memory
+an asked trailer|pass|Captures: check pr-tldr asked
+an approved trailer from memory|pass|Captures: skill fan-out approved memory
+an unasked trailer among other trailers|pass|Agent: claude-code\nCaptures: section security unasked
+a commit with no trailer|pass|Agent: claude-code
+CASES
+    git -C "$repo" checkout -q --detach "$base"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m "Add a thing" -m "Captures: skill fan-out"
+    sha=$(git -C "$repo" rev-parse HEAD)
+    rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GITHUB_EVENT_NAME=push GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+        bash "$runner" ci "$base" "$sha") >/dev/null 2>"$TEST_DIR/ac-captures.err" </dev/null || rc=$?
+    if [[ $rc -eq 0 ]]; then
+        pass "agent-checks captures-cause: a push run on the default branch does not re-check merged commits"
+    else
+        fail "agent-checks captures-cause: a push run on the default branch does not re-check merged commits — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+    fi
+    rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+        bash "$runner" pre-push origin https://example.com/r.git \
+        <<< "refs/heads/work $sha refs/heads/work $zero") >/dev/null 2>"$TEST_DIR/ac-captures.err" || rc=$?
+    if [[ $rc -eq 1 ]] && grep -qF "${sha:0:12}" "$TEST_DIR/ac-captures.err"; then
+        pass "agent-checks captures-cause: pre-push of a new branch refuses the commit and names it"
+    else
+        fail "agent-checks captures-cause: pre-push of a new branch refuses the commit and names it — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+    fi
+}
+
 # agents-md-size: a change that leaves the root AGENTS.md over 32,768 bytes
 # (Codex's project_doc_max_bytes, where it silently truncates) is refused in
 # every event, measured in bytes; a change that does not touch it passes even
@@ -28648,6 +28785,68 @@ test_agent_checks_ci_annotation() {
     fi
 }
 
+test_agent_checks_british_spelling() {
+    echo ""
+    echo "=== Test: agent-checks warns on British spelling in prose and never blocks ==="
+    local tmpl="$REPO_ROOT/templates/agent-checks" mods="$REPO_ROOT/node_modules"
+    local repo="$TEST_DIR/ac-british" out="$TEST_DIR/ac-british" rc got
+    if [[ ! -f "$mods/markdown-it/package.json" ]]; then
+        fail "british-spelling: markdown-it is installed in $mods (run npm ci at the repo root)"
+        return
+    fi
+    rm -rf "$repo"
+    mkdir -p "$repo"
+    git init -q "$repo"
+    git -C "$repo" remote add origin https://github.com/example-owner/widgets.git
+    printf '%s\n' \
+        '# AGENTS.md' \
+        '' \
+        '## Repo-specific additions' \
+        '' \
+        'Keep the colour and behaviour stable.' \
+        '' \
+        'Organise, recognise, catalogue, programme, centre, favour, honour and analyse.' \
+        '' \
+        'Color, behavior, organize, analyses, licence and a centered view are fine.' \
+        '' \
+        'Inline `colour`, a [colour link](https://example.com/colour) and https://example.com/colour are exempt.' \
+        '' \
+        '```' \
+        'colour in code' \
+        '```' \
+        '' \
+        'The honourable exception is quoted here.' > "$repo/AGENTS.md"
+    git -C "$repo" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m base
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" \
+        bash "$tmpl/agent-checks" tree) > "$out.out" 2> "$out.err" || rc=$?
+    got=$(sed -n 's/^agent-checks (warning): AGENTS.md:\([0-9]*\): British spelling: "\([^"]*\)".*/\1:\2/p' "$out.err" | tr '\n' ' ')
+    if [[ $rc -eq 0 && "$got" == "5:colour 5:behaviour 7:Organise 7:recognise 7:catalogue 7:programme 7:centre 7:favour 7:honour 7:analyse 17:honourable " ]]; then
+        pass "british-spelling: listed words warn in prose at their line, the exit stays 0, and American forms, code, links and URLs do not warn"
+    else
+        fail "british-spelling: listed words warn in prose at their line, the exit stays 0 — exit $rc, got: $got"
+    fi
+    if grep -qF 'AGENTS.md:5: British spelling: "colour". The fleet writes American English (color).' "$out.err" \
+       && grep -qF '.agent-checks/dated-phrasing-allowlist.txt' "$out.err"; then
+        pass "british-spelling: a warning names the word, the American form and the allowlist"
+    else
+        fail "british-spelling: a warning names the word, the American form and the allowlist — $(head -2 "$out.err")"
+    fi
+    mkdir -p "$repo/.agent-checks"
+    echo 'example-owner/widgets AGENTS.md :: The honourable exception' > "$repo/.agent-checks/dated-phrasing-allowlist.txt"
+    git -C "$repo" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m allow
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" \
+        bash "$tmpl/agent-checks" tree) > "$out.out" 2> "$out.err" || rc=$?
+    if [[ $rc -eq 0 ]] && ! grep -qF 'honourable' "$out.err" && grep -qF 'British spelling: "colour"' "$out.err"; then
+        pass "british-spelling: the repo allowlist silences its entry's block only"
+    else
+        fail "british-spelling: the repo allowlist silences its entry's block only — exit $rc: $(head -3 "$out.err")"
+    fi
+}
+
 test_agent_checks_dated_phrasing() {
     echo ""
     echo "=== Test: agent-checks warns on dated phrasing and never blocks ==="
@@ -29011,6 +29210,29 @@ test_privacy_comment_alert() {
         pass "privacy-comment-alert: the template has no pull_request or push trigger (so it cannot be a required check)"
     else
         fail "privacy-comment-alert: the template has no pull_request or push trigger"
+    fi
+    # cms-platform's node-unit-lints hold every workflow in its root to three
+    # rules the delivered copy must meet, or the sync PR there stays red
+    # (cms-platform#1131): a multi-event run-name branches on the trigger, a
+    # python3 step follows actions/setup-python, and no job is named `scan`.
+    got=$(yq -r '."run-name"' "$tmpl/privacy-comment-alert.yml")
+    if [[ "$got" == *"github.event_name =="* ]]; then
+        pass "privacy-comment-alert: the template's run-name branches on the trigger"
+    else
+        fail "privacy-comment-alert: the template's run-name branches on the trigger — got: $got"
+    fi
+    got=$(yq -r '.jobs | keys | .[]' "$tmpl/privacy-comment-alert.yml")
+    if ! grep -qxF -- scan <<<"$got"; then
+        pass "privacy-comment-alert: the template has no job named scan"
+    else
+        fail "privacy-comment-alert: the template has no job named scan"
+    fi
+    got=$(yq -r '.jobs[].steps[] | select(((.uses // "") | test("^actions/setup-python@")) or ((.run // "") | test("python3"))) | (.uses // "python3")' "$tmpl/privacy-comment-alert.yml")
+    got=${got%%$'\n'*}
+    if [[ "$got" == actions/setup-python@* ]]; then
+        pass "privacy-comment-alert: the template sets up Python before its first python3 step"
+    else
+        fail "privacy-comment-alert: the template sets up Python before its first python3 step — got: ${got:-none}"
     fi
 
     # The scan script, template layout (privacy-denylist.py is found in
@@ -29588,6 +29810,7 @@ GROUP_self_hosted=(
     test_fleet_guidance_mirror
     test_check_agent_markdown
     test_check_ci_shards
+    test_check_agent_check_descriptions
     test_self_hosted_gitattributes
 )
 
@@ -30040,11 +30263,13 @@ GROUP_agent_checks=(
     test_agent_checks_privacy
     test_agent_checks_privacy_ci
     test_agent_checks_bump_branch_push
+    test_agent_checks_captures_cause
     test_agent_checks_agents_md_size
     test_agent_checks_ci_annotation
     test_agent_checks_gha_injection
     test_agent_checks_lint
     test_agent_checks_dated_phrasing
+    test_agent_checks_british_spelling
     test_agent_checks_dated_phrasing_lock
     test_self_agent_checks
     test_privacy_comment_alert
