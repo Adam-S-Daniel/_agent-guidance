@@ -245,9 +245,11 @@ no merge.
   a write it orders can look unauthorized, and on 2026-11-03 the classifier
   denied a `needs-owner` label write with no reason given. Each prompt's
   sentence lists only its role's writes, so the maintenance task is not
-  authorized to withdraw a skill removal or arm auto-merge. The owner pastes
-  the prompts himself; an agent cannot edit a task it did not create. Until he
-  does, the existing `Fleet worker` task keeps its old prompt, which names no
+  authorized to withdraw a skill removal or arm auto-merge. An agent cannot
+  edit a task another surface created, but since
+  [ADR 0053](../decisions/0053-agents-create-delete-and-attach-repos-to-scheduled-tasks.md)
+  it may create the task from these prompts itself (from a laptop session,
+  model set explicitly, within the loop's cap). Until one is created, the existing `Fleet worker` task keeps its old prompt, which names no
   role, so it runs both roles' steps (see "Two tasks").
 
 ## The PR pass
