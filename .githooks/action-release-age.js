@@ -27,8 +27,9 @@
  * A tag in a workflow's `uses:` is the lockfile's to pin, so it is read there.
  *
  * Age. A tag's age is its release's published_at, else its commit's committer
- * date. A sha's age is the release of a tag on the first page of the repo's
- * tags (100, newest first) that points at it, else the commit's committer date.
+ * date. A sha's age is that of a release under 7 days old (among the repo's
+ * newest 100) whose tag points at it, else the commit's committer date: only a
+ * young release can refuse, so older releases need no lookup.
  * Under 7 days (7 x 24 hours) refuses; exactly 7 days passes.
  *
  * Exempt, as in the fleet's action-bump policy:
@@ -137,7 +138,9 @@ function lockEntries(node, acc) {
 }
 
 // pinsAt(rev, YAML, strict) -> Map key "owner/repo@ref" -> {repo, owner, ref, file}.
-// strict: a file that does not parse throws (the head); else it is skipped.
+// strict: a Set of the paths this change touches; one of them that does not
+// parse throws. A file the change does not touch has the same pins at the
+// base, so it is skipped when it does not parse.
 function pinsAt(rev, YAML, strict) {
   const pins = new Map();
   if (!rev) return pins;
@@ -153,7 +156,7 @@ function pinsAt(rev, YAML, strict) {
         return d.toJS();
       });
     } catch (e) {
-      if (strict) throw new Error(`${file} is not valid YAML`);
+      if (strict && strict.has(file)) throw new Error(`${file} is not valid YAML`);
       continue;
     }
     const raw = [];
@@ -243,19 +246,19 @@ async function commitDate(api, repo, ref, label) {
   return { at, what: label };
 }
 
-async function ageOf(api, pin) {
+async function ageOf(api, pin, now) {
   const repo = pin.repo;
   if (!/^[0-9a-f]{40}$/.test(pin.ref)) {
     return (await releaseDate(api, repo, pin.ref)) || commitDate(api, repo, pin.ref, `tag ${pin.ref}'s commit`);
   }
-  const tags = await get(api, `/repos/${repo}/tags?per_page=100`, false);
-  if (Array.isArray(tags)) {
-    for (const t of tags) {
-      if (t && t.commit && t.commit.sha === pin.ref && typeof t.name === "string") {
-        const r = await releaseDate(api, repo, t.name);
-        if (r) return r;
-      }
-    }
+  // Releases come newest first; only one under 7 days old can refuse.
+  const rels = await get(api, `/repos/${repo}/releases?per_page=100`, false);
+  if (!Array.isArray(rels)) throw new ApiError("200 with a body that is not a list");
+  for (const r of rels) {
+    const at = r && dateOf(r.published_at);
+    if (at === null || now - at >= MIN_AGE_DAYS * DAY_MS || typeof r.tag_name !== "string") continue;
+    const c = await get(api, `/repos/${repo}/commits/${enc(r.tag_name)}`, true);
+    if (c && c.sha === pin.ref) return { at, what: `release ${r.tag_name}` };
   }
   return commitDate(api, repo, pin.ref, "its commit");
 }
@@ -297,7 +300,7 @@ async function main() {
 
   let after;
   try {
-    after = pinsAt(head, YAML, true);
+    after = pinsAt(head, YAML, new Set(changed));
   } catch (e) {
     out("REFUSE", `could not check action release ages: ${e.message} at the head of this change. Fix the file so it parses.`);
     return 0;
@@ -325,7 +328,7 @@ async function main() {
     const name = `${pin.repo}@${pin.ref}`;
     let age;
     try {
-      age = await ageOf(api, pin);
+      age = await ageOf(api, pin, now);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : "an error reading the answer";
       out("REFUSE", `${pin.file}: could not check the release age of ${name}: the GitHub API answered ${typeof status === "number" ? `HTTP ${status}` : status}. A pin is never passed unchecked. Re-run the job; if it keeps failing, check the step's GH_TOKEN.`);
@@ -333,7 +336,7 @@ async function main() {
     }
     const days = (now - age.at) / DAY_MS;
     if (days < MIN_AGE_DAYS) {
-      out("REFUSE", `${pin.file}: ${name} pins a third-party action whose ${age.what} is from ${day(age.at)}, ${Math.max(0, days).toFixed(1)} days ago; the fleet waits ${MIN_AGE_DAYS} days after a third-party release before pinning it. Pin the newest release that is at least ${MIN_AGE_DAYS} days old, or wait until ${day(age.at + MIN_AGE_DAYS * DAY_MS)}. If this bump fixes a security advisory, add a line 'Release-age-exempt: <GHSA id or advisory URL>' to the pull request description.`);
+      out("REFUSE", `${pin.file}: ${name} pins a third-party action whose ${age.what} is from ${day(age.at)}, ${(Math.floor(Math.max(0, days) * 10) / 10).toFixed(1)} days ago; the fleet waits ${MIN_AGE_DAYS} days after a third-party release before pinning it. Pin the newest release that is at least ${MIN_AGE_DAYS} days old, or wait until ${day(age.at + MIN_AGE_DAYS * DAY_MS)}. If this bump fixes a security advisory, add a line 'Release-age-exempt: <GHSA id or advisory URL>' to the pull request description.`);
     }
   }
   return 0;

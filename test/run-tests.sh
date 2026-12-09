@@ -27397,7 +27397,7 @@ $sec_line
         "agent-checks (secret): the classify line reports a current secret"
     got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B main)
     if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* \
-          && "$got" == *"Adds GH_TOKEN: \${{ github.token }} to the env of the same step"* ]]; then
+          && "$got" == *"Adds GH_TOKEN: \${{ github.token }} to the env of the step in $wf"* ]]; then
         pass "agent-checks (secret): the commit says why the workflow was edited"
     else
         fail "agent-checks (secret): the commit says why the workflow was edited — got: $(head -1 <<< "$got")"
@@ -29149,8 +29149,6 @@ test_agent_checks_dated_phrasing() {
     fi
 }
 
-# The pinned dependency: markdown-it exactly, with integrity hashes for every
-# package, and the package files and the lockfile agree.
 # action-release-age (issue 712): a pull request may not pin a third-party
 # action to a release under 7 days old. Hermetic: the API is a fixture file
 # (AGENT_CHECKS_RELEASE_AGE_API), the clock is fixed (AGENT_CHECKS_NOW), and
@@ -29193,8 +29191,9 @@ test_agent_checks_release_age() {
   "/repos/example-org/edge/releases/tags/v3.0.0": {"status": 200, "body": {"published_at": "2026-12-02T12:00:00Z"}},
   "/repos/example-org/norelease/commits/v1.0.0": {"status": 200, "body": {"commit": {"committer": {"date": "2026-11-29T00:00:00Z"}}}},
   "/repos/example-org/broken/releases/tags/v1.0.0": {"status": 500, "body": {"message": "a body that must never be printed"}},
-  "/repos/example-org/legacy/tags?per_page=100": {"status": 200, "body": [{"name": "v9.9.9", "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"}}]},
-  "/repos/example-org/legacy/releases/tags/v9.9.9": {"status": 200, "body": {"published_at": "2026-12-07T00:00:00Z"}}
+  "/repos/example-org/legacy/releases?per_page=100": {"status": 200, "body": [{"tag_name": "v10.0.0", "published_at": "2026-12-08T00:00:00Z"}, {"tag_name": "v9.9.9", "published_at": "2026-12-07T00:00:00Z"}, {"tag_name": "v1.0.0", "published_at": "2026-01-01T00:00:00Z"}]},
+  "/repos/example-org/legacy/commits/v10.0.0": {"status": 200, "body": {"sha": "fedcba9876543210fedcba9876543210fedcba98"}},
+  "/repos/example-org/legacy/commits/v9.9.9": {"status": 200, "body": {"sha": "0123456789abcdef0123456789abcdef01234567"}}
 }
 JSON
     rm -rf "$repo"
@@ -29215,7 +29214,7 @@ JSON
 
     head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/young@v2.0.0')
     ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
-    if [[ $ra_rc -ne 0 && "$got" == *"example-org/young@v2.0.0 pins a third-party action whose release v2.0.0 is from 2026-12-02, 7.0 days ago"* \
+    if [[ $ra_rc -ne 0 && "$got" == *"example-org/young@v2.0.0 pins a third-party action whose release v2.0.0 is from 2026-12-02, 6.9 days ago"* \
           && "$got" == *"wait until 2026-12-09"* ]]; then
         pass "release-age: a lockfile pin one second short of 7 days refuses, naming the date and when it may land"
     else
@@ -29278,7 +29277,7 @@ JSON
     head=$(git -C "$repo" rev-parse HEAD)
     ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
     if [[ $ra_rc -ne 0 && "$got" == *".github/workflows/ci.yml: example-org/legacy@$sha pins a third-party action whose release v9.9.9 is from 2026-12-07"* ]]; then
-        pass "release-age: a new legacy SHA pin is dated by the release of the tag that points at it"
+        pass "release-age: a new legacy SHA pin is dated by the young release whose tag points at it"
     else
         fail "release-age: a new legacy SHA pin is dated by the release of its tag — exit $ra_rc: $got"
     fi
@@ -29304,6 +29303,20 @@ JSON
         fail "release-age: a workflow at the head that does not parse refuses — exit $ra_rc: $got"
     fi
 
+    local base2
+    git -C "$repo" reset -q --hard "$base"
+    mkdir -p "$repo/fixtures/broken"
+    printf 'runs: [unclosed\n' > "$repo/fixtures/broken/action.yml"
+    ra_commit "$repo" "an unparseable fixture"
+    base2=$(git -C "$repo" rev-parse HEAD)
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/norelease@v1.0.0')
+    ra_run "$repo" "$base2" "$head" "$body"; got=$ra_got
+    if [[ -z "$got" ]]; then
+        pass "release-age: an unparseable action.yml the change does not touch does not block it"
+    else
+        fail "release-age: an unparseable action.yml the change does not touch does not block it — got: $got"
+    fi
+
     git -C "$repo" reset -q --hard "$base"
     head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/young@v2.0.0')
     ra_run "$repo" "$base" "$head" "$body" AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/no-markdown-it"; got=$ra_got
@@ -29314,6 +29327,8 @@ JSON
     fi
 }
 
+# The pinned dependency: markdown-it exactly, with integrity hashes for every
+# package, and the package files and the lockfile agree.
 test_agent_checks_dated_phrasing_lock() {
     echo ""
     echo "=== Test: the dated-phrasing pass pins markdown-it exactly ==="

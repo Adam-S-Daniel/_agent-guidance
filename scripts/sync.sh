@@ -2441,8 +2441,8 @@ that workflow."
         if $ac_token_written; then
             bootstrap_note="${bootstrap_note}
 
-Adds GH_TOKEN: \${{ github.token }} to the env of the same step, so the
-runner's action-release-age check can read release dates with the job's own
+Adds GH_TOKEN: \${{ github.token }} to the env of the step in $AC_WF_REL_PATH
+that runs the runner, so its action-release-age check can read release dates with the job's own
 read-only token; without it the check asks the API unauthenticated."
         fi
     fi
