@@ -108,12 +108,13 @@ AC_RUNNER_REL_PATH=".githooks/agent-checks"
 AC_WF_REL_PATH=".github/workflows/agent-checks.yml"
 AC_GUARD_REL_PATH=".claude/hooks/agent-checks-guard.sh"
 AC_GUARD_MATCHER="Bash|Edit|Write|MultiEdit|NotebookEdit"
-# The runner's sidecar files: the dated-phrasing warning pass (its script, the
-# fleet allowlist, and the package files that pin its one dependency) and the
+# The runner's sidecar files: the dated-phrasing warning pass (its script and
+# the fleet allowlist), the action-release-age check's script, the package
+# files that pin both scripts' dependencies (markdown-it, yaml), and the
 # privacy check's Python denylist matcher. MANAGED like the runner,
 # delivered at the same relative path under .githooks/ as under the template
 # directory, so the runner finds them beside itself in both places.
-AC_DATED_FILES=(dated-phrasing.js dated-phrasing-allowlist.txt
+AC_DATED_FILES=(dated-phrasing.js dated-phrasing-allowlist.txt action-release-age.js
                 dated-phrasing/package.json dated-phrasing/package-lock.json
                 privacy-denylist.py)
 # ── privacy-comment-alert lane (issue #636) ──
@@ -679,12 +680,17 @@ ac_trigger_patch() {
 # and yq then proves nothing but that key was added, or the bytes are restored.
 
 AC_SECRET_LINE='PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}'
+# The runner's action-release-age check (issue 712) reads release dates with
+# the job's own token, which also reaches a step only through its env:. Same
+# lane, same edit, its own key.
+AC_TOKEN_LINE='GH_TOKEN: ${{ github.token }}'
 AC_SECRET_STEP='.jobs[].steps[] | select(.run != null and (.run | test("\\.githooks/agent-checks ci")))'
 
-# ac_secret_status <workflow> — prints current, missing-secret, or
-# "skipped: <why>" for a shape this lane does not edit.
+# ac_secret_status <workflow> [<env key>] — prints current, missing-secret, or
+# "skipped: <why>" for a shape this lane does not edit. The key defaults to
+# PRIVACY_DENYLIST; GH_TOKEN asks about the token line.
 ac_secret_status() {
-    local wf="$1" got
+    local wf="$1" key="${2:-PRIVACY_DENYLIST}" got
     got=$(yq "[$AC_SECRET_STEP] | length" "$wf" 2>/dev/null) || { echo "skipped: yq could not parse it"; return 0; }
     if [[ "$got" == 0 ]]; then
         # A thin caller (a job with `uses:` and no steps) runs the runner in the
@@ -700,7 +706,7 @@ ac_secret_status() {
         '!!null'|'!!map') ;;
         *) echo "skipped: that step's env is not a map"; return 0 ;;
     esac
-    got=$(yq "$AC_SECRET_STEP | .env | has(\"PRIVACY_DENYLIST\")" "$wf" 2>/dev/null) || got=""
+    got=$(yq "$AC_SECRET_STEP | .env | has(\"$key\")" "$wf" 2>/dev/null) || got=""
     case "$got" in
         true) echo current ;;
         false) echo missing-secret ;;
@@ -762,28 +768,29 @@ with open(path, "wb") as fh:
     fh.write("".join(lines).encode("utf-8"))
 EDIT_PY
 
-# ac_secret_patch <workflow> — add the PRIVACY_DENYLIST env line to a workflow
-# ac_secret_status called missing-secret. Prints "patched", or "skipped: <why>"
-# with the file's original bytes put back.
+# ac_secret_patch <workflow> [<env key> <line>] — add an env line (by default
+# the PRIVACY_DENYLIST one) to a workflow ac_secret_status called
+# missing-secret for that key. Prints "patched", or "skipped: <why>" with the
+# file's original bytes put back.
 ac_secret_patch() {
-    local wf="$1" backup why before after got
-    local norm='del(.jobs[].steps[].env.PRIVACY_DENYLIST) | del(.jobs[].steps[] | select(has("env") and (.env | length) == 0) | .env)'
+    local wf="$1" key="${2:-PRIVACY_DENYLIST}" entry="${3:-$AC_SECRET_LINE}" backup why before after got
+    local norm="del(.jobs[].steps[].env.$key) | del(.jobs[].steps[] | select(has(\"env\") and (.env | length) == 0) | .env)"
     backup=$(mktemp -p "$WORK_DIR") || { echo "skipped: could not create a temp file"; return 0; }
     cp "$wf" "$backup"
     before=$(yq -o=json -I0 "$norm" "$wf" 2>/dev/null) || before=""
-    if ! why=$(python3 -c "$AC_SECRET_EDIT_PY" "$wf" "$AC_SECRET_LINE" 2>&1); then
+    if ! why=$(python3 -c "$AC_SECRET_EDIT_PY" "$wf" "$entry" 2>&1); then
         cp "$backup" "$wf"; rm -f "$backup"
         echo "skipped: ${why:-the edit failed}"
         return 0
     fi
     after=$(yq -o=json -I0 "$norm" "$wf" 2>/dev/null) || after=""
-    got=$(yq "$AC_SECRET_STEP | .env.PRIVACY_DENYLIST" "$wf" 2>/dev/null) || got=""
-    if [[ -n "$before" && "$before" == "$after" && "$got" == '${{ secrets.PRIVACY_DENYLIST }}' ]]; then
+    got=$(yq "$AC_SECRET_STEP | .env.$key" "$wf" 2>/dev/null) || got=""
+    if [[ -n "$before" && "$before" == "$after" && "$key: $got" == "$entry" ]]; then
         rm -f "$backup"
         echo patched
     else
         cp "$backup" "$wf"; rm -f "$backup"
-        echo "skipped: after the edit yq did not read the same workflow with the secret added, so the file was restored"
+        echo "skipped: after the edit yq did not read the same workflow with $key added, so the file was restored"
     fi
 }
 
@@ -1664,7 +1671,7 @@ for repo_name in "${REPOS[@]}"; do
     #             current | missing-secret | skipped (a shape not edited) | n/a
     ac_runner_state="n/a"; ac_dated_state="n/a"; ac_wf_state="n/a"; ac_guard_state="n/a"
     ac_reg_state="n/a"; ac_eol_state="n/a"; ac_guard_deliver=false
-    ac_trigger_state="n/a"; ac_secret_state="n/a"
+    ac_trigger_state="n/a"; ac_secret_state="n/a"; ac_token_state="n/a"
     if $AGENT_CHECKS_ENABLED; then
         if git check-ignore -q "$AC_RUNNER_REL_PATH" 2>/dev/null; then
             ac_runner_state="skipped"
@@ -1748,14 +1755,21 @@ for repo_name in "${REPOS[@]}"; do
                 log "WARN: $repo_name's $AC_WF_REL_PATH is not patched to pass the privacy denylist secret (${ac_secret_state#skipped: }) — add $AC_SECRET_LINE to the env of the step that runs the runner by hand."
                 ac_secret_state="skipped"
             fi
+            # And the job's token (AC_TOKEN_LINE), or the action-release-age
+            # check asks the API without one.
+            ac_token_state=$(ac_secret_status "$AC_WF_REL_PATH" GH_TOKEN)
+            if [[ "$ac_token_state" == skipped:* ]]; then
+                log "WARN: $repo_name's $AC_WF_REL_PATH is not patched to pass the job's token (${ac_token_state#skipped: }) — add $AC_TOKEN_LINE to the env of the step that runs the runner by hand."
+                ac_token_state="skipped"
+            fi
         fi
-        log "agent-checks: runner=$ac_runner_state dated=$ac_dated_state workflow=$ac_wf_state trigger=$ac_trigger_state guard=$ac_guard_state settings=$ac_reg_state eol=$ac_eol_state secret=$ac_secret_state"
+        log "agent-checks: runner=$ac_runner_state dated=$ac_dated_state workflow=$ac_wf_state trigger=$ac_trigger_state guard=$ac_guard_state settings=$ac_reg_state eol=$ac_eol_state secret=$ac_secret_state token=$ac_token_state"
     fi
     ac_up_to_date=true
     if [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" \
           || "$ac_dated_state" == "missing" || "$ac_dated_state" == "drifted" \
           || "$ac_wf_state" == "missing" || "$ac_eol_state" == "missing" \
-          || "$ac_trigger_state" == "missing-edited" || "$ac_secret_state" == "missing-secret" ]]; then
+          || "$ac_trigger_state" == "missing-edited" || "$ac_secret_state" == "missing-secret" || "$ac_token_state" == "missing-secret" ]]; then
         ac_up_to_date=false
     fi
     if $ac_guard_deliver && { [[ "$ac_guard_state" != "current" ]] || [[ "$ac_reg_state" != "registered" ]]; }; then
@@ -1923,13 +1937,15 @@ for repo_name in "${REPOS[@]}"; do
             [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" ]] \
                 && log "[DRY RUN] Would write $AC_RUNNER_REL_PATH (runner $ac_runner_state) $delivery_note"
             [[ "$ac_dated_state" == "missing" || "$ac_dated_state" == "drifted" ]] \
-                && log "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, and privacy-denylist.py (dated-phrasing $ac_dated_state) $delivery_note"
+                && log "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing $ac_dated_state) $delivery_note"
             [[ "$ac_wf_state" == "missing" ]] \
                 && log "[DRY RUN] Would add $AC_WF_REL_PATH (the agent-checks CI check) $delivery_note"
             [[ "$ac_trigger_state" == "missing-edited" ]] \
                 && log "[DRY RUN] Would add edited to the pull_request types in $AC_WF_REL_PATH (a description edit must re-run the pr-tldr check) $delivery_note"
             [[ "$ac_secret_state" == "missing-secret" ]] \
                 && log "[DRY RUN] Would add $AC_SECRET_LINE to the env of the runner step in $AC_WF_REL_PATH (the CI privacy scan reads that secret) $delivery_note"
+            [[ "$ac_token_state" == "missing-secret" ]] \
+                && log "[DRY RUN] Would add $AC_TOKEN_LINE to the env of the runner step in $AC_WF_REL_PATH (the action-release-age check reads release dates with it) $delivery_note"
             [[ "$ac_eol_state" == "missing" ]] \
                 && log "[DRY RUN] Would append the agent-checks LF line to $GITATTR_REL_PATH $delivery_note"
             if $ac_guard_deliver; then
@@ -2166,7 +2182,7 @@ for repo_name in "${REPOS[@]}"; do
 
     # ── agent-checks: write ────────────────────────────────────────────
     ac_runner_written=false; ac_dated_written=false; ac_wf_written=false; ac_eol_written=false
-    ac_guard_written=false; ac_registered_now=false; ac_trigger_written=false; ac_secret_written=false
+    ac_guard_written=false; ac_registered_now=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false
     if ! $ac_up_to_date; then
         if [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" ]]; then
             mkdir -p "$(dirname "$AC_RUNNER_REL_PATH")"
@@ -2202,6 +2218,14 @@ for repo_name in "${REPOS[@]}"; do
                 log "WARN: $repo_name's $AC_WF_REL_PATH was not patched (${ac_secret_result#skipped: }) — add $AC_SECRET_LINE to the env of the step that runs the runner by hand."
             fi
         fi
+        if [[ "$ac_token_state" == "missing-secret" ]]; then
+            ac_token_result=$(ac_secret_patch "$AC_WF_REL_PATH" GH_TOKEN "$AC_TOKEN_LINE")
+            if [[ "$ac_token_result" == patched ]]; then
+                ac_token_written=true
+            else
+                log "WARN: $repo_name's $AC_WF_REL_PATH was not patched (${ac_token_result#skipped: }) — add $AC_TOKEN_LINE to the env of the step that runs the runner by hand."
+            fi
+        fi
         if [[ "$ac_eol_state" == "missing" ]]; then
             if ac_eol_result=$(HOOK_EOL_LINE="$AC_EOL_LINE" HOOK_EOL_COMMENT="$AC_EOL_COMMENT" \
                                "$GITATTR_SCRIPT" ensure "$GITATTR_REL_PATH"); then
@@ -2233,7 +2257,7 @@ for repo_name in "${REPOS[@]}"; do
                 fi
             fi
         fi
-        log "agent-checks: runner=$ac_runner_written dated=$ac_dated_written workflow=$ac_wf_written trigger=$ac_trigger_written secret=$ac_secret_written eol=$ac_eol_written guard=$ac_guard_written registered=$ac_registered_now"
+        log "agent-checks: runner=$ac_runner_written dated=$ac_dated_written workflow=$ac_wf_written trigger=$ac_trigger_written secret=$ac_secret_written token=$ac_token_written eol=$ac_eol_written guard=$ac_guard_written registered=$ac_registered_now"
     fi
     # ── skill shell execution: write ───────────────────────────────────
     skillshell_written=false
@@ -2249,7 +2273,7 @@ for repo_name in "${REPOS[@]}"; do
 
     ac_any_written=false
     if $pca_scan_written || $pca_wf_written; then ac_any_written=true; fi
-    if $ac_runner_written || $ac_dated_written || $ac_wf_written || $ac_trigger_written || $ac_secret_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
+    if $ac_runner_written || $ac_dated_written || $ac_wf_written || $ac_trigger_written || $ac_secret_written || $ac_token_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
         ac_any_written=true
     fi
 
@@ -2261,6 +2285,7 @@ for repo_name in "${REPOS[@]}"; do
     $ac_wf_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_trigger_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_secret_written && add_paths+=("$AC_WF_REL_PATH")
+    $ac_token_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_guard_written && add_paths+=("$AC_GUARD_REL_PATH")
     $pca_scan_written && add_paths+=("$PCA_SCAN_REL_PATH")
     $pca_wf_written && add_paths+=("$PCA_WF_REL_PATH")
@@ -2412,6 +2437,13 @@ Adds the PRIVACY_DENYLIST secret to the env of the step in $AC_WF_REL_PATH
 that runs the runner, so its CI privacy scan can read the denylist. A run
 with no secret only warns and skips the scan; the sync otherwise never edits
 that workflow."
+        fi
+        if $ac_token_written; then
+            bootstrap_note="${bootstrap_note}
+
+Adds GH_TOKEN: \${{ github.token }} to the env of the same step, so the
+runner's action-release-age check can read release dates with the job's own
+read-only token; without it the check asks the API unauthenticated."
         fi
     fi
 

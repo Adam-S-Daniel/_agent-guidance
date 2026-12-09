@@ -27157,7 +27157,7 @@ test_sync_agent_checks() {
         "agent-checks (dry run): the runner is reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would add $wf" \
         "agent-checks (dry run): the workflow is reported"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, and privacy-denylist.py (dated-phrasing missing)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing missing)" \
         "agent-checks (dry run): the dated-phrasing files are reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would register the agent-checks guard on PreToolUse" \
         "agent-checks (dry run): the guard registration is reported"
@@ -27337,8 +27337,12 @@ for g in doc["hooks"]["PreToolUse"]:
 
     # The second edit the sync makes to an existing workflow: the privacy
     # secret in the runner step's env:.
+    # The token line (action-release-age, issue 712) rides the same edit, run
+    # after the secret's, so it lands first in the block.
     local sec_line='          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}'
+    local tok_line='          GH_TOKEN: ${{ github.token }}'
     if cmp -s <(ac_show ac-sec-bare "$wf") <(ac_sec_wf "        env:
+$tok_line
 $sec_line
 "); then
         pass "agent-checks (secret): a runner step with no env: gets one holding the privacy secret, and nothing else changes"
@@ -27346,6 +27350,7 @@ $sec_line
         fail "agent-checks (secret): a runner step with no env: gets one holding the privacy secret — got: $(ac_show ac-sec-bare "$wf" | tail -5 | tr '\n' '|')"
     fi
     if cmp -s <(ac_show ac-sec-env "$wf") <(ac_sec_wf "        env:
+$tok_line
 $sec_line
           BASE: \${{ github.event.pull_request.base.sha }}  # the base
           HEAD_SHA: \${{ github.sha }}
@@ -27355,11 +27360,12 @@ $sec_line
         fail "agent-checks (secret): an existing env: block gets the line first — got: $(ac_show ac-sec-env "$wf" | tail -6 | tr '\n' '|')"
     fi
     if cmp -s <(ac_show ac-sec-current "$wf") <(ac_sec_wf "        env:
+$tok_line
 $sec_line
 "); then
-        pass "agent-checks (secret): a step that already passes the secret is left alone"
+        pass "agent-checks (secret): a step that already passes the secret keeps it, and only the token line is added"
     else
-        fail "agent-checks (secret): a step that already passes the secret is left alone"
+        fail "agent-checks (secret): a step that already passes the secret keeps it, and only the token line is added — got: $(ac_show ac-sec-current "$wf" | tail -5 | tr '\n' '|')"
     fi
     if cmp -s <(ac_show ac-sec-inline "$wf") <(ac_sec_wf '        env: { BASE: x }
 '); then
@@ -27374,8 +27380,10 @@ $sec_line
     assert_contains "$out-sec-list" "was not patched (it has no single \`run:\` line of its own running .githooks/agent-checks ci)" \
         "agent-checks (secret): a step the patch cannot find is named in a WARN"
     ac_section "$out-1.log" ac-sec-bare > "$out-sec-bare"
-    assert_contains "$out-sec-bare" "secret=missing-secret" \
-        "agent-checks (secret): the classify line reports the missing secret"
+    assert_contains "$out-sec-bare" "secret=missing-secret token=missing-secret" \
+        "agent-checks (secret): the classify line reports the missing secret and token"
+    assert_contains "$out-sec-inline" "WARN: acorg/ac-sec-inline's $wf was not patched (that step's env: is not a block it can add to) — add GH_TOKEN: \${{ github.token }} to the env of the step that runs the runner by hand." \
+        "agent-checks (secret): an unrecognized shape names the token line in a WARN too"
     ac_section "$out-1.log" ac-sec-caller > "$out-sec-caller"
     assert_contains "$out-sec-caller" "secret=n/a" \
         "agent-checks (secret): a thin caller (job-level uses:, no steps) reports secret=n/a"
@@ -27388,13 +27396,16 @@ $sec_line
     assert_contains "$out-sec-current" "secret=current" \
         "agent-checks (secret): the classify line reports a current secret"
     got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B main)
-    if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* ]]; then
+    if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* \
+          && "$got" == *"Adds GH_TOKEN: \${{ github.token }} to the env of the same step"* ]]; then
         pass "agent-checks (secret): the commit says why the workflow was edited"
     else
         fail "agent-checks (secret): the commit says why the workflow was edited — got: $(head -1 <<< "$got")"
     fi
     if grep -qF 'PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}' "$tmpl/agent-checks.yml" \
-       && grep -qF 'PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}' "$REPO_ROOT/.github/workflows/agent-checks.yml"; then
+       && grep -qF 'PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}' "$REPO_ROOT/.github/workflows/agent-checks.yml" \
+       && grep -qF 'GH_TOKEN: ${{ github.token }}' "$tmpl/agent-checks.yml" \
+       && grep -qF 'GH_TOKEN: ${{ github.token }}' "$REPO_ROOT/.github/workflows/agent-checks.yml"; then
         pass "agent-checks (secret): the delivered template and this repo's own workflow both pass the secret"
     else
         fail "agent-checks (secret): the delivered template and this repo's own workflow both pass the secret"
@@ -29140,6 +29151,169 @@ test_agent_checks_dated_phrasing() {
 
 # The pinned dependency: markdown-it exactly, with integrity hashes for every
 # package, and the package files and the lockfile agree.
+# action-release-age (issue 712): a pull request may not pin a third-party
+# action to a release under 7 days old. Hermetic: the API is a fixture file
+# (AGENT_CHECKS_RELEASE_AGE_API), the clock is fixed (AGENT_CHECKS_NOW), and
+# yaml comes from this repo's node_modules.
+# ra_commit <repo> <message> — commit everything as a fixed identity.
+ra_commit() {
+    git -C "$1" add -A
+    GIT_CONFIG_GLOBAL=/dev/null git -C "$1" -c user.name=Example -c user.email=agent@example.com commit -q -m "$2"
+}
+
+# ra_run <repo> <base> <head> <event json> [env...] — run the ci event as a
+# pull_request; sets ra_got to its action-release-age lines (refusals and
+# notes) only, and ra_rc to the runner's exit status.
+ra_run() {
+    local repo=$1 base=$2 head=$3 ev=$4
+    shift 4
+    printf '%s' "$ev" > "$TEST_DIR/ra-event.json"
+    ra_rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP -u GH_TOKEN -u GITHUB_TOKEN GIT_CONFIG_GLOBAL=/dev/null \
+        GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH="$TEST_DIR/ra-event.json" \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$REPO_ROOT/node_modules" \
+        AGENT_CHECKS_NOW=2026-12-09T12:00:00Z AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/ra-api.json" "$@" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" ci "$base" "$head") > "$TEST_DIR/ra.out" 2> "$TEST_DIR/ra.err" || ra_rc=$?
+    ra_got=$(grep -E 'action-release-age|release age|third-party action' "$TEST_DIR/ra.err" || true)
+}
+
+test_agent_checks_release_age() {
+    echo ""
+    echo "=== Test: agent-checks action-release-age refuses a third-party pin under 7 days old ==="
+    local repo="$TEST_DIR/ac-release-age" base head got sha=0123456789abcdef0123456789abcdef01234567
+    local body='{"pull_request":{"body":"## TLDR\nBumps a pin.","user":{"login":"someone"}}}'
+    if [[ ! -f "$REPO_ROOT/node_modules/yaml/package.json" ]]; then
+        fail "release-age: yaml is installed in $REPO_ROOT/node_modules (run npm ci at the repo root)"
+        return
+    fi
+    # Release dates against the fixed clock 2026-12-09T12:00:00Z.
+    cat > "$TEST_DIR/ra-api.json" <<'JSON'
+{
+  "/repos/example-org/young/releases/tags/v2.0.0": {"status": 200, "body": {"published_at": "2026-12-02T12:00:01Z"}},
+  "/repos/example-org/edge/releases/tags/v3.0.0": {"status": 200, "body": {"published_at": "2026-12-02T12:00:00Z"}},
+  "/repos/example-org/norelease/commits/v1.0.0": {"status": 200, "body": {"commit": {"committer": {"date": "2026-11-29T00:00:00Z"}}}},
+  "/repos/example-org/broken/releases/tags/v1.0.0": {"status": 500, "body": {"message": "a body that must never be printed"}},
+  "/repos/example-org/legacy/tags?per_page=100": {"status": 200, "body": [{"name": "v9.9.9", "commit": {"sha": "0123456789abcdef0123456789abcdef01234567"}}]},
+  "/repos/example-org/legacy/releases/tags/v9.9.9": {"status": 200, "body": {"published_at": "2026-12-07T00:00:00Z"}}
+}
+JSON
+    rm -rf "$repo"
+    mkdir -p "$repo/.github/workflows"
+    git init -q "$repo"
+    printf '%s\n' "version: 'v0.0.3'" "workflows:" "    '.github/workflows/ci.yml':" "        - 'actions/checkout@v7.0.1'" > "$repo/.github/workflows/actions.lock"
+    printf '%s\n' 'name: CI' 'on: push' 'jobs:' '  a:' '    runs-on: ubuntu-latest' '    steps:' '      - uses: actions/checkout@v7.0.1' > "$repo/.github/workflows/ci.yml"
+    ra_commit "$repo" base
+    base=$(git -C "$repo" rev-parse HEAD)
+
+    # ra_lock <entry...> — rewrite the lockfile's ci.yml list and commit it.
+    ra_lock() {
+        { printf '%s\n' "version: 'v0.0.3'" "workflows:" "    '.github/workflows/ci.yml':"
+          local e; for e in "$@"; do printf "        - '%s'\n" "$e"; done; } > "$repo/.github/workflows/actions.lock"
+        ra_commit "$repo" "lock $*"
+        git -C "$repo" rev-parse HEAD
+    }
+
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/young@v2.0.0')
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"example-org/young@v2.0.0 pins a third-party action whose release v2.0.0 is from 2026-12-02, 7.0 days ago"* \
+          && "$got" == *"wait until 2026-12-09"* ]]; then
+        pass "release-age: a lockfile pin one second short of 7 days refuses, naming the date and when it may land"
+    else
+        fail "release-age: a lockfile pin one second short of 7 days refuses — exit $ra_rc: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/edge@v3.0.0' 'Adam-S-Daniel/own@v0.0.1' 'jodidaniel/own@v0.0.1' 'example-org/norelease@v1.0.0')
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ -z "$got" ]]; then
+        pass "release-age: exactly 7 days passes, the fleet's own owners are exempt, and a tag with no release uses its commit's date"
+    else
+        fail "release-age: exactly 7 days passes, own owners exempt, commit-date fallback — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    printf '# a comment\n' >> "$repo/.github/workflows/ci.yml"
+    ra_commit "$repo" "comment only"
+    head=$(git -C "$repo" rev-parse HEAD)
+    ra_run "$repo" "$base" "$head" "$body" AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/no-such-api.json"; got=$ra_got
+    if [[ -z "$got" ]]; then
+        pass "release-age: a workflow change that adds no pin asks the API nothing and passes"
+    else
+        fail "release-age: a workflow change that adds no pin asks the API nothing and passes — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/broken@v1.0.0')
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"could not check the release age of example-org/broken@v1.0.0: the GitHub API answered HTTP 500."* \
+          && "$got" != *"must never be printed"* ]]; then
+        pass "release-age: an API error refuses as could-not-check with the status code only"
+    else
+        fail "release-age: an API error refuses as could-not-check with the status code only — exit $ra_rc: $got"
+    fi
+
+    ra_run "$repo" "$base" "$head" '{"pull_request":{"body":"## TLDR\nx","user":{"login":"dependabot[bot]"}}}'; got=$ra_got
+    if [[ "$got" == *"Dependabot opened this pull request"* && "$got" != *"could not check"* ]]; then
+        pass "release-age: a Dependabot pull request is skipped with a note (Dependabot applies the cooldown itself)"
+    else
+        fail "release-age: a Dependabot pull request is skipped with a note — got: $got"
+    fi
+
+    ra_run "$repo" "$base" "$head" '{"pull_request":{"body":"## TLDR\nFixes an advisory.\n\nRelease-age-exempt: GHSA-xvch-5gv4-984h\n","user":{"login":"someone"}}}'; got=$ra_got
+    if [[ "$got" == *"marks this as a security fix (GHSA-xvch-5gv4-984h)"* && "$got" != *"could not check"* ]]; then
+        pass "release-age: a Release-age-exempt line naming an advisory skips the check with a note"
+    else
+        fail "release-age: a Release-age-exempt line naming an advisory skips the check — got: $got"
+    fi
+    ra_run "$repo" "$base" "$head" '{"pull_request":{"body":"## TLDR\nx\n\nRelease-age-exempt: it is urgent\n","user":{"login":"someone"}}}'; got=$ra_got
+    if [[ "$got" == *"could not check the release age of example-org/broken"* ]]; then
+        pass "release-age: a Release-age-exempt line without an advisory id exempts nothing"
+    else
+        fail "release-age: a Release-age-exempt line without an advisory id exempts nothing — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    printf '%s\n' '      - uses: example-org/legacy/sub@0123456789abcdef0123456789abcdef01234567' '      - uses: ./.github/actions/local' >> "$repo/.github/workflows/ci.yml"
+    ra_commit "$repo" "legacy pin"
+    head=$(git -C "$repo" rev-parse HEAD)
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *".github/workflows/ci.yml: example-org/legacy@$sha pins a third-party action whose release v9.9.9 is from 2026-12-07"* ]]; then
+        pass "release-age: a new legacy SHA pin is dated by the release of the tag that points at it"
+    else
+        fail "release-age: a new legacy SHA pin is dated by the release of its tag — exit $ra_rc: $got"
+    fi
+
+    got=$( (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null GITHUB_EVENT_NAME=push \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$REPO_ROOT/node_modules" AGENT_CHECKS_NOW=2026-12-09T12:00:00Z \
+        AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/ra-api.json" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" ci "$base" "$head") 2>&1 | grep -F 'action-release-age' || true)
+    if [[ -z "$got" ]]; then
+        pass "release-age: a push run skips the check (the pull request lane enforces it)"
+    else
+        fail "release-age: a push run skips the check — got: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    printf 'jobs: [unclosed\n' > "$repo/.github/workflows/bad.yml"
+    ra_commit "$repo" "bad yaml"
+    head=$(git -C "$repo" rev-parse HEAD)
+    ra_run "$repo" "$base" "$head" "$body"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"could not check action release ages: .github/workflows/bad.yml is not valid YAML"* ]]; then
+        pass "release-age: a workflow at the head that does not parse refuses rather than passes"
+    else
+        fail "release-age: a workflow at the head that does not parse refuses — exit $ra_rc: $got"
+    fi
+
+    git -C "$repo" reset -q --hard "$base"
+    head=$(ra_lock 'actions/checkout@v7.0.1' 'example-org/young@v2.0.0')
+    ra_run "$repo" "$base" "$head" "$body" AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/no-markdown-it"; got=$ra_got
+    if [[ $ra_rc -ne 0 && "$got" == *"could not check action release ages: the yaml package could not be installed"* ]]; then
+        pass "release-age: no yaml package refuses rather than passes"
+    else
+        fail "release-age: no yaml package refuses rather than passes — exit $ra_rc: $got"
+    fi
+}
+
 test_agent_checks_dated_phrasing_lock() {
     echo ""
     echo "=== Test: the dated-phrasing pass pins markdown-it exactly ==="
@@ -29152,10 +29326,10 @@ const bad = deps.filter(([, v]) => !/^sha512-/.test(v.integrity || "") || !/^htt
 console.log([JSON.stringify(pkg.dependencies), lock.packages[""].dependencies["markdown-it"],
              lock.packages["node_modules/markdown-it"].version, deps.length, bad.length].join(" "));
 ' "$dir" 2>&1)
-    if [[ "$got" == '{"markdown-it":"15.0.3"} 15.0.3 15.0.3 7 0' ]]; then
-        pass "dated-phrasing lock: markdown-it is pinned at 15.0.3, every package has an npm registry URL and a sha512 integrity"
+    if [[ "$got" == '{"markdown-it":"15.0.3","yaml":"2.9.0"} 15.0.3 15.0.3 8 0' ]]; then
+        pass "dated-phrasing lock: markdown-it 15.0.3 and yaml 2.9.0 (action-release-age) are pinned, every package has an npm registry URL and a sha512 integrity"
     else
-        fail "dated-phrasing lock: markdown-it is pinned at 15.0.3, every package has an npm registry URL and a sha512 integrity — got: $got"
+        fail "dated-phrasing lock: markdown-it 15.0.3 and yaml 2.9.0 are pinned, every package has an npm registry URL and a sha512 integrity — got: $got"
     fi
 }
 
@@ -30308,6 +30482,7 @@ GROUP_agent_checks=(
     test_agent_checks_dated_phrasing
     test_agent_checks_british_spelling
     test_agent_checks_dated_phrasing_lock
+    test_agent_checks_release_age
     test_self_agent_checks
     test_privacy_comment_alert
     test_sync_agent_checks
