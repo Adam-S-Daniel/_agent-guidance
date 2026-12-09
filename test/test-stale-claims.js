@@ -197,3 +197,40 @@ test("the fleet worker and the issue worker docs name the script", () => {
     assert.ok(text.includes("scripts/stale-claims.js"), `${doc} must name scripts/stale-claims.js`);
   }
 });
+
+test("an unreadable repo does not stop the run: its issue is an unreadable row and the rest are handled", () => {
+  const { gh: base, calls } = fakeGh();
+  const gh = (args) => {
+    const target = args.find((a) => a.startsWith("repos/") || a === "search/issues");
+    if (target === "search/issues") {
+      return JSON.stringify([{ items: [
+        { repository_url: "https://api.github.com/repos/example-owner/locked", number: 5, title: "t", labels: [{ name: "agent-working" }] },
+        { repository_url: `https://api.github.com/repos/${REPO}`, number: 120, title: "t", labels: [{ name: "agent-working" }] },
+      ] }]);
+    }
+    if (target.startsWith("repos/example-owner/locked/")) {
+      const e = new Error("gh: HTTP 403 with a body that must not be echoed");
+      e.status = 1;
+      throw e;
+    }
+    return base(args);
+  };
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets", "locked"]), now: NOW, apply: true });
+  const rows = Object.fromEntries(out.issues.map((i) => [`${i.repo}#${i.number}`, i]));
+  assert.equal(rows["example-owner/locked#5"].action, "unreadable");
+  assert.equal(rows["example-owner/locked#5"].applied, false);
+  assert.ok(!rows["example-owner/locked#5"].reason.includes("403"), "never echo the error message");
+  assert.deepEqual([rows[`${REPO}#120`].action, rows[`${REPO}#120`].applied], ["requeue", true]);
+  assert.equal(writes(calls).length, 3);
+});
+
+test("a failed write marks the row and the run goes on", () => {
+  const { gh: base } = fakeGh();
+  const gh = (args) => {
+    if (args.includes("DELETE")) { const e = new Error("boom"); e.status = 1; throw e; }
+    return base(args);
+  };
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets"]), now: NOW, apply: true });
+  assert.equal(out.issues[0].applied, false);
+  assert.equal(out.issues[0].error, "write failed (Error, exit 1)");
+});
