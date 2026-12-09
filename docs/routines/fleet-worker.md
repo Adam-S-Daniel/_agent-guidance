@@ -709,7 +709,15 @@ and kit_resync.app_slug)`.
 5. It changes neither `export/manifests/agentskills-private.yml` nor any
    file under `starter/agent-skills-private/`. The kit's CI cannot read
    the private source, so nothing proves those files, and moving the
-   private pin is the owner's decision.
+   private pin is the owner's decision. One exception: a file there that the
+   PR adds or modifies may change when it is a template copy. That holds
+   when the manifest at the PR's head has a `regenerate` entry
+   `copy_from_kit` with `repo: _agent-guidance` whose `to` is the file's path
+   below `starter/agent-skills-private/`, and the file's blob sha at the
+   head equals the blob sha of `starter/agent-guidance/<from>` at the head
+   (`GET /repos/<owner>/<kit>/contents/<path>?ref=<head sha>`, both). Such a
+   file is a byte copy of a file the kit's CI proves. A deleted or renamed
+   file, or any other file there, goes to the owner.
 6. Every pin it moves names a commit its source merged. For each
    `source_sha`, and each `sha` under `imports`, that differs from the base
    branch's copy of the manifest, `GET
