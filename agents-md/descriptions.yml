@@ -1,0 +1,42 @@
+# What each fleet guidance section asks of agents, in one plain sentence,
+# keyed by the section's `id` in eval-coverage.yml beside this file. The
+# Improvement Loop Explorer (skills-evals) shows this text beside each section.
+# scripts/check-section-descriptions.js fails CI when a manifest row has no
+# entry here, so a new section cannot ship without its description. An entry
+# whose row is gone (an automatic removal deletes only the row) is reported
+# as a note, never a failure; delete it when you see it. Not delivered to
+# consumer repos.
+sections:
+  working-in-these-repos: Respect the owner's on-hold label, fix only what was asked, test every change, spell in American English, and keep full numeric precision until the output.
+  pasted-config-is-a-stub: Keep a routine prompt or setup script pasted into a settings page to a stub that only runs or reads a file in a repo.
+  anything-you-name-gets-its-link: Give a link for everything you hand over, wait on or cite as done, pointing at the page that decides, with a few words saying what it is.
+  finding-your-unknowns: Name what you don't know before you start, raise surprises while you work, explain what changed after, and record lasting findings in the repo.
+  turn-lessons-into-checks: Turn a mistake or correction that could recur into a git hook check, else a skill, else a guidance section, and tag it with a Captures trailer.
+  workstation-layout: Keep clones under D:\repos\<owner>\<repo> on Windows and ~/repos/<repo> in WSL.
+  security: Validate data that crosses a trust boundary, escape it for each place it lands, never commit secrets or turn off TLS or auth, and run automation as a scoped GitHub App.
+  data-exposure-in-ci: Keep personal and sensitive data out of CI logs, run commands and public repos, read workflow inputs safely, and grant workflows only the permissions they need.
+  read-before-you-start: Read the reference docs on settings design, network allowlists and code scanning alerts before working in those areas.
+  eval-rules: Link skills-evals' rules page for any eval rule instead of restating its numbers.
+  automation-vs-branch-protection: Never build a bot that pushes to a protected default branch; put generated data on a persistent results branch, and make every pull request job a required check without path filters.
+  two-github-connectors: Find out which of the two GitHub connectors you are holding before writing, and prefer the session's own.
+  agent-contribution-markers: End every agent-written PR, issue, comment or review with the agent marker line, label agent-opened PRs and issues, and never submit an approving review.
+  pr-tldr: Open every pull request description with a TLDR heading and one to three plain sentences.
+  github-404-means-not-authorized: Treat a GitHub 404 as possibly "not allowed to see it" and check another way before calling anything gone.
+  fleet-spans-two-owners: Count the fleet across both GitHub owners from its registries, never from one owner's search or the local disk.
+  watch-finished-is-not-ci-passed: Read each check's real conclusion after watching CI, never the watch command's exit code, and avoid piping large output into grep -q.
+  git-push-does-not-mean-commit-exists: After pushing, confirm your commit is on the remote branch, because a refused commit or the wrong local branch can still push successfully.
+  dependency-updates: Wait out Dependabot's cooldown, pin hand-picked versions exactly to releases at least 7 days old, and record the versions of unpinned agent CLIs.
+  name-becomes-scanner-data: Don't name things in generated files with words a secret scanner flags, such as key, token or secret, next to a hash; fix the name rather than allowlist it.
+  pinning-github-actions: Pin GitHub Actions through the lockfile or a full commit SHA, wait 7 days after a third-party release, and pin cross-repo reusable workflows by SHA.
+  test-that-can-signal-kills-every-session: Refuse to signal any pid but a real one above 1, mock every signal call in tests that fake a process, and run such suites in their own PID namespace.
+  subagent-delegation: Give every subagent an explicit model and effort, keep judgment work yourself, require a verifier's exit code back, and leave the tree alone while a subagent works.
+  skills-ecosystem: Get skills from the adam-agentskills registry, install them in cloud sessions through skills.lock, and leave repos to opt in on their own.
+  two-setup-gaps: Check two setup gaps (cloud multi-repo skills and the local plugin marketplace) once per session, prompt or fix only when one is missing, and never nag.
+  git-practices: Write small commits that explain why, never amend published commits or force-push, merge with merge commits, and watch for closing keywords.
+  section-docker: Pin base images, run as a non-root user, keep secrets out of images, ship a .dockerignore, and add health checks to long-running services.
+  section-dotnet: Enable nullable references, stay on the project's .NET version, and build with warnings as errors and run tests before finishing.
+  section-go: Pass context first to I/O functions, run go vet and golangci-lint, write table-driven tests, and keep interfaces small.
+  section-javascript: Handle every caught error, keep to the project's module system, and run the linter before finishing.
+  section-python: Type every signature, use the project's formatter and pathlib, raise specific exceptions, log instead of print, pin dependencies, and patch signal calls when mocking subprocess.
+  section-rust: Justify every unsafe block in a SAFETY comment, pass clippy and tests, and keep unwrap and expect out of library code.
+  section-typescript: Avoid any, respect strict settings, prefer interfaces for extendable shapes, and constrain generics.
