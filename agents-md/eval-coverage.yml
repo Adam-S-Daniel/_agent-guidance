@@ -74,8 +74,19 @@
   heading: Finding your unknowns
   file: agents-md/base.md
   audience: owner
-  status: covered
-  fixture: evals/guidance/finding-your-unknowns/
+  status: skipped
+  reason: >-
+    Scope review 2026-12-09: fails criterion 4. None of its five fixtures in
+    skills-evals evals/guidance/finding-your-unknowns/ has headroom on either
+    roster model: changelog-check and ci-watch-fleet-rule are paused at
+    ceiling (evals/scope-auto.yml), fleet-wide-crlf-check and
+    staging-reset-fact pass every check without the section in every run
+    (Nov 9 and Nov 15), and migration-rollback-note fails one of two checks
+    in every arm, the full file included (a floor). The three unpaused ones
+    were never on evals/scheduled.yml, so the section sat at insufficient
+    since Nov 15 with nothing firing it. Reopen it as covered with a fixture
+    whose without arm scores 0.85 or less.
+  since: 2026-12-09
   bytes: 1015
 
 - id: turn-lessons-into-checks
@@ -177,10 +188,10 @@
   status: skipped
   reason: >-
     Enforced mechanically by agent-checks' pr-tldr check, whose refusal message
-    teaches the rule when a PR breaks it. Rechecked 2026-11-08, holds: fails
+    teaches the rule when a PR breaks it. Rechecked 2026-12-09, holds: fails
     criterion 2 (the pr-tldr check is still in
-    templates/agent-checks/agent-checks, and the section's body is unchanged
-    since this row was written).
+    templates/agent-checks/agent-checks; the section's body was trimmed on
+    2026-11-14 in c28261b to lean on that check, and still names it).
   since: 2026-11-02
   bytes: 227
 
