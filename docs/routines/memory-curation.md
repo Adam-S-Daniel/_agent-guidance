@@ -27,7 +27,8 @@ Each run, per memory directory:
 3. files each fact that belongs in a repo as an `agent-ready` issue in that
    repo, or, when a git hook can check it, as a proposed agent-check in
    `_agent-guidance`, for the [fleet worker](fleet-worker.md) to turn into a
-   PR.
+   PR. That includes every note that applies beyond the project or repo
+   whose memory holds it (step 3c).
 
 Once per run, not per memory directory, **every run** also reads the
 session miner's `memory-note` and `guidance-edit` lesson proposals (step 3b)
@@ -240,6 +241,39 @@ skip the proposal this run.
   as above. One that fits none of these, or holds for one session only, is
   flagged, not filed.
 
+### 3c. Reach: notes that apply beyond their project
+
+Owner's rule (2026-12-09): a memory note whose rule or fact applies more
+widely than the project or repo whose memory holds it goes into the owner's
+central guidance, skills or hooks, and the memory keeps only a pointer. A
+project's memory reaches only that project's threads, and a machine memory
+directory only sessions in that one folder, so a lesson kept there is lost to
+every other session.
+
+For each note that is not `type: user` and whose `home` is `none`, missing,
+or a file that only that project reads:
+
+- **Does it reach further?** It does when its rule would change what a
+  session in another project, another repo or on another surface should do:
+  how to work with the owner, how a tool or the harness behaves, a security
+  or cost lesson, a procedure that recurs. It does not when it records the
+  project's own state or decisions: a thread or task id, who asked what, a
+  dated status, a figure. Those stay in memory.
+- **Pick its central home** in the owner's order: an `agent-check` item when
+  a commit or push can show the problem; else a skill in
+  `Adam-S-Daniel/adam-agentskills` (`adam-agentskills-private` when it
+  cannot be stated without private detail) for a multi-step procedure; else
+  a section of `agents-md/base.md` in `Adam-S-Daniel/_agent-guidance`. Read
+  the home first: a rule it already states needs only the pointer.
+- **Set the note's `home`** to that file (`<owner>/<repo>:<path>`) and file
+  the item through step 4, which applies its privacy check and filter.
+- **Hold during a guidance experiment.** While an `experiments/*/schedule.json`
+  exists on `_agent-guidance` main, a change to what sessions load would bias
+  the experiment. File the `agents-md/base.md` items in their issue without
+  `agent-ready`, add the line `Held until the guidance experiment ends
+  (<experiment folder>)`, and name the issue in the summary for the owner.
+  Other homes are filed as usual.
+
 ### 4. File promotions
 
 Run the audit once more after steps 2 and 3. Each item under `promotions` is
@@ -309,7 +343,8 @@ a fact whose home file does not hold it yet. For each one:
 The run's final message lists, per memory directory: notes before and after,
 duplicates merged, claims dropped, items flagged for the owner (by filename,
 never text), index fixes, the step 2b line `Claims: checked <n>, corrected
-<m>, unchecked <k>`, and promotion issues filed with their links. If
+<m>, unchecked <k>`, the step 3c line `Reach: <n> notes given a central home,
+<m> held`, and promotion issues filed with their links. If
 nothing changed and nothing was filed: `Nothing to do.`
 
 **Always, as the last line, even when both numbers are zero:**
