@@ -291,6 +291,11 @@ skills_bootstrap:
         Small public Python library with no skills.lock, left out on purpose
         when it was onboarded (2026-11-20); the bundles' always-on context
         costs more than its short sessions would use.
+    - repo: claude-platform
+      reason: >-
+        Small private Terraform repo with no skills.lock, left out on purpose
+        when it was onboarded (2026-12-10); its sessions are short and the
+        bundles' always-on context would cost more than they use.
 
   # Forks and archived repos are NOT listed above: discovery never reaches
   # them (`gh repo list --source --no-archived`), so their absence from
@@ -394,6 +399,10 @@ cron_coverage:
     - ai-usage-dashboard
     - claude-memory-map
     - claude-plan-usage-estimator
+    # Terraform for the Claude Platform organization. The sync's
+    # dependabot-auto-merge.yml runs daily (cron), and the repo carries its
+    # own scheduled-run-health.yml caller. Added 2026-12-10.
+    - claude-platform
     - cms-platform
     - fastmail-actions
     - jodidaniel.com
