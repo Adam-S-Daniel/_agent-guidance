@@ -230,6 +230,17 @@ function errorBrief(e) {
   return `${e.name}${e.status != null ? `, exit ${e.status}` : ""}`;
 }
 
+// What main prints for a run it could not make. A fresh cloud checkout has no
+// node_modules, so `require("yaml")` throws; until 2026-12-11 that surfaced
+// only as "failed (Error)" and fleet worker runs handed back no claims
+// without knowing why.
+function failureLine(e) {
+  if (e && e.code === "MODULE_NOT_FOUND") {
+    return "stale-claims: failed (a dependency is not installed: run `npm ci` in this repo's checkout, then rerun)";
+  }
+  return `stale-claims: failed (${errorBrief(e)})`;
+}
+
 // One issue that cannot be read or written never stops the rest: the cloud
 // session refuses a repo it has not attached (HTTP 403), and a run that threw
 // on the first such issue handed back nothing at all: the Dec 9 2026 fleet
@@ -299,11 +310,11 @@ function main() {
     return 0;
   } catch (e) {
     // Never echo an HTTP body: report the exit status and the error type only.
-    console.error(`stale-claims: failed (${errorBrief(e)})`);
+    console.error(failureLine(e));
     return 1;
   }
 }
 
-module.exports = { errorBrief, classify, references, linkedPrs, claimedAt, requeueComment, releaseComment, run, parseArgs, MARKER, RELEASE_MARKER, SWEEP_OWNED };
+module.exports = { errorBrief, failureLine, classify, references, linkedPrs, claimedAt, requeueComment, releaseComment, run, parseArgs, MARKER, RELEASE_MARKER, SWEEP_OWNED };
 
 if (require.main === module) process.exitCode = main();

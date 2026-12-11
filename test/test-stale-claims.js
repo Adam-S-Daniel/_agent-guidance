@@ -7,7 +7,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 const mod = require("../scripts/stale-claims.js");
 
@@ -189,6 +191,27 @@ test("owners come from SYNC_OWNERS or --owners, never a default", () => {
   assert.deepEqual(mod.parseArgs([], { SYNC_OWNERS: "a b" }).owners, ["a", "b"]);
   assert.deepEqual(mod.parseArgs(["--owners", "c"], { SYNC_OWNERS: "a b" }).owners, ["c"]);
   assert.throws(() => mod.parseArgs(["--now", "nope"], { SYNC_OWNERS: "a" }), /not a date/);
+});
+
+test("a missing dependency says to run npm ci, and any other failure names only its type", () => {
+  const missing = Object.assign(new Error("Cannot find module 'yaml'"), { code: "MODULE_NOT_FOUND" });
+  assert.match(mod.failureLine(missing), /^stale-claims: failed \(a dependency is not installed: run `npm ci`/);
+  assert.equal(mod.failureLine(Object.assign(new Error("secret body"), { status: 1 })), "stale-claims: failed (Error, exit 1)");
+});
+
+test("a checkout without node_modules exits 1 naming npm ci (every fresh cloud session, until 2026-12-11)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stale-claims-bare-"));
+  try {
+    fs.mkdirSync(path.join(dir, "scripts"));
+    fs.copyFileSync(path.join(ROOT, "scripts", "stale-claims.js"), path.join(dir, "scripts", "stale-claims.js"));
+    const env = { PATH: process.env.PATH, SYNC_OWNERS: "example-owner", NODE_PATH: "" };
+    const out = spawnSync(process.execPath, [path.join(dir, "scripts", "stale-claims.js")], { env, encoding: "utf8" });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /run `npm ci` in this repo's checkout/);
+    assert.equal(out.stdout, "");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the fleet worker and the issue worker docs name the script", () => {
