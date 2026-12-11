@@ -47,13 +47,16 @@ step 2f of [`fleet-worker.md`](../routines/fleet-worker.md)).
 4. **What the fixer may do.** Fix each finding and nothing else: files the
    PR already changes, their tests and a requested impact entry (in a
    narrow-rule PR, only files that rule allows); never a control file from
-   step 2d's list; never skip a test; push without force; quote each
-   finding in the fix commit and add a section to the PR body.
+   step 2d's list; never skip a test; push without force; say in the fix
+   commit's message what changed for each finding. The run itself, not the
+   fixer, writes a `Review findings:` block into that message quoting its
+   reviewer's findings word for word.
 5. **The review is not weakened.** The fixed head is reviewed by a fresh
    subagent in a later run (in step 2d, after its one-hour wait) and merges
-   only on its `CLEAN`. That reviewer gets the findings the fix commits
-   quote and answers `CLEAN` only if each is fixed, so a refusal cannot be
-   re-rolled into a `CLEAN`.
+   only on its `CLEAN`. That reviewer gets the `Review findings:` blocks and
+   answers `CLEAN` only if each quoted finding is fixed, so a refusal cannot
+   be re-rolled into a `CLEAN`. A head whose `FINDINGS` stamp could not be
+   posted is not fixed.
 
 ## Consequences
 
