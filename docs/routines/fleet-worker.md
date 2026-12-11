@@ -276,7 +276,16 @@ no merge.
 ## The PR pass
 
 List the open, non-draft PRs in every reached repo with the REST pulls
-endpoint. Skip a PR whose head is in a fork. Then, for each PR:
+endpoint. Skip a PR whose head is in a fork. Then run
+`node scripts/findings-stamps.js <owner>/<repo>#<n> ...` on the remaining PRs
+before any review. It reports each PR's current head and whether a comment
+from anyone has, as its first line, exactly `Independent review: FINDINGS at
+<that head sha>`. **A `stamped` PR is dropped from steps 2a and 2d**: it gets
+no new review at that head, so it spends none of the run's 5 review slots
+(the loop worker reviewed three stamped PRs a second time on 2026-12-08,
+[_agent-guidance#696](https://github.com/Adam-S-Daniel/_agent-guidance/issues/696)).
+If the script exits 1, run no review this run and say so in the summary (fail
+closed); the other steps go on. Then, for each PR:
 
 ### 1. Bring it up to date when a required check never ran
 
