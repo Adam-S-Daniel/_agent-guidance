@@ -120,12 +120,12 @@ role applies to a run of either role, to the steps it runs.
 | Step | Loop role | Maintenance role |
 | --- | --- | --- |
 | PR pass step 1 (bring up to date) and 1b (Dependabot) | no | yes, for every PR |
-| PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes | no |
+| PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes, for memory-promotion fixes | yes, for sweep fixes |
 | Step 2d, the hook pin bump | yes | no |
-| Step 2d, a sweep or memory-promotion fix the narrow rule cannot take | yes | no |
+| Step 2d, a sweep or memory-promotion fix the narrow rule cannot take | yes, a memory-promotion fix | yes, a sweep fix |
 | Step 2d, every other agent-made change | no | yes |
 | Step 2e (skill removals) | yes | no |
-| Step 2f (fix what a review found) | for the PRs whose step 2 or 2d review is the loop role's | for the PRs whose step 2d review is the maintenance role's |
+| Step 2f (fix what a review found) | for the PRs whose step 2 or 2d review is the loop role's | for the PRs whose step 2 or 2d review is the maintenance role's |
 | Step 3 (tell the owner which PRs need him) | the PRs the loop role handles (below), plus failing lesson-check PRs | every other PR |
 | The issue pass | loop issues only | every other `agent-ready` issue |
 | Tell the owner which issues are blocked | loop issues | every other issue, for example the scheduled-run health audit's `ci` issues |
@@ -147,11 +147,22 @@ issues for the loop adds its prefix here in the same change.
 
 | Prefix or label | Filed by |
 | --- | --- |
-| `Prompt-audit sweep <YYYY-MM-DD>: ` (the sweep issue) | [prompt-audit sweep](prompt-audit-sweep.md), step 4 |
-| `Prompt-audit sweep trigger: ` (`agent-ready` only when hands-on items remain) | [agent changelog routine](../reference/agent-changelog-routine.md), step 4a, then the sweep |
 | `Memory promotion <YYYY-MM-DD>: ` (facts for a file, or `<n> agent-checks`) | [memory curation](memory-curation.md), step 4 |
 | `Retire skill <skill>: ` (the skill removal issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/retire_skill.py` |
 | label `hook-proposal` in `Adam-S-Daniel/skills-evals` | skills-evals' hook proposals (lesson-check input b) |
+
+**Prompt-audit sweep issues are the maintenance role's** (owner decision,
+2026-12-11): the sweep issue (`Prompt-audit sweep <YYYY-MM-DD>: `, filed by
+the [prompt-audit sweep](prompt-audit-sweep.md), step 4) and the trigger issue
+(`Prompt-audit sweep trigger: `, filed by the
+[agent changelog routine](../reference/agent-changelog-routine.md), step 4a),
+with the fix PRs on their `agent/issue-<n>-<slug>` branches. Their findings
+are about every repo's instruction files, not this system's targets, so they
+do not wait on the Loop worker's cadence or its pace hold. They were loop
+issues until then, and while the Loop worker went unfired from 2026-11-30 to
+2026-12-11 six of them sat open. The merge rule, the review and the
+eval-protection gate apply to them unchanged; only the role that runs those
+steps differs.
 
 The changelog routine's ordinary vendor-impact issues (titled `<Agent>
 [<version>] <what changed>: ...`) and the scheduled-run health audit's `ci`

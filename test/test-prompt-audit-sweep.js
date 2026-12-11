@@ -517,6 +517,28 @@ test('fleet worker never skips the issue pass and always reports it (skills-eval
   includes(prose(section(issueWorker, 'Each run')), ['`gh search issues --label agent-ready --state open --owner Adam-S-Daniel --owner jodidaniel`', 'sort oldest first']);
 });
 
+test('prompt-audit sweep issues belong to the maintenance role (ADR 0046 addendum, 2026-12-11)', () => {
+  const two = section(worker, 'Two tasks');
+  // The cells of every table in the section, row by row.
+  const rows = [];
+  for (let i = 0; i < two.length; i++) {
+    if (two[i].type !== 'tr_open') continue;
+    const end = two.findIndex((t, j) => j > i && t.type === 'tr_close');
+    rows.push(two.slice(i, end).filter(t => t.type === 'inline').map(t => t.content));
+  }
+  const loopTable = rows.filter(r => r.length === 2);
+  assert.ok(loopTable.some(r => r[0] === 'Prefix or label'), 'the loop issues table is missing');
+  assert.ok(loopTable.some(r => r[0].startsWith('`Memory promotion <YYYY-MM-DD>: `')), 'memory promotion stays a loop issue');
+  assert.ok(!loopTable.some(r => r[0].includes('Prompt-audit')), 'a prompt-audit prefix is still listed as a loop issue');
+  const byStep = Object.fromEntries(rows.filter(r => r.length === 3).map(r => [r[0], r.slice(1)]));
+  assert.deepEqual(byStep['PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c'], ['yes, for memory-promotion fixes', 'yes, for sweep fixes']);
+  assert.deepEqual(byStep['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take'], ['yes, a memory-promotion fix', 'yes, a sweep fix']);
+  assert.equal(byStep['Step 2f (fix what a review found)'][1], "for the PRs whose step 2 or 2d review is the maintenance role's");
+  includes(prose(two), ["**Prompt-audit sweep issues are the maintenance role's**", 'do not wait on the Loop worker\'s cadence or its pace hold', 'The merge rule, the review and the eval-protection gate apply to them unchanged']);
+  const adr46 = 'docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md';
+  includes(prose(section(adr46, 'Addendum (2026-12-11)')), ['move from the loop role to the maintenance role', 'outside the 25% weekly eval cap', 'Owner decision, 2026-12-11.']);
+});
+
 test('fleet worker walks the whole queue and leaves no issue it read agent-ready (2026-12-11)', () => {
   const each = prose(section(issueWorker, 'Each run'));
   includes(each, ['Pass it every candidate in one call, not the first few.', '**keep going down the list until 3 are taken or no candidate is left**', 'never end the pass on a guess about issues it has not opened', 'work this session cannot do from where it runs', '**An issue the run opens never stays as it was.**', 'claim it first (step 2), then stop as above', 'never still plain `agent-ready`']);
