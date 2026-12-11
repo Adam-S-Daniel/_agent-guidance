@@ -478,7 +478,7 @@ test('fleet worker removes skills the eval verdict retires (ADR 0044)', () => {
   includes(prose(section(adr45, 'Decision')), ['neither a sweep nor a memory-promotion issue', 'the narrow rule alone', 'every step 2d item']);
   includes(prose(section(adr45, 'Addendum (2026-12-08)')), ['that the narrow rule cannot take', 'step 2d\'s full review plus every condition step 2a\'s `CLEAN` requires', 'step 2c parks it', 'A fix the narrow rule can take stays under that rule alone', 'The issue number must still match the branch', 'a PR cannot pick which issue it claims', 'leaving its labels alone', 'never closes the issue or changes its labels', 'not the authority to merge it', 'the cms-platform-managed repos stay out']);
   includes(read(adr45), ['widened by the addendum below']);
-  includes(prose(section(worker, 'Two tasks')), ['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take']);
+  includes(prose(section(worker, 'Three tasks')), ['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take']);
   includes(prose(section(worker, '3. Tell the owner which PRs need him')), ['unless it is a sweep or memory-promotion fix, which is parked', 'a step 2d item 6 (except a sweep or memory-promotion fix, which step 2c parks)']);
   includes(read('docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md'), ['Amended by 0045\'s']);
   includes(read('docs/decisions/README.md'), ['[0045](0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md)']);
@@ -511,14 +511,14 @@ test('fleet worker never skips the issue pass and always reports it (skills-eval
   includes(intro, ['**A run never skips the issue pass while its role has a candidate.**', 'are not reasons', '**the issue pass now runs first**', 'Start it before reading any PR.', '**It skips the PRs this run\'s issue pass opened**']);
   const order = ['The issue pass', 'The PR pass', 'The lesson-check pass'].map(name => intro.indexOf(`**${name}**`));
   assert.ok(order.every(i => i >= 0) && order[0] < order[1] && order[1] < order[2], `passes out of order: ${order}`);
-  includes(prose(section(worker, 'Two tasks')), ['The `Issues:` summary line']);
+  includes(prose(section(worker, 'Three tasks')), ['The `Issues:` summary line']);
   includes(prose(section(worker, 'The issue pass')), ['**List candidates with the one search in step 1 of "Each run"**', 'never by listing each repo\'s issues', '**The oldest candidate is taken first**', 'named with its reason in the summary']);
   includes(prose(section(worker, 'Summary')), ['**Always, every role, even when both numbers are zero:**', '`Issues: candidates <n>, taken <k>`', '`; oldest <owner>/<repo>#<number>`', 'the issue pass did not run']);
   includes(prose(section(issueWorker, 'Each run')), ['`gh search issues --label agent-ready --state open --owner Adam-S-Daniel --owner jodidaniel`', 'sort oldest first']);
 });
 
 test('prompt-audit sweep issues belong to the maintenance role (ADR 0046 addendum, 2026-12-11)', () => {
-  const two = section(worker, 'Two tasks');
+  const two = section(worker, 'Three tasks');
   // The cells of every table in the section, row by row.
   const rows = [];
   for (let i = 0; i < two.length; i++) {
@@ -528,11 +528,11 @@ test('prompt-audit sweep issues belong to the maintenance role (ADR 0046 addendu
   }
   const loopTable = rows.filter(r => r.length === 2);
   assert.ok(loopTable.some(r => r[0] === 'Prefix or label'), 'the loop issues table is missing');
-  assert.ok(loopTable.some(r => r[0].startsWith('`Memory promotion <YYYY-MM-DD>: `')), 'memory promotion stays a loop issue');
+  assert.ok(loopTable.some(r => r[0].startsWith('`Memory promotion <YYYY-MM-DD>: <n> agent-checks`')), 'the agent-checks issue stays the lesson-check pass\'s');
   assert.ok(!loopTable.some(r => r[0].includes('Prompt-audit')), 'a prompt-audit prefix is still listed as a loop issue');
-  const byStep = Object.fromEntries(rows.filter(r => r.length === 3).map(r => [r[0], r.slice(1)]));
-  assert.deepEqual(byStep['PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c'], ['yes, for memory-promotion fixes', 'yes, for sweep fixes']);
-  assert.deepEqual(byStep['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take'], ['yes, a memory-promotion fix', 'yes, a sweep fix']);
+  const byStep = Object.fromEntries(rows.filter(r => r.length === 4).map(r => [r[0], r.slice(1)]));
+  assert.deepEqual(byStep['PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c'], ['no', 'yes, for sweep fixes', 'yes, for memory-promotion fixes']);
+  assert.deepEqual(byStep['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take'], ['no', 'yes, a sweep fix', 'yes, a memory-promotion fix']);
   assert.equal(byStep['Step 2f (fix what a review found)'][1], "for the PRs whose step 2 or 2d review is the maintenance role's");
   includes(prose(two), ["**Prompt-audit sweep issues are the maintenance role's**", 'do not wait on the Loop worker\'s cadence or its pace hold', 'The merge rule, the review and the eval-protection gate apply to them unchanged']);
   const adr46 = 'docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md';
@@ -568,16 +568,74 @@ test('eval-protected subjects get correctness findings and fixes only (ADR 0033)
 });
 
 test('fleet worker splits into a loop role and a maintenance role (ADR 0046)', () => {
-  const two = prose(section(worker, 'Two tasks'));
-  includes(two, ['**A run whose prompt names no role does all of both**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every other `agent-ready` issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: `', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance run\'s summary has no `Lessons:` line']);
+  const two = prose(section(worker, 'Three tasks'));
+  includes(two, ['**A run whose prompt names no role does all of them**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
   const trigger = prose(section(worker, 'The trigger'));
   includes(trigger, ['Model: Sonnet 5.5, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
   // The maintenance prompt is not authorized for the loop's extra writes.
   const maintenance = trigger.slice(trigger.indexOf('This run\'s role is maintenance.'), trigger.indexOf('This run\'s role is loop.'));
   for (const word of ['retire-skill', 'loop-withdrawn', 'auto-merge']) assert.ok(!maintenance.includes(word), `maintenance prompt must not authorize ${word}`);
-  const loop = trigger.slice(trigger.indexOf('This run\'s role is loop.'));
+  const loop = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
   includes(loop, ['loop-withdrawn', 'retire-skill/* branches', 'arming auto-merge only on its lesson-check PRs']);
   const adr46 = 'docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md';
   includes(prose(section(adr46, 'Decision')), ['A run whose prompt names no role does all of both', '`LOOP_WORKER_EVERY_HOURS`', 'required with no default', 'its own concurrency group']);
   includes(read('docs/decisions/README.md'), ['[0046](0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md)']);
+});
+
+test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
+  const two = section(worker, 'Three tasks');
+  const rows = [];
+  for (let i = 0; i < two.length; i++) {
+    if (two[i].type !== 'tr_open') continue;
+    const end = two.findIndex((t, j) => j > i && t.type === 'tr_close');
+    rows.push(two.slice(i, end).filter(t => t.type === 'inline').map(t => t.content));
+  }
+  // The step table has a Memory role column; its cells are read by row name.
+  const header = rows.find(r => r[0] === 'Step');
+  assert.deepEqual(header, ['Step', 'Loop role', 'Maintenance role', 'Memory role']);
+  const byStep = Object.fromEntries(rows.filter(r => r.length === 4).map(r => [r[0], r[3]]));
+  assert.equal(byStep['The issue pass'], 'memory-promotion issues only');
+  assert.equal(byStep['The lesson-check pass'], 'no');
+  assert.equal(byStep['Step 2e (skill removals)'], 'no');
+  assert.equal(byStep['The `Lessons:` summary line'], 'no');
+  assert.equal(byStep['PR pass step 1 (bring up to date) and 1b (Dependabot)'], 'no');
+  // No row gives memory-promotion fixes to the loop role any more.
+  const loopCell = Object.fromEntries(rows.filter(r => r.length === 4).map(r => [r[0], r[1]]));
+  assert.equal(loopCell['PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c'], 'no');
+  assert.equal(loopCell['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take'], 'no');
+  for (const [step, cell] of Object.entries(loopCell)) assert.ok(!/memory-promotion/.test(cell), `loop cell still names memory promotion: ${step}`);
+  // The loop issues table has no facts row for Memory promotion.
+  const loopTable = rows.filter(r => r.length === 2);
+  assert.ok(!loopTable.some(r => /^`Memory promotion <YYYY-MM-DD>: <n> facts/.test(r[0]) || r[0] === '`Memory promotion <YYYY-MM-DD>: ` (facts for a file, or `<n> agent-checks`)'), 'a memory-promotion facts row is still a loop issue');
+  const text = prose(two);
+  includes(text, ['The issue titled `Memory promotion <YYYY-MM-DD>: <n> agent-checks` stays with the loop role\'s lesson-check pass', '**Memory-promotion issues are the memory role\'s**', 'The merge rule, the review and the eval-protection gate apply to them unchanged', 'The Fleet worker\'s and Loop worker\'s stored prompts call this section "Two tasks"; it is this section.']);
+  // The stored prompts of the two older tasks keep saying "Two tasks".
+  const trigger = prose(section(worker, 'The trigger'));
+  const loopPrompt = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
+  includes(loopPrompt, ['"Two tasks" section gives the loop role']);
+  const memory = trigger.slice(trigger.indexOf('This run\'s role is memory.'));
+  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 15 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
+  assert.ok(memory.includes('`docs/routines/memory-promotion.md`'), 'the memory prompt must name its entry file');
+  const prompt = memory.slice(memory.indexOf('This run\'s role is memory.'), memory.indexOf('Never approve anything.'));
+  for (const word of ['loop-withdrawn', 'retire-skill', 'auto-merge']) assert.ok(!prompt.includes(word), `memory prompt must not authorize ${word}`);
+  includes(read('docs/decisions/README.md'), ['[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)']);
+});
+
+test('memory promotion entry file checks for work first and ends when none waits (ADR 0055)', () => {
+  const file = 'docs/routines/memory-promotion.md';
+  assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
+  const headings = tokens(file).filter((t, i, all) => t.type === 'inline' && i > 0 && all[i - 1].type === 'heading_open' && all[i - 1].tag === 'h2').map(t => t.content);
+  assert.equal(headings[0], 'Start check');
+  includes(prose(section(file, 'Start check')), ['Memory promotion: nothing waiting', 'NOT REACHED', '`on-hold`', '`<n> agent-checks`']);
+  for (const href of links(tokens(file)).filter(h => !h.startsWith('http'))) {
+    assert.ok(fs.existsSync(path.join(root, path.dirname(file), href.split('#')[0])), `broken link ${href}`);
+  }
+});
+
+test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)', () => {
+  const curation = 'docs/routines/memory-curation.md';
+  includes(prose(section(curation, 'The trigger')), ['`CRON_TZ=America/New_York 43 8 * * *`']);
+  const modes = prose(section(curation, 'Full and light runs'));
+  includes(modes, ['**full run**', '**light run**', '`Run: full` or `Run: light`', '`date -u +%u` is 1']);
+  includes(prose(section(curation, '5. Summary')), ['`Run: full` or `Run: light`']);
 });
