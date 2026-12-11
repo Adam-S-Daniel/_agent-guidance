@@ -60,16 +60,12 @@ and files them through the same step 4. Nothing else reads those two kinds
 
 ## The trigger
 
-- **Project task:** daily, as two tasks with the same prompt: `Memory
-  curation`, Mondays at 9:00 AM US Eastern
-  (`CRON_TZ=America/New_York 0 9 * * 1`, the full run), and `Memory curation
-  (Tuesday to Sunday)`, the other six days at 8:43 AM US Eastern
-  (`CRON_TZ=America/New_York 43 8 * * 0,2-6`, the light runs). Two, because
-  an agent's tools cannot change the schedule of a task that starts a fresh
-  thread at each run: the Monday task stays as it was created, and the second
-  was added on 2026-12-11. The owner can fold them into one by setting the
-  first to `CRON_TZ=America/New_York 43 8 * * *` on the Routines page and
-  deleting the second. Each: fresh session per fire, push
+- **Project task:** `Memory curation`, daily at 8:43 PM US Eastern
+  (`CRON_TZ=America/New_York 43 20 * * *`: 01:43 UTC the next day in winter,
+  00:43 UTC in summer; it was `0 9 * * 1`, Mondays only, until the owner
+  changed it on 2026-12-11). An agent's tools cannot change the schedule of a
+  task that starts a fresh thread at each run, so a change to this line is
+  made by the owner on the Routines page. Fresh session per fire, push
   notifications on. Prompt, exactly:
 
   > Read and follow `docs/routines/memory-curation.md` in
@@ -99,7 +95,9 @@ and files them through the same step 4. Nothing else reads those two kinds
 ### Full and light runs
 
 A run on a Monday (`date -u +%u` is 1) is a **full run**: every step as
-written. Any other day is a **light run**:
+written. Any other day is a **light run**. The day is the UTC day, so the
+project task's Sunday evening run in US Eastern, which is already Monday in
+UTC, is its full run:
 
 - step 1 (audit) as written;
 - steps 2, 2b and 3 only for notes whose `modified` date is on or after two

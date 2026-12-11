@@ -61,9 +61,8 @@ issue pass opened, because the next run reviews them. The PR pass reviews and
 merges, or hands to the owner, the memory-promotion fix PRs that an earlier
 run opened.
 
-The expected rhythm: an issue filed by the morning's project curation run
-gets its PR that day, and its review and merge come on the next day's run. An
-issue the machine curation run files later in the day is a day behind that. A
+The expected rhythm: an issue a curation run files gets its PR on the next
+Memory promotion run, and its review and merge come on the run after that. A
 PR that changes the fleet guidance merges only inside the weekly window
 (`fleet-worker.md`, step 2b), which the Monday run falls in.
 

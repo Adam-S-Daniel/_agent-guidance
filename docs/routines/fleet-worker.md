@@ -303,8 +303,7 @@ no merge.
 
 - **Memory promotion task settings.** Name `Memory promotion`. It has its
   own schedule on the Routines page, daily,
-  `CRON_TZ=America/New_York 47 12 * * *` (12:47 PM US Eastern: after the
-  project memory curation run of the day, and on Mondays inside the weekly
+  `CRON_TZ=America/New_York 47 12 * * *` (12:47 PM US Eastern: on Mondays inside the weekly
   guidance merge window, so a promotion that edits the fleet guidance has a
   run that may merge it; a run at any other hour never could). No API
   trigger:
