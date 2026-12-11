@@ -14,7 +14,7 @@ repository variable per task (`FLEET_WORKER_EVERY_HOURS`, optional, and
 `LOOP_WORKER_EVERY_HOURS`, required; 3, 6, 12, 24 or 168) thins that task's
 schedule for a smaller plan. The Fleet worker fires only when the cron line
 that started the run is on its cadence, never by the clock, because GitHub
-starts scheduled runs 7 to 25 hours late.
+starts scheduled runs one to two hours late.
 `FLEET_WORKER_EVERY_HOURS` is set to 6 in this repository (seen in the fire
 job logs on 2026-11-12), so the Fleet worker fires every 6 hours. The Loop
 worker is tried at every cron slot and fires when no Loop worker fire

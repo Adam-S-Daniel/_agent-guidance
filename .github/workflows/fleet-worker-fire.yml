@@ -50,13 +50,13 @@ name: Fire fleet worker
 #   spend must fit the weekly eval cap: unset fails the fire naming it. A
 #   dispatch fires both tasks regardless of cadence. Any other value fails
 #   the fire naming the variable (acsi-kit#29). The cadence never comes from
-#   the clock: GitHub starts scheduled runs 7 to 25 hours late, so the
+#   the clock: GitHub starts scheduled runs one to two hours late, so the
 #   earlier "UTC hour is a multiple" test skipped every fire from 2026-11-10
 #   to 2026-11-12 once the variable was 6.
 # * The Loop worker is tried at EVERY slot, not only on its cadence's cron
 #   line, because one daily chance lost to the pace hold (or a late start)
-#   cost a whole day, and from 2026-12-01 to 2026-12-10 all ten were held
-#   while the hold was off at other slots. A scheduled Loop worker run fires
+#   cost a whole day: from 2026-12-01 to 2026-12-10 all ten daily chances
+#   were held, while the hold was off at other slots on three of those days. A scheduled Loop worker run fires
 #   when no Loop worker fire succeeded in the last LOOP_WORKER_EVERY_HOURS
 #   hours minus 90 minutes (the slack absorbs late starts, so a daily cadence
 #   does not drift to 27 hours) and the pace hold is off. The last fire is
