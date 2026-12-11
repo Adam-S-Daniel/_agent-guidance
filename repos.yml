@@ -405,8 +405,9 @@ cron_coverage:
     - ai-usage-dashboard
     # Cost alerts and the workflow scheduler for the AWS account behind
     # adamdaniel.ai and jodidaniel.com. The sync's dependabot-auto-merge.yml
-    # runs daily (cron), and its planned hourly collector is a cron someone
-    # will depend on. Added 2026-12-11 (_agent-guidance#725).
+    # runs daily (cron), its planned hourly collector is a cron someone will
+    # depend on, and it carries its own scheduled-run-health.yml caller
+    # (aws-estate#3). Added 2026-12-11 (_agent-guidance#725).
     - aws-estate
     - claude-memory-map
     - claude-plan-usage-estimator
