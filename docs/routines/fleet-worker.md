@@ -12,13 +12,21 @@ $150-215 a week, mostly in runs that found nothing to do, and the page offers
 nothing between hourly and daily. Each fire starts a fresh cloud session. A
 repository variable per task (`FLEET_WORKER_EVERY_HOURS`, optional, and
 `LOOP_WORKER_EVERY_HOURS`, required; 3, 6, 12, 24 or 168) thins that task's
-schedule for a smaller plan; it gates on which cron line started the run,
-never the clock, because GitHub starts scheduled runs one to two hours late.
+schedule for a smaller plan. The Fleet worker fires only when the cron line
+that started the run is on its cadence, never by the clock, because GitHub
+starts scheduled runs one to two hours late.
 `FLEET_WORKER_EVERY_HOURS` is set to 6 in this repository (seen in the fire
-job logs on 2026-11-12), so the Fleet worker fires every 6 hours. A
+job logs on 2026-11-12), so the Fleet worker fires every 6 hours. The Loop
+worker is tried at every cron slot and fires when no Loop worker fire
+succeeded in the last `LOOP_WORKER_EVERY_HOURS` hours less 90 minutes (the
+slack keeps a daily cadence from drifting to 27 hours after a late start) and
+the pace hold is off. The last fire is read from the workflow's own recent
+runs (a successful `Send the fire` step of the Loop job); if they cannot be
+read, that run falls back to the cron-line test the Fleet worker uses. A
 scheduled Loop worker fire is skipped while skills-evals' pace hold is on
 (the account ahead of its weekly pace; `allowance_guard.py hold`), and fails
-closed when the hold cannot be read; a dispatch skips the hold. Why the
+closed when the hold cannot be read; a dispatch skips the cadence and the
+hold. Why the
 worker exists, and why it may merge the
 kinds of PR its merge rule allows: [ADR 0025](../decisions/0025-a-cloud-fleet-worker-merges-narrow-instruction-fixes.md),
 widened to skill text, fleet guidance and partial fixes by [ADR 0028](../decisions/0028-the-fleet-worker-merges-skill-guidance-and-partial-fixes.md),
@@ -112,12 +120,12 @@ role applies to a run of either role, to the steps it runs.
 | Step | Loop role | Maintenance role |
 | --- | --- | --- |
 | PR pass step 1 (bring up to date) and 1b (Dependabot) | no | yes, for every PR |
-| PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes | no |
+| PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c | yes, for memory-promotion fixes | yes, for sweep fixes |
 | Step 2d, the hook pin bump | yes | no |
-| Step 2d, a sweep or memory-promotion fix the narrow rule cannot take | yes | no |
+| Step 2d, a sweep or memory-promotion fix the narrow rule cannot take | yes, a memory-promotion fix | yes, a sweep fix |
 | Step 2d, every other agent-made change | no | yes |
 | Step 2e (skill removals) | yes | no |
-| Step 2f (fix what a review found) | for the PRs whose step 2 or 2d review is the loop role's | for the PRs whose step 2d review is the maintenance role's |
+| Step 2f (fix what a review found) | for the PRs whose step 2 or 2d review is the loop role's | for the PRs whose step 2 or 2d review is the maintenance role's |
 | Step 3 (tell the owner which PRs need him) | the PRs the loop role handles (below), plus failing lesson-check PRs | every other PR |
 | The issue pass | loop issues only | every other `agent-ready` issue |
 | Tell the owner which issues are blocked | loop issues | every other issue, for example the scheduled-run health audit's `ci` issues |
@@ -139,11 +147,22 @@ issues for the loop adds its prefix here in the same change.
 
 | Prefix or label | Filed by |
 | --- | --- |
-| `Prompt-audit sweep <YYYY-MM-DD>: ` (the sweep issue) | [prompt-audit sweep](prompt-audit-sweep.md), step 4 |
-| `Prompt-audit sweep trigger: ` (`agent-ready` only when hands-on items remain) | [agent changelog routine](../reference/agent-changelog-routine.md), step 4a, then the sweep |
 | `Memory promotion <YYYY-MM-DD>: ` (facts for a file, or `<n> agent-checks`) | [memory curation](memory-curation.md), step 4 |
 | `Retire skill <skill>: ` (the skill removal issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/retire_skill.py` |
 | label `hook-proposal` in `Adam-S-Daniel/skills-evals` | skills-evals' hook proposals (lesson-check input b) |
+
+**Prompt-audit sweep issues are the maintenance role's** (owner decision,
+2026-12-11): the sweep issue (`Prompt-audit sweep <YYYY-MM-DD>: `, filed by
+the [prompt-audit sweep](prompt-audit-sweep.md), step 4) and the trigger issue
+(`Prompt-audit sweep trigger: `, filed by the
+[agent changelog routine](../reference/agent-changelog-routine.md), step 4a),
+with the fix PRs on their `agent/issue-<n>-<slug>` branches. Their findings
+are about every repo's instruction files, not this system's targets, so they
+do not wait on the Loop worker's cadence or its pace hold. They were loop
+issues until then, and while the Loop worker went unfired from 2026-11-30 to
+2026-12-11 six of them sat open. The merge rule, the review and the
+eval-protection gate apply to them unchanged; only the role that runs those
+steps differs.
 
 The changelog routine's ordinary vendor-impact issues (titled `<Agent>
 [<version>] <what changed>: ...`) and the scheduled-run health audit's `ci`
@@ -211,7 +230,8 @@ no merge.
 - **Cadence.** The Fleet worker's is `FLEET_WORKER_EVERY_HOURS` (optional;
   unset fires every 3 hours). The Loop worker's is `LOOP_WORKER_EVERY_HOURS`
   (required, no default; unset fails its fire naming it), set so its spend
-  fits the weekly eval cap.
+  fits the weekly eval cap: at most one fire per that many hours, tried at
+  every slot, not only on one cron line.
 - **Fleet worker prompt (maintenance role), exactly:**
 
   > This run's role is maintenance. Read and follow `docs/routines/fleet-worker.md` in
@@ -996,6 +1016,15 @@ owner hears about each PR once.
 
 ## The issue pass
 
+**Before the first `node scripts/` call of the run, run `npm ci` in this
+repo's checkout.** Most of its scripts (`stale-claims.js`,
+`eval-protected.js`, `base-md-merge-window.js` among them) load the `yaml`
+package, which a fresh cloud checkout does not have: without it each exits 1,
+and until 2026-12-11 `stale-claims.js` reported that only as `failed
+(Error)`, so runs noted an unexplained failure and handed back no claims. If
+`npm ci` fails, say so in the summary and go on; the scripts then fail closed
+as before.
+
 First hand back half-done claims: run
 `SYNC_OWNERS="<the owners above>" node scripts/stale-claims.js --apply` from
 this repo's checkout ([`agent-issue-worker.md`](../reference/agent-issue-worker.md),
@@ -1035,6 +1064,15 @@ Candidates with live work (an open PR references them, or they changed in the
 last 60 minutes) are dropped through `scripts/live-work.js`, as step 1 of "Each
 run" says: project threads work issues without the `agent-working` label
 (adam-agentskills#198, 2026-11-25).
+
+**Walk the list until 3 are taken or it ends, and leave no issue you read as
+you found it** ([`agent-issue-worker.md`](../reference/agent-issue-worker.md),
+steps 1 and 7). An issue this session cannot do (it needs the owner's
+workstation, a measurement or a tool the cloud lacks) is claimed and then
+stopped as `agent-blocked` with what it needs, which counts as taken; it is
+never read and left `agent-ready`, and it is never a reason to end the pass:
+the next candidate may be a two-line fix. The 2026-12-11 run that broke both
+rules is described there.
 
 Before fixing a sweep or memory-promotion issue, run
 `node scripts/eval-protected.js list` on a fresh `explorer/latest.json`
@@ -1162,9 +1200,13 @@ below, whatever the verdict.
      open no PR.
    Paths the scan prints may come from private repos; they stay in this
    session and never go in a PR, comment or ledger row.
-7. **Open the PR.** Add the `added` ledger row, commit, then run
+7. **Open the PR.** Add the `added` ledger row with `branch <branch-name>`
+   in its PR column, commit, then run
    `python3 scripts/agent_check_lane.py scope --base origin/main --head HEAD`.
-   Push and open a ready PR labeled `agent-authored`. Its body gives the
+   Push and open a ready PR labeled `agent-authored`. Once `gh` returns the
+   PR number, replace `branch <branch-name>` in that row with the PR URL and
+   push that commit to the same branch before you leave the pass, so no row
+   merges without its PR. Its body gives the
    lesson id; the source (the issue link, or for a private proposal the id
    only, never its examples or subject); the three gate results with
    counts (red-green, cases, fleet-scan); and the marker line. For a
@@ -1197,7 +1239,8 @@ The run's final message has, in this order:
    after the 3-issue limit need no reason. A summary without this line, or
    with `<n>` above 0 and `<k>` 0 where some candidate is not named with a
    skip reason, means the issue pass did not run, which is a defect in the
-   run.
+   run. So does `<k>` below 3 with a candidate left that the summary does not
+   name with a skip reason: the pass ended early.
 5. **Always, as the last line, even when all three numbers are zero:**
    (a loop run or a run with no role; a maintenance run has none)
    `Lessons: read <n>, new <k>, handled <m>`, with the counts defined under the

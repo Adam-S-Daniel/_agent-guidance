@@ -81,9 +81,13 @@ blocked comments. The on-hold stop overrides step 7 below.
    `_agent-guidance` checkout) on the candidates and drop every `live` one,
    naming it in the summary as `live: <reason>` (an open PR references it,
    or it changed in the last 60 minutes: a project thread may be working it
-   without `agent-working`). If the script exits 1, take no issue this run and
+   without `agent-working`). Pass it every candidate in one call, not the
+   first few. If the script exits 1, take no issue this run and
    say so (fail closed). Then apply the 3-item limit: take at most 3 this run,
-   one at a time. If there are none, say so
+   one at a time, and **keep going down the list until 3 are taken or no
+   candidate is left**. What one issue needed says nothing about the next:
+   never end the pass on a guess about issues it has not opened. If there are
+   none, say so
    and end this pass (in the fleet worker, the lesson-check pass still
    runs).
 2. **Claim it.** Re-read issue and linked PR labels before any mutation;
@@ -152,10 +156,25 @@ blocked comments. The on-hold stop overrides step 7 below.
    fix, missing access, a credential or secret only the owner can mint, a
    setting or environment approval only he can give, an action the fleet
    guidance reserves for him (widening what an agent may merge or push,
-   anything that needs paid GitHub), or a step that cannot be undone. **On a
+   anything that needs paid GitHub), a step that cannot be undone, or work
+   this session cannot do from where it runs (a measurement on the owner's
+   workstation, a tool or local data the cloud does not have). **On a
    stop,** comment what blocked it with the evidence and the exact action
-   the owner must take, swap `agent-working` for `agent-blocked`, keep any
-   branch it pushed, and move on to the next issue.
+   the owner must take (for work that needs his workstation: what to run
+   there, so a thread can be given it), swap `agent-working` for
+   `agent-blocked`, keep any branch it pushed, and move on to the next issue.
+
+   **An issue the run opens never stays as it was.** Judging that an issue
+   cannot be done here is work on it: claim it first (step 2), then stop as
+   above. Apart from the skips steps 1 and 2 and the sections below name, a
+   candidate the run has read ends the run closed, with a PR, or
+   `agent-blocked`, never still plain `agent-ready`: an issue left that way
+   is the oldest candidate again in every later run, and the queue stalls
+   behind it. On 2026-12-11 a run with 29 candidates read the five oldest,
+   left three of them `agent-ready` with no comment because it could not do
+   them in the cloud, and ended the pass saying the rest needed measurements
+   it could not make, without opening them; the worker had been taking about
+   1.3 issues a day against 27 new ones in two days.
 
    **A host the cloud network refuses is not a stop.** First fetch the same
    bytes from a host that answers and prove they are the same: a CDN file
