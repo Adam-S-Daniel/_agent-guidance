@@ -28939,7 +28939,7 @@ test_agent_checks_dated_phrasing() {
         'The gate now closes the loop (#123, example-owner/widgets#45), same as before this existed.' \
         '' \
         'Watch done means now verify, and now this: [issue #67](https://example.com/issues/67), `#89`, https://example.com/x#10.' > "$repo/AGENTS.md"
-    echo 'This repo was formerly a fork.' > "$repo/CLAUDE.md"
+    printf '%s\n' 'This repo was formerly a fork.' '' 'Right now it is a fork, today. Once the fix lands, it is not.' > "$repo/CLAUDE.md"
     printf '# Skill\n\nUse it as of today.\n' > "$repo/skills/x/SKILL.md"
     echo 'The rule recently changed.' > "$repo/agents-md/base.md"
     echo 'The payload is now copied here.' > "$repo/.claude/hooks/fleet-guidance.md"
@@ -28967,7 +28967,7 @@ test_agent_checks_dated_phrasing() {
         fail "dated-phrasing: the runner exits 0 when it warns — exit $rc: $(head -3 "$out-tree.err")"
     fi
     got=$(dated_lines "$out-tree.err")
-    if [[ "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 AGENTS.md:9 CLAUDE.md:1 agents-md/base.md:1 skills/x/SKILL.md:3 " ]]; then
+    if [[ "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 AGENTS.md:9 CLAUDE.md:1 CLAUDE.md:3 CLAUDE.md:3 CLAUDE.md:3 agents-md/base.md:1 skills/x/SKILL.md:3 skills/x/SKILL.md:3 " ]]; then
         pass "dated-phrasing: a date and a phrase in prose warn, in every file in scope, at their own line"
     else
         fail "dated-phrasing: a date and a phrase in prose warn, in every file in scope, at their own line — got: $got"
@@ -29008,7 +29008,7 @@ test_agent_checks_dated_phrasing() {
     # ── GitHub Actions: annotations ──
     rc=0; DATED_GHA=1 AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" run_dated "$tmpl/agent-checks" "$out-gha" tree || rc=$?
     n=$(grep -c '^::warning file=[^,]*,line=[0-9]*,title=dated-phrasing::dated phrasing: ' "$out-gha.out" || true)
-    if [[ $rc -eq 0 && "$n" == 10 ]] \
+    if [[ $rc -eq 0 && "$n" == 14 ]] \
        && grep -qxF '::warning file=AGENTS.md,line=7,title=dated-phrasing::dated phrasing: the phrase "is now". Instruction files load into every session and are read as the rule that holds now, so history (what changed, and when) goes stale here and belongs in docs/evidence/ or git. Reword it as the present-tense rule; if it is right as written, add a line to .agent-checks/dated-phrasing-allowlist.txt (format: the header of .githooks/dated-phrasing-allowlist.txt). Warning only.' "$out-gha.out"; then
         pass "dated-phrasing: under GitHub Actions each hit is one ::warning annotation with file, line and title"
     else
@@ -29026,7 +29026,7 @@ test_agent_checks_dated_phrasing() {
         '* agents-md/base.md :: rule   recently' > "$fleet/dated-phrasing-allowlist.txt"
     rc=0; AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" run_dated "$fleet/agent-checks" "$out-allow" tree || rc=$?
     got=$(dated_lines "$out-allow.err")
-    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:9 CLAUDE.md:1 skills/x/SKILL.md:3 " ]]; then
+    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:9 CLAUDE.md:1 CLAUDE.md:3 CLAUDE.md:3 CLAUDE.md:3 skills/x/SKILL.md:3 skills/x/SKILL.md:3 " ]]; then
         pass "dated-phrasing: a fleet allowlist entry silences exactly its block; another repo's entry does not apply; * matches any repo"
     else
         fail "dated-phrasing: a fleet allowlist entry silences exactly its block; another repo's entry does not apply; * matches any repo — exit $rc, got: $got"
@@ -29037,7 +29037,7 @@ test_agent_checks_dated_phrasing() {
     GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q -m allow
     rc=0; AGENT_CHECKS_DATED_PHRASING_MODULES="$mods" run_dated "$tmpl/agent-checks" "$out-own" tree || rc=$?
     got=$(dated_lines "$out-own.err")
-    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 CLAUDE.md:1 agents-md/base.md:1 skills/x/SKILL.md:3 " ]]; then
+    if [[ $rc -eq 0 && "$got" == "AGENTS.md:23 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:29 AGENTS.md:7 CLAUDE.md:1 CLAUDE.md:3 CLAUDE.md:3 CLAUDE.md:3 agents-md/base.md:1 skills/x/SKILL.md:3 skills/x/SKILL.md:3 " ]]; then
         pass "dated-phrasing: the repo's own .agent-checks/dated-phrasing-allowlist.txt silences its entry's block"
     else
         fail "dated-phrasing: the repo's own .agent-checks/dated-phrasing-allowlist.txt silences its entry's block — exit $rc, got: $got"
