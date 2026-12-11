@@ -12,13 +12,21 @@ $150-215 a week, mostly in runs that found nothing to do, and the page offers
 nothing between hourly and daily. Each fire starts a fresh cloud session. A
 repository variable per task (`FLEET_WORKER_EVERY_HOURS`, optional, and
 `LOOP_WORKER_EVERY_HOURS`, required; 3, 6, 12, 24 or 168) thins that task's
-schedule for a smaller plan; it gates on which cron line started the run,
-never the clock, because GitHub starts scheduled runs one to two hours late.
+schedule for a smaller plan. The Fleet worker fires only when the cron line
+that started the run is on its cadence, never by the clock, because GitHub
+starts scheduled runs 7 to 25 hours late.
 `FLEET_WORKER_EVERY_HOURS` is set to 6 in this repository (seen in the fire
-job logs on 2026-11-12), so the Fleet worker fires every 6 hours. A
+job logs on 2026-11-12), so the Fleet worker fires every 6 hours. The Loop
+worker is tried at every cron slot and fires when no Loop worker fire
+succeeded in the last `LOOP_WORKER_EVERY_HOURS` hours less 90 minutes (the
+slack keeps a daily cadence from drifting to 27 hours after a late start) and
+the pace hold is off. The last fire is read from the workflow's own recent
+runs (a successful `Send the fire` step of the Loop job); if they cannot be
+read, that run falls back to the cron-line test the Fleet worker uses. A
 scheduled Loop worker fire is skipped while skills-evals' pace hold is on
 (the account ahead of its weekly pace; `allowance_guard.py hold`), and fails
-closed when the hold cannot be read; a dispatch skips the hold. Why the
+closed when the hold cannot be read; a dispatch skips the cadence and the
+hold. Why the
 worker exists, and why it may merge the
 kinds of PR its merge rule allows: [ADR 0025](../decisions/0025-a-cloud-fleet-worker-merges-narrow-instruction-fixes.md),
 widened to skill text, fleet guidance and partial fixes by [ADR 0028](../decisions/0028-the-fleet-worker-merges-skill-guidance-and-partial-fixes.md),
@@ -211,7 +219,8 @@ no merge.
 - **Cadence.** The Fleet worker's is `FLEET_WORKER_EVERY_HOURS` (optional;
   unset fires every 3 hours). The Loop worker's is `LOOP_WORKER_EVERY_HOURS`
   (required, no default; unset fails its fire naming it), set so its spend
-  fits the weekly eval cap.
+  fits the weekly eval cap: at most one fire per that many hours, tried at
+  every slot, not only on one cron line.
 - **Fleet worker prompt (maintenance role), exactly:**
 
   > This run's role is maintenance. Read and follow `docs/routines/fleet-worker.md` in

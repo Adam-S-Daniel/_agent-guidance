@@ -3,8 +3,9 @@
 
 // Checks for .github/workflows/fleet-worker-fire.yml, which fires the fleet
 // worker and the loop worker (ADR 0046) from one matrix job. The YAML is
-// parsed, never scanned by line, and the step's own script runs against a
-// fake curl on PATH, once per matrix entry.
+// parsed, never scanned by line, and the two steps' own scripts run against
+// a fake curl, date, git and python3 on PATH, once per matrix entry. The
+// fake curl answers the two Actions API URLs from fixture JSON.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -17,7 +18,9 @@ const YAML = require('yaml');
 const root = path.resolve(__dirname, '..');
 const workflow = '.github/workflows/fleet-worker-fire.yml';
 const doc = () => YAML.parse(fs.readFileSync(path.join(root, workflow), 'utf8'));
-const step = () => doc().jobs.fire.steps[0];
+const steps = () => doc().jobs.fire.steps;
+const decideStep = () => steps().find(st => st.id === 'decide');
+const sendStep = () => steps().find(st => st.name === 'Send the fire');
 const entries = () => doc().jobs.fire.strategy.matrix.include;
 const entry = role => entries().find(e => e.worker === role);
 // Every slot of a 3-hour schedule, each line on the longest cadence it serves.
@@ -31,24 +34,46 @@ test('fires on the schedule or by hand, with no permissions, no uses and no inte
   const job = d.jobs.fire;
   assert.deepEqual(Object.keys(d.jobs), ['fire']);
   assert.equal(job.permissions, undefined, 'the job must not widen permissions');
-  assert.equal(job.steps.length, 1);
-  assert.ok(!('uses' in step()));
-  assert.ok(!/\$\{\{/.test(step().run), 'no ${{ }} expression may reach a run: block');
+  assert.equal(job.steps.length, 2);
+  for (const st of job.steps) {
+    assert.ok(!('uses' in st), 'no uses: step');
+    assert.ok(!/\$\{\{/.test(st.run), 'no ${{ }} expression may reach a run: block');
+  }
+  assert.equal(job.steps[0].id, 'decide');
+  assert.equal(job.steps[1].name, 'Send the fire');
+  assert.equal(job.steps[1].if, "steps.decide.outputs.fire == 'true'");
+  assert.equal(job.steps[0].if, undefined, 'the deciding step always runs');
   assert.ok(!/secrets\[/.test(fs.readFileSync(path.join(root, workflow), 'utf8')),
     'no dynamic secrets[...] index: it exposes every secret to the runner');
-  assert.deepEqual(step().env, {
+  assert.deepEqual(decideStep().env, {
+    GH_TOKEN: '${{ github.token }}',
+    EVERY_HOURS: '${{ vars[matrix.every_var] }}',
+    WORKER: '${{ matrix.worker }}',
+    EVERY_VAR: '${{ matrix.every_var }}',
+    EVERY_REQUIRED: '${{ matrix.every_required }}',
+    EVALS_REPO: '${{ vars.EVALS_REPO }}',
+  });
+  assert.deepEqual(sendStep().env, {
     FIRE_URL: '${{ vars[matrix.url_var] }}',
     FLEET_BEARER: '${{ secrets.FLEET_WORKER_FIRE_BEARER }}',
     LOOP_BEARER: '${{ secrets.LOOP_WORKER_FIRE_BEARER }}',
-    EVERY_HOURS: '${{ vars[matrix.every_var] }}',
     WORKER: '${{ matrix.worker }}',
     URL_VAR: '${{ matrix.url_var }}',
     BEARER_VAR: '${{ matrix.bearer_var }}',
-    EVERY_VAR: '${{ matrix.every_var }}',
-    EVERY_REQUIRED: '${{ matrix.every_required }}',
     FIRE_TEXT: '${{ matrix.text }}',
-    EVALS_REPO: '${{ vars.EVALS_REPO }}',
   });
+});
+
+test('the bearer secrets appear only in Send the fire, and no permissions are declared anywhere', () => {
+  const text = fs.readFileSync(path.join(root, workflow), 'utf8');
+  assert.ok(!/permissions:\s*\n\s+\w/.test(text), 'no permissions: block with scopes');
+  const [decide, send] = steps();
+  assert.ok(!JSON.stringify(decide).includes('secrets.'), 'the deciding step holds no secret');
+  assert.ok(!/BEARER/.test(decide.run), 'the deciding step never names a bearer');
+  assert.ok(JSON.stringify(send.env).includes('secrets.FLEET_WORKER_FIRE_BEARER'));
+  assert.ok(JSON.stringify(send.env).includes('secrets.LOOP_WORKER_FIRE_BEARER'));
+  assert.equal(doc().jobs.fire.permissions, undefined);
+  assert.deepEqual(doc().permissions, {});
 });
 
 test('the matrix fires the fleet worker and the loop worker, each with its own names and group', () => {
@@ -75,15 +100,16 @@ test('actions.lock lists the workflow with no actions', () => {
   assert.deepEqual(lock.workflows[workflow], []);
 });
 
-// The step's env: with the matrix entry and the three configured values.
-function stepEnv(role, { url, bearer, every, evals }) {
+// A step's env: with the matrix entry and the configured values.
+function stepEnv(which, role, { url, bearer, every, evals }) {
   const e = entry(role);
   const out = {};
-  for (const [name, expr] of Object.entries(step().env)) {
+  for (const [name, expr] of Object.entries(which.env)) {
     const lookup = expr.match(/^\$\{\{ (vars|secrets)\[matrix\.(\w+)\] \}\}$/);
     const plain = expr.match(/^\$\{\{ matrix\.(\w+) \}\}$/);
     const named = expr.match(/^\$\{\{ secrets\.(\w+) \}\}$/);
     if (expr === '${{ vars.EVALS_REPO }}') out[name] = evals;
+    else if (expr === '${{ github.token }}') out[name] = 'job-token-placeholder';
     else if (named) out[name] = named[1] === e.bearer_var ? bearer : 'other-task-value';
     else if (lookup) out[name] = ({ [e.url_var]: url, [e.bearer_var]: bearer, [e.every_var]: every })[e[lookup[2]]];
     else if (plain) out[name] = e[plain[1]];
@@ -92,25 +118,66 @@ function stepEnv(role, { url, bearer, every, evals }) {
   return out;
 }
 
+const NOW = 1796000000; // a fixed clock: the fake date prints this, never the wall clock
+const iso = epoch => new Date(epoch * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+// A recent run of this workflow as the API lists it: the loop job's steps by
+// name and conclusion, plus a fleet job whose own fire must never count.
+function priorRun(id, hoursAgo, { sendConclusion = 'success', singleStep = false, worker = 'loop' } = {}) {
+  const done = iso(NOW - Math.round(hoursAgo * 3600));
+  const stepsOf = single => (single
+    ? [{ name: 'Fire the loop worker routine', conclusion: sendConclusion, completed_at: done }]
+    : [{ name: 'Decide whether to fire the loop worker routine', conclusion: 'success', completed_at: done },
+      { name: 'Send the fire', conclusion: sendConclusion, completed_at: done }]);
+  return { id, jobs: [
+    { name: 'Fire the fleet worker routine', steps: [{ name: 'Send the fire', conclusion: 'success', completed_at: done }] },
+    { name: `Fire the ${worker} worker routine`, steps: stepsOf(singleStep) },
+  ] };
+}
+
 function runFire({ role = 'fleet', url = 'https://api.example.com/fire', bearer = 'placeholder-value', status = 200,
-  every = role === 'loop' ? '6' : '', event = 'schedule', line = '20 3,9,15,21 * * *', hour = '9',
-  hold = 'pace_hold=false', gitStatus = 0, evals = 'Adam-S-Daniel/skills-evals' } = {}) {
+  every = role === 'loop' ? '6' : '', event = 'schedule', line = '20 3,9,15,21 * * *', now = NOW,
+  hold = 'pace_hold=false', gitStatus = 0, evals = 'Adam-S-Daniel/skills-evals',
+  runs = [], api = 200 } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-fire-test-'));
   try {
     const log = path.join(temp, 'calls.jsonl');
+    // The fake curl logs every call. A POST answers TEST_STATUS; a GET answers
+    // the listing fixtures (TEST_API: an HTTP status, or "curl-error").
     fs.writeFileSync(path.join(temp, 'curl'), `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const config = args[args.indexOf('--config') + 1] === '-' ? fs.readFileSync(0, 'utf8') : '';
 fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ args, config }) + '\\n');
-fs.writeFileSync(args[args.indexOf('-o') + 1], '{"secret_field":"response-canary"}');
-process.stdout.write(process.env.TEST_STATUS);
+const out = args[args.indexOf('-o') + 1];
+if (args.includes('POST')) {
+  fs.writeFileSync(out, '{"secret_field":"response-canary"}');
+  process.stdout.write(process.env.TEST_STATUS);
+  process.exit(0);
+}
+if (process.env.TEST_API === 'curl-error') process.exit(7);
+if (process.env.TEST_API !== '200') {
+  fs.writeFileSync(out, '{"message":"response-canary"}');
+  process.stdout.write(process.env.TEST_API);
+  process.exit(0);
+}
+const url = args[args.length - 1];
+const dir = process.env.TEST_FIXTURES;
+const jobsMatch = url.match(/\\/actions\\/runs\\/(\\d+)\\/jobs\\?per_page=100$/);
+let file;
+if (jobsMatch) file = dir + '/jobs-' + jobsMatch[1] + '.json';
+else if (/\\/actions\\/workflows\\/fleet-worker-fire\\.yml\\/runs\\?created=>=[0-9TZ:-]+&per_page=100$/.test(url)) file = dir + '/runs.json';
+if (!file) { fs.writeFileSync(out, '{"message":"response-canary"}'); process.stdout.write('404'); process.exit(0); }
+fs.copyFileSync(file, out);
+process.stdout.write('200');
 `, { mode: 0o755 });
-    // A fake date: GitHub starts scheduled runs late, so the clock must
-    // never decide whether a run fires.
+    // A fake date: the script reads the clock only through \`date -u +%s\`.
     fs.writeFileSync(path.join(temp, 'date'), `#!/usr/bin/env bash
-echo "$TEST_HOUR"
+[[ "$*" == "-u +%s" ]] || { echo "unexpected date call: $*" >&2; exit 2; }
+echo "$TEST_NOW"
 `, { mode: 0o755 });
+    fs.writeFileSync(path.join(temp, 'runs.json'), JSON.stringify({ workflow_runs: runs.map(r => ({ id: r.id })) }));
+    for (const r of runs) fs.writeFileSync(path.join(temp, `jobs-${r.id}.json`), JSON.stringify({ jobs: r.jobs }));
     // Fake git and python3 for the Loop worker's pace hold: git logs its
     // arguments and makes the clone directory; python3 imports yaml and
     // prints TEST_HOLD for `allowance_guard.py hold`.
@@ -133,13 +200,31 @@ process.exit(2);
 `, { mode: 0o755 });
     const eventPath = path.join(temp, 'event.json');
     fs.writeFileSync(eventPath, JSON.stringify(event === 'schedule' ? { schedule: line } : {}));
-    const result = spawnSync('bash', ['-c', step().run], { encoding: 'utf8', env: {
-      PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATUS: String(status),
-      ...stepEnv(role, { url, bearer, every, evals }), GITHUB_EVENT_NAME: event,
-      GITHUB_EVENT_PATH: eventPath, TEST_HOUR: hour, TEST_HOLD: hold, TEST_GIT_LOG: gitLog,
-      TEST_GIT_STATUS: String(gitStatus) } });
+    const outputPath = path.join(temp, 'output.txt');
+    fs.writeFileSync(outputPath, '');
+    const base = { PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATUS: String(status),
+      GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath,
+      GITHUB_REPOSITORY: 'example-org/example-repo', GITHUB_API_URL: 'https://api.example.com',
+      TEST_NOW: String(now), TEST_FIXTURES: temp, TEST_API: String(api), TEST_HOLD: hold,
+      TEST_GIT_LOG: gitLog, TEST_GIT_STATUS: String(gitStatus) };
+    const vals = { url, bearer, every, evals };
+    const decide = spawnSync('bash', ['-c', decideStep().run], { encoding: 'utf8',
+      env: { ...base, ...stepEnv(decideStep(), role, vals) } });
+    const outputs = fs.readFileSync(outputPath, 'utf8');
+    const fire = /^fire=true$/m.test(outputs);
     const lines = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-    return { result, curl: lines(log), git: lines(gitLog) };
+    // The deciding step's own curl calls, before anything is sent.
+    const decideCalls = lines(log).length;
+    let result = decide;
+    if (decide.status === 0 && fire) {
+      const send = spawnSync('bash', ['-c', sendStep().run], { encoding: 'utf8',
+        env: { ...base, ...stepEnv(sendStep(), role, vals) } });
+      result = { status: send.status, stdout: decide.stdout + send.stdout, stderr: decide.stderr + send.stderr };
+    }
+    const calls = lines(log);
+    return { result, decide, outputs: outputs.trim(), fire, decideCalls,
+      curl: calls.filter(c => c.args.includes('POST')), api: calls.filter(c => !c.args.includes('POST')),
+      git: lines(gitLog) };
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
@@ -209,10 +294,10 @@ test('a FLEET_WORKER_EVERY_HOURS outside 3, 6, 12, 24 and 168 fails naming it, a
 
 test('a late start still fires on its cron line, whatever the clock says (2026-11-10 to 11-12 regression)', () => {
   // The 18:20 UTC slot started at 19:43; the old UTC-hour test skipped it.
-  for (const hour of ['1', '11', '19', '7']) {
-    const { result, curl } = runFire({ every: '6', line: '20 6,18 * * *', hour });
+  for (const hours of [1, 11, 19, 7]) {
+    const { result, curl } = runFire({ every: '6', line: '20 6,18 * * *', now: NOW + hours * 3600 });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal(curl.length, 1, `hour ${hour}`);
+    assert.equal(curl.length, 1, `${hours} hours late`);
   }
 });
 
@@ -283,24 +368,136 @@ test('the loop worker has no hidden defaults: a missing URL, bearer or cadence f
   assert.ok(result.stdout.includes('FLEET_WORKER_FIRE_URL') && !result.stdout.includes('LOOP_WORKER'));
 });
 
-test('LOOP_WORKER_EVERY_HOURS gates scheduled loop fires on the cron line, and a dispatch always fires', () => {
-  const cases = [
-    [{ every: '3', line: '20 3,9,15,21 * * *' }, 1],
-    [{ every: '12', line: '20 6,18 * * *' }, 0],
-    [{ every: '12', line: '20 12 * * *' }, 1],
-    [{ every: '168', line: '20 0 * * 0,1,3-6' }, 0],
-    [{ every: '168', line: '20 0 * * 2' }, 1],
-    [{ every: '168', line: '20 12 * * *', event: 'workflow_dispatch' }, 1],
-  ];
-  for (const [over, fires] of cases) {
-    const { result, curl } = runFire({ role: 'loop', line: '20 6,18 * * *', ...over });
-    assert.equal(result.status, 0, `${JSON.stringify(over)}: ${result.stdout}${result.stderr}`);
-    assert.equal(curl.length, fires, JSON.stringify(over));
+const LOOP = { role: 'loop', every: '24' };
+const OFF_LINE = '20 3,9,15,21 * * *';
+const DAILY_LINE = '20 0 * * 0,1,3-6';
+
+test('the loop worker is tried at every slot: off the cadence line, with no fire in the window and the hold off, it fires', () => {
+  for (const line of LINES) {
+    const { result, curl, outputs, api } = runFire({ ...LOOP, line, runs: [priorRun(1, 40)] });
+    assert.equal(result.status, 0, line + result.stdout + result.stderr);
+    assert.equal(outputs, 'fire=true', line);
+    assert.equal(curl.length, 1, line);
+    assert.ok(api.length >= 2, 'the runs and the job of the older run were read');
   }
+  const { fire } = runFire({ ...LOOP, line: OFF_LINE });
+  assert.ok(fire, 'no earlier run at all fires too');
+});
+
+test('a Loop worker fire inside the window skips the run with a notice, at any slot, before the hold is read', () => {
+  for (const line of LINES) {
+    const { result, curl, git, outputs } = runFire({ ...LOOP, line, hold: 'pace_hold=true',
+      runs: [priorRun(1, 3)] });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(outputs, 'fire=false', line);
+    assert.equal(curl.length, 0, line);
+    assert.equal(git.length, 0, 'the hold is never read');
+    assert.ok(result.stdout.includes('::notice::skipped: the Loop worker fired 3 hours ago'), result.stdout);
+  }
+});
+
+test('the 90-minute slack: a fire 23 hours ago lets a 24-hour cadence fire, 22 hours ago does not', () => {
+  for (const [hoursAgo, fires] of [[23, true], [22.6, true], [22.4, false], [22, false], [30, true], [0.1, false]]) {
+    const { result, fire, curl } = runFire({ ...LOOP, line: OFF_LINE, runs: [priorRun(1, hoursAgo)] });
+    assert.equal(result.status, 0, `${hoursAgo}: ${result.stdout}${result.stderr}`);
+    assert.equal(fire, fires, `${hoursAgo} hours ago`);
+    assert.equal(curl.length, fires ? 1 : 0, `${hoursAgo} hours ago`);
+  }
+  // The window is the cadence less the slack, for every cadence.
+  for (const [every, hoursAgo, fires] of [['3', 1.4, false], ['3', 1.6, true], ['12', 10.4, false], ['12', 10.6, true],
+    ['168', 166, false], ['168', 167, true]]) {
+    const { fire } = runFire({ role: 'loop', every, line: OFF_LINE, runs: [priorRun(1, hoursAgo)] });
+    assert.equal(fire, fires, `every ${every}, ${hoursAgo} hours ago`);
+  }
+});
+
+test('the newest successful fire decides: newer failed or skipped runs are passed over, and an older success counts', () => {
+  const runs = [priorRun(3, 2, { sendConclusion: 'failure' }), priorRun(2, 5, { sendConclusion: 'skipped' }), priorRun(1, 10)];
+  const { result, fire, api } = runFire({ ...LOOP, line: OFF_LINE, runs });
+  assert.equal(result.status, 0);
+  assert.equal(fire, false, 'the success 10 hours ago is inside the window');
+  assert.equal(api.length, 4, 'the runs, then each job listing down to the success');
+  assert.ok(result.stdout.includes('fired 10 hours ago'), result.stdout);
+});
+
+test('a skipped Send the fire, a fire by the fleet job and a run from before this change do not count as a loop fire', () => {
+  const fleetOnly = { id: 1, jobs: [priorRun(1, 3).jobs[0]] };
+  for (const run of [priorRun(1, 3, { sendConclusion: 'skipped' }), priorRun(1, 3, { sendConclusion: 'failure' }),
+    priorRun(1, 3, { singleStep: true }), fleetOnly]) {
+    const { result, fire, curl } = runFire({ ...LOOP, line: OFF_LINE, runs: [run] });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(fire, true, JSON.stringify(run));
+    assert.equal(curl.length, 1);
+  }
+});
+
+test('an unreadable listing falls back to the cron-line rule both ways, with a notice and no body printed', () => {
+  for (const api of [404, 403, 500, 'curl-error']) {
+    const on = runFire({ ...LOOP, line: DAILY_LINE, api });
+    assert.equal(on.result.status, 0, on.result.stdout + on.result.stderr);
+    assert.ok(on.result.stdout.includes('::notice::could not read this workflow\'s recent fires, so the cron line decided'), String(api));
+    assert.equal(on.fire, true, `${api}: the on-cadence line goes on to the hold and fires`);
+    assert.equal(on.curl.length, 1);
+    const off = runFire({ ...LOOP, line: OFF_LINE, api });
+    assert.equal(off.result.status, 0, off.result.stdout + off.result.stderr);
+    assert.ok(off.result.stdout.includes('could not read this workflow\'s recent fires'), String(api));
+    assert.ok(off.result.stdout.includes('is on the 3-hour cadence'), 'the cron-line notice follows');
+    assert.equal(off.outputs, 'fire=false');
+    assert.equal(off.curl.length, 0);
+    assert.equal(off.git.length, 0, 'an off-cadence slot skips before the hold');
+    for (const text of [on.result.stdout, on.result.stderr, off.result.stdout, off.result.stderr]) {
+      assert.ok(!text.includes('response-canary'), 'no response body is printed');
+    }
+  }
+  // The hold still applies on the fallback's on-cadence line, and 168 fires only on the Tuesday line.
+  assert.equal(runFire({ ...LOOP, line: DAILY_LINE, api: 404, hold: 'pace_hold=true' }).fire, false);
+  assert.equal(runFire({ role: 'loop', every: '168', line: DAILY_LINE, api: 404 }).fire, false);
+  assert.equal(runFire({ role: 'loop', every: '168', line: '20 0 * * 2', api: 404 }).fire, true);
+  assert.equal(runFire({ ...LOOP, line: '20 */3 * * *', api: 404 }).result.status, 1, 'an unknown line still fails');
+});
+
+test('a malformed listing or job listing falls back too', () => {
+  const { result, fire } = runFire({ ...LOOP, line: OFF_LINE, runs: [{ id: 1, jobs: 'not-an-array' }] });
+  assert.equal(result.status, 0);
+  assert.ok(result.stdout.includes('could not read this workflow\'s recent fires'), result.stdout);
+  assert.equal(fire, false, 'the off-cadence line skips');
+});
+
+test('the listing is read from the API URL with the job token on stdin only, and the last fire is looked up newest first', () => {
+  const { api } = runFire({ ...LOOP, line: OFF_LINE, runs: [priorRun(7, 40)] });
+  assert.equal(api.length, 2);
+  const urls = api.map(c => c.args[c.args.length - 1]);
+  assert.match(urls[0], /^https:\/\/api\.example\.com\/repos\/example-org\/example-repo\/actions\/workflows\/fleet-worker-fire\.yml\/runs\?created=>=\d{4}-\d\d-\d\dT[\d:]+Z&per_page=100$/);
+  assert.equal(urls[1], 'https://api.example.com/repos/example-org/example-repo/actions/runs/7/jobs?per_page=100');
+  for (const c of api) {
+    assert.equal(c.config, 'header = "Authorization: Bearer job-token-placeholder"\n');
+    assert.ok(!c.args.some(a => a.includes('job-token-placeholder')), 'the token is never in argv');
+  }
+});
+
+test('the listing window starts a day before the fire window, from the fake clock', () => {
+  const { api } = runFire({ ...LOOP, line: OFF_LINE });
+  const created = api[0].args[api[0].args.length - 1].match(/created=>=([^&]+)/)[1];
+  assert.equal(created, iso(NOW - (24 * 3600 - 5400) - 86400));
+});
+
+test('a dispatch fires both workers without reading the listing, the cadence or the hold', () => {
+  for (const role of ['fleet', 'loop']) {
+    const { result, curl, api, git } = runFire({ role, every: '168', event: 'workflow_dispatch', hold: 'pace_hold=true',
+      runs: [priorRun(1, 1)] });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(curl.length, 1, role);
+    assert.equal(api.length, 0, role);
+    assert.equal(git.length, 0, role);
+  }
+});
+
+test('LOOP_WORKER_EVERY_HOURS outside 3, 6, 12, 24 and 168 fails naming it, and fires nothing', () => {
   for (const every of ['5', 'daily', '48']) {
-    const { result, curl } = runFire({ role: 'loop', every });
+    const { result, curl, api } = runFire({ role: 'loop', every });
     assert.equal(result.status, 1, every);
     assert.equal(curl.length, 0, every);
+    assert.equal(api.length, 0, every);
     assert.ok(result.stdout.includes('LOOP_WORKER_EVERY_HOURS'), every);
   }
 });
@@ -366,7 +563,7 @@ test('an unreadable pace hold fails the loop fire closed, and fires nothing', ()
   }
 });
 
-test('the pace hold never gates the fleet worker, a dispatch or a skipped cadence slot', () => {
+test('the pace hold never gates the fleet worker or a dispatch', () => {
   for (const over of [{ role: 'fleet', hold: 'pace_hold=true' },
     { role: 'loop', event: 'workflow_dispatch', hold: 'pace_hold=true' }]) {
     const { result, curl, git } = runFire(over);
@@ -374,8 +571,32 @@ test('the pace hold never gates the fleet worker, a dispatch or a skipped cadenc
     assert.equal(curl.length, 1, JSON.stringify(over));
     assert.equal(git.length, 0, JSON.stringify(over));
   }
-  // A slot off the loop's cadence skips before any clone.
-  const { curl, git } = runFire({ role: 'loop', every: '12', line: '20 6,18 * * *', hold: 'pace_hold=true' });
+});
+
+test('a held loop run writes fire=false and fires nothing, however long since the last fire', () => {
+  const { result, curl, outputs, api } = runFire({ ...LOOP, line: OFF_LINE, hold: 'pace_hold=true', runs: [priorRun(1, 100)] });
+  assert.equal(result.status, 0);
+  assert.equal(outputs, 'fire=false');
   assert.equal(curl.length, 0);
-  assert.equal(git.length, 0);
+  assert.ok(api.length >= 2, 'the fires were read first');
+});
+
+test('the fleet worker makes no API calls on any cron line and is unchanged by recent runs', () => {
+  for (const line of LINES) {
+    for (const every of ['', '3', '6', '12', '24', '168']) {
+      const { result, api, git, outputs } = runFire({ role: 'fleet', every, line, runs: [priorRun(1, 1)] });
+      assert.equal(result.status, 0, `${every} ${line}: ${result.stdout}`);
+      assert.equal(api.length, 0, `${every} ${line}`);
+      assert.equal(git.length, 0);
+      assert.ok(['fire=true', 'fire=false'].includes(outputs));
+    }
+  }
+});
+
+test('Send the fire does not run when the deciding step says fire=false', () => {
+  // The step's condition is the only gate: pin it by evaluating the output the way Actions does.
+  const { outputs, curl } = runFire({ ...LOOP, line: OFF_LINE, runs: [priorRun(1, 2)] });
+  assert.equal(outputs, 'fire=false');
+  assert.equal(curl.length, 0);
+  assert.equal(sendStep().if, "steps.decide.outputs.fire == 'true'");
 });
