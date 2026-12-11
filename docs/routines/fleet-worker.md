@@ -1180,9 +1180,13 @@ below, whatever the verdict.
      open no PR.
    Paths the scan prints may come from private repos; they stay in this
    session and never go in a PR, comment or ledger row.
-7. **Open the PR.** Add the `added` ledger row, commit, then run
+7. **Open the PR.** Add the `added` ledger row with `branch <branch-name>`
+   in its PR column, commit, then run
    `python3 scripts/agent_check_lane.py scope --base origin/main --head HEAD`.
-   Push and open a ready PR labeled `agent-authored`. Its body gives the
+   Push and open a ready PR labeled `agent-authored`. Once `gh` returns the
+   PR number, replace `branch <branch-name>` in that row with the PR URL and
+   push that commit to the same branch before you leave the pass, so no row
+   merges without its PR. Its body gives the
    lesson id; the source (the issue link, or for a private proposal the id
    only, never its examples or subject); the three gate results with
    counts (red-green, cases, fleet-scan); and the marker line. For a
