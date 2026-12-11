@@ -517,6 +517,15 @@ test('fleet worker never skips the issue pass and always reports it (skills-eval
   includes(prose(section(issueWorker, 'Each run')), ['`gh search issues --label agent-ready --state open --owner Adam-S-Daniel --owner jodidaniel`', 'sort oldest first']);
 });
 
+test('fleet worker walks the whole queue and leaves no issue it read agent-ready (2026-12-11)', () => {
+  const each = prose(section(issueWorker, 'Each run'));
+  includes(each, ['Pass it every candidate in one call, not the first few.', '**keep going down the list until 3 are taken or no candidate is left**', 'never end the pass on a guess about issues it has not opened', 'work this session cannot do from where it runs', '**An issue the run opens never stays as it was.**', 'claim it first (step 2), then stop as above', 'never still plain `agent-ready`']);
+  const pass = prose(section(worker, 'The issue pass'));
+  includes(pass, ['**Before the first `node scripts/` call of the run, run `npm ci` in this repo\'s checkout.**', '**Walk the list until 3 are taken or it ends, and leave no issue you read as you found it**', 'is claimed and then stopped as `agent-blocked` with what it needs, which counts as taken', 'it is never a reason to end the pass']);
+  assert.ok(pass.indexOf('run `npm ci`') < pass.indexOf('scripts/stale-claims.js --apply'), 'npm ci comes before the first script');
+  includes(prose(section(worker, 'Summary')), ['So does `<k>` below 3 with a candidate left that the summary does not name with a skip reason: the pass ended early.']);
+});
+
 test('memory curation reads memory-note and guidance-edit lessons every run (skills-evals#657)', () => {
   const curation = 'docs/routines/memory-curation.md';
   includes(prose(section(curation, 'Constraints')), ['never an `examples` entry, an excerpt']);

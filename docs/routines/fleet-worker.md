@@ -996,6 +996,15 @@ owner hears about each PR once.
 
 ## The issue pass
 
+**Before the first `node scripts/` call of the run, run `npm ci` in this
+repo's checkout.** Most of its scripts (`stale-claims.js`,
+`eval-protected.js`, `base-md-merge-window.js` among them) load the `yaml`
+package, which a fresh cloud checkout does not have: without it each exits 1,
+and until 2026-12-11 `stale-claims.js` reported that only as `failed
+(Error)`, so runs noted an unexplained failure and handed back no claims. If
+`npm ci` fails, say so in the summary and go on; the scripts then fail closed
+as before.
+
 First hand back half-done claims: run
 `SYNC_OWNERS="<the owners above>" node scripts/stale-claims.js --apply` from
 this repo's checkout ([`agent-issue-worker.md`](../reference/agent-issue-worker.md),
@@ -1035,6 +1044,15 @@ Candidates with live work (an open PR references them, or they changed in the
 last 60 minutes) are dropped through `scripts/live-work.js`, as step 1 of "Each
 run" says: project threads work issues without the `agent-working` label
 (adam-agentskills#198, 2026-11-25).
+
+**Walk the list until 3 are taken or it ends, and leave no issue you read as
+you found it** ([`agent-issue-worker.md`](../reference/agent-issue-worker.md),
+steps 1 and 7). An issue this session cannot do (it needs the owner's
+workstation, a measurement or a tool the cloud lacks) is claimed and then
+stopped as `agent-blocked` with what it needs, which counts as taken; it is
+never read and left `agent-ready`, and it is never a reason to end the pass:
+the next candidate may be a two-line fix. The 2026-12-11 run that broke both
+rules is described there.
 
 Before fixing a sweep or memory-promotion issue, run
 `node scripts/eval-protected.js list` on a fresh `explorer/latest.json`
@@ -1197,7 +1215,8 @@ The run's final message has, in this order:
    after the 3-issue limit need no reason. A summary without this line, or
    with `<n>` above 0 and `<k>` 0 where some candidate is not named with a
    skip reason, means the issue pass did not run, which is a defect in the
-   run.
+   run. So does `<k>` below 3 with a candidate left that the summary does not
+   name with a skip reason: the pass ended early.
 5. **Always, as the last line, even when all three numbers are zero:**
    (a loop run or a run with no role; a maintenance run has none)
    `Lessons: read <n>, new <k>, handled <m>`, with the counts defined under the
