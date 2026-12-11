@@ -42,8 +42,11 @@ curation runs go daily. I report the measured cost after one week."
   [`fleet-worker.md`](../routines/fleet-worker.md), "Three tasks", has the
   table.
 - **Its own daily schedule and a start check, not a workflow fire.** The task
-  runs daily at 3:47 PM US Eastern, after both curation runs of the day. It
-  is not fired by `fleet-worker-fire.yml`: whether a promotion is waiting can
+  runs daily at 12:47 PM US Eastern, after the day's project memory curation
+  run. That hour is inside the weekly guidance merge window on Mondays
+  ([ADR 0039](0039-fleet-guidance-merges-are-batched-into-one-weekly-window.md)),
+  so a promotion that edits the fleet guidance has a run that may merge it.
+  It is not fired by `fleet-worker-fire.yml`: whether a promotion is waiting can
   only be read with a credential that sees the private fleet repos, which the
   workflow's token does not have, and GitHub started that workflow's slots
   hours late or not at all on 2026-12-10 and 2026-12-11. So the task checks

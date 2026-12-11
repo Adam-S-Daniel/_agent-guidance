@@ -106,8 +106,8 @@ written. Any other day is a **light run**:
 The summary's first line says `Run: full` or `Run: light`.
 
 Why: reading and re-checking the whole directory is most of a run's cost (the
-five weekly project-memory runs to 2026-12-07 weighed 0.16 to 0.82 points
-each), and what a daily run adds is speed for new notes and lessons
+five weekly project-memory runs to 2026-12-07 each used 0.16% to 0.82% of the
+account's weekly allowance), and what a daily run adds is speed for new notes and lessons
 ([ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
 
 ### 1. Audit

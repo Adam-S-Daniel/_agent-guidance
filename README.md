@@ -286,12 +286,14 @@ the work. A home is **dangling** when a local clone of `<repo>` is found but
 The hooks never move a note — choosing which repo owns a fact, and which file
 inside it, is judgment. Reasoning:
 [`docs/decisions/0013`](docs/decisions/0013-a-memory-note-outside-a-repo-names-its-home.md).
-Curation and promotion are a separate weekly routine instead:
+Curation and promotion are a separate daily routine instead:
 [`scripts/memory_audit.py`](scripts/memory_audit.py) reports homeless,
 duplicate, stale, unindexed and oversize notes and proposes the text a home
 file still lacks, and [`docs/routines/memory-curation.md`](docs/routines/memory-curation.md)
-acts on it, filing promotions for the fleet worker
-([`docs/decisions/0026`](docs/decisions/0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md)).
+acts on it, filing promotions that the Memory promotion task
+([`docs/routines/memory-promotion.md`](docs/routines/memory-promotion.md)) turns into reviewed changes
+([`docs/decisions/0026`](docs/decisions/0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md),
+[`docs/decisions/0055`](docs/decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
 
 ```bash
 python3 scripts/memory_audit.py <memory-dir> --clone-root ~/repos --summary summary.md > audit.json

@@ -24,10 +24,9 @@ Work is waiting when any of those repos has:
 - an open issue whose title starts `Memory promotion ` followed by a date and
   `: `, that is not the `<n> agent-checks` issue (the Loop worker's
   lesson-check pass takes that one), and that carries `agent-ready`, or
-  carries `agent-working` with a stale claim
-  ([`scripts/stale-claims.js`](../../scripts/stale-claims.js) and the
-  "Stale claims" section of [`agent-issue-worker.md`](../reference/agent-issue-worker.md)
-  decide that; do not restate the rule); or
+  `agent-working` (the issue pass decides later whether the claim is stale;
+  the start check does not), or `agent-blocked` without `needs-owner` (the
+  owner has not been told yet); or
 - an open PR on an `agent/issue-<n>-<slug>` branch whose issue is such a
   memory-promotion issue.
 
@@ -62,8 +61,11 @@ issue pass opened, because the next run reviews them. The PR pass reviews and
 merges, or hands to the owner, the memory-promotion fix PRs that an earlier
 run opened.
 
-The expected rhythm: an issue filed by a morning curation run gets its PR
-that afternoon, and its review and merge come on the next day's run.
+The expected rhythm: an issue filed by the morning's project curation run
+gets its PR that day, and its review and merge come on the next day's run. An
+issue the machine curation run files later in the day is a day behind that. A
+PR that changes the fleet guidance merges only inside the weekly window
+(`fleet-worker.md`, step 2b), which the Monday run falls in.
 
 The summary has the `Issues:` line and no `Lessons:` line.
 

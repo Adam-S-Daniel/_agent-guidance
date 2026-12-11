@@ -303,8 +303,11 @@ no merge.
 
 - **Memory promotion task settings.** Name `Memory promotion`. It has its
   own schedule on the Routines page, daily,
-  `CRON_TZ=America/New_York 47 15 * * *` (3:47 PM US Eastern, after both
-  memory curation runs of the day). No API trigger:
+  `CRON_TZ=America/New_York 47 12 * * *` (12:47 PM US Eastern: after the
+  project memory curation run of the day, and on Mondays inside the weekly
+  guidance merge window, so a promotion that edits the fleet guidance has a
+  run that may merge it; a run at any other hour never could). No API
+  trigger:
   `fleet-worker-fire.yml` does not fire it, so neither
   `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies to it (owner decision
   2026-12-11, [ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).

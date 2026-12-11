@@ -614,8 +614,17 @@ test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
   const loopPrompt = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
   includes(loopPrompt, ['"Two tasks" section gives the loop role']);
   const memory = trigger.slice(trigger.indexOf('This run\'s role is memory.'));
-  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 15 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
+  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
   assert.ok(memory.includes('`docs/routines/memory-promotion.md`'), 'the memory prompt must name its entry file');
+  // Its daily time falls inside the weekly guidance merge window, or a
+  // promotion that edits the fleet guidance would never have a run that may
+  // merge it.
+  const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(trigger.slice(trigger.indexOf('Memory promotion task settings')));
+  assert.ok(cron, 'the Memory promotion schedule is not a daily CRON_TZ line');
+  const window = YAML.parse(read('scripts/base-md-merge-window.yml'));
+  const at = `${cron[3].padStart(2, '0')}:${cron[2].padStart(2, '0')}`;
+  assert.equal(cron[1], window.timezone);
+  assert.ok(window.start <= at && at < window.end, `the Memory promotion run at ${at} is outside the merge window ${window.start} to ${window.end}`);
   const prompt = memory.slice(memory.indexOf('This run\'s role is memory.'), memory.indexOf('Never approve anything.'));
   for (const word of ['loop-withdrawn', 'retire-skill', 'auto-merge']) assert.ok(!prompt.includes(word), `memory prompt must not authorize ${word}`);
   includes(read('docs/decisions/README.md'), ['[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)']);
