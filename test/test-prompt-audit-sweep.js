@@ -643,7 +643,7 @@ test('memory promotion entry file checks for work first and ends when none waits
 
 test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)', () => {
   const curation = 'docs/routines/memory-curation.md';
-  includes(prose(section(curation, 'The trigger')), ['`CRON_TZ=America/New_York 43 20 * * *`', 'made by the owner on the Routines page']);
+  includes(prose(section(curation, 'The trigger')), ['`CRON_TZ=America/New_York 43 8 * * *`', 'made by the owner on the Routines page']);
   const modes = prose(section(curation, 'Full and light runs'));
   includes(modes, ['**full run**', '**light run**', '`Run: full` or `Run: light`', '`date -u +%u` is 1']);
   includes(prose(section(curation, '5. Summary')), ['`Run: full` or `Run: light`']);
