@@ -49,7 +49,7 @@ window ([process](agent-discrepancy-process.md), last section).
   #65812 Omit skill descriptions from model-facing catalogs by default @adaley-openai
   ```
 
-**Issues:** PENDING
+**Issues:** [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729). `scripts/check-codex-cloud-skills.py` parses each `### Available skills` line as `- name: description (file: /path/SKILL.md)` and `docs/codex-cloud.md` documents the `$HOME/.agents/skills/<name>/SKILL.md` path, so a catalog without descriptions or with compressed paths may fail the check. Not measured; the two items are in the release's pull request list, not its notes.
 
 No other group met the name-the-surface bar. Considered and dropped: manual approval review as the new default (0.176.0/0; no fleet file sets `approvals_reviewer` or relies on the old default, and the unattended runs use `codex exec`); `codex exec --json` now reporting message phases and subagent creation events (0.176.0/5; no fleet script parses its events); `codex exec review` ending when Git cannot resolve its target (0.176.0/9; none is run); more time for loading project instructions (0.177.0/7; the guidance reaches Codex as user instructions, so the 32 KiB `project_doc_max_bytes` budget in `docs/codex-cloud.md` is untouched); hook arguments no longer in model metadata (0.177.0/8; the fleet's shared hooks are `PreToolUse` and do not read model metadata); a `UserPromptSubmit` hook message item in 0.176.0's pull request list (no fleet Codex hook uses that event; the credit lane's `UserPromptSubmit` hook is Claude Code only); TUI, Vim mode, plugin, Windows sandbox and Cloud picker notes.
 
