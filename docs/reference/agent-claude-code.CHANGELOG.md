@@ -30,6 +30,31 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-11 — 2.1.345 through 2.1.345
+
+- **Checked:** 2026-12-11T02:25Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.345](https://github.com/anthropics/claude-code/releases/tag/v2.1.345), published 2026-12-10T22:04Z
+- **Window:** v2.1.345 (published 2026-12-10T22:04Z), the first stable release after v2.1.341: 1 release, 105 bullets (the 4 in group 1 are indexed). 2.1.342 to 2.1.344 have no tag and no changelog section, so they are skipped as gaps. The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.345` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200, not marked Pre-release) for its publish time.
+- **Repos considered:** all 18 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` 40ef5c4, `acsi-kit` bd15999, `adam-agentskills` 0f3d6ca, `adam-agentskills-private` 73094f3, `adamdaniel.ai` 65b79f9, `ai-usage-dashboard` 859b261, `claude-memory-map` 4da5cf1, `claude-plan-usage-estimator` 64aca11, `claude-platform` c897678, `cms-platform` 50d6c2e, `fastmail-actions` b4da14d, `jodidaniel.com` fcf7754 (owner `jodidaniel`), `repo-settings` 69c30d7, `rss-inator` 8f71a96, `security-alerts` 0343c5d, `skills-evals` 4114eec, `verify-actions-lock` 6f05bae, `wsl-automation` a89d2fa), and assessed with a fleet grep of those fetches. `claude-platform` joined the list on 2026-12-10 and was attached this run with `add_repo` (read access); it was not in the session's repository list at the start.
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.345](https://github.com/anthropics/claude-code/releases/tag/v2.1.345), published 2026-12-10T22:04Z (bullet 2.1.345/23)
+  > Fixed hooks in a project's settings getting the wrong `$CLAUDE_PROJECT_DIR` after `/cd`, and a CLAUDE.md that a `SessionStart` hook creates not being read
+- [v2.1.345](https://github.com/anthropics/claude-code/releases/tag/v2.1.345), published 2026-12-10T22:04Z (bullet 2.1.345/24)
+  > Fixed rules in `~/.claude/rules` being ignored when that folder has a link that Claude Code can't read
+- [v2.1.345](https://github.com/anthropics/claude-code/releases/tag/v2.1.345), published 2026-12-10T22:04Z (bullet 2.1.345/34)
+  > Fixed "Unknown skill" errors when Claude calls a skill it just saved with Write or Edit in an existing skills folder
+- [v2.1.345](https://github.com/anthropics/claude-code/releases/tag/v2.1.345), published 2026-12-10T22:04Z (bullet 2.1.345/36)
+  > Fixed Claude still saving memories in an open conversation after you turn auto-memory off
+
+**Issues:** [_agent-guidance#703](https://github.com/Adam-S-Daniel/_agent-guidance/issues/703) (the open trigger issue, filed 2026-12-09; no new trigger filed, step 4a). The four bullets change what loads on surfaces the fleet uses (a `SessionStart` hook's `CLAUDE.md`, `~/.claude/rules`, a skill saved mid-session, auto-memory); the sweep that #703 asked for has not finished.
+
+**Prompt-audit sweep:** not requested ([_agent-guidance#703](https://github.com/Adam-S-Daniel/_agent-guidance/issues/703) is still open).
+
+No other group met the name-the-surface bar. Considered and dropped: `claude login` and `claude logout` now point to `claude auth login` (2.1.345/61; `ai-usage-dashboard`'s `claudeRenew` runs `claude -p`, never `claude login`, `collector/AiUsage.psm1`); auto mode no longer trusting `sandbox.autoAllowBashIfSandboxed` or hook approvals from skills (2.1.345/62 and /63; `skills-evals`' agent arm runs `--permission-mode bypassPermissions`, `harness/run_eval.py`, not auto mode); the sandbox looking for `@anthropic-ai/sandbox-runtime` on PATH and invalid managed `sandbox` values (2.1.345/67 and /68; no fleet file sets managed settings); `npm install` on Node.js 18 and 20 resolving a June version (2.1.345/10; the fix is for an unpinned install: `cms-platform`'s `self-ci.yml` installs on Node.js 20 but pins `CLAUDE_CODE_VERSION`, `skills-evals` pins 2.1.211 and 2.1.231, and `adam-agentskills`' CI runs Node.js 22); `/stop` in `claude agents` and long background sessions stalling after a restart (2.1.345/31 and /32; `wsl-automation`'s keeper only lists agents and runs `claude --bg --resume`, and the stall is not described as affecting a resume); `claude remote-control` log escape codes (2.1.345/48; the keeper does not parse that log); subagents of a scheduled task getting the whole task (2.1.345/27; no fleet file documents the old behavior); scheduled-task start retries, the Claude Tag general availability, self-hosted runner, VS Code and Windows notes (nothing in the fleet names them).
+
 ### 2026-12-10 — 2.1.341 through 2.1.341
 
 - **Checked:** 2026-12-10T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
