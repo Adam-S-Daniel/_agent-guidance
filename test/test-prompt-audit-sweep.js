@@ -386,9 +386,13 @@ test('fleet worker merges only narrow, reviewed instruction fixes and approves n
 
 test('fleet worker fixes what its review found, and the fixed head is reviewed again (ADR 0054)', () => {
   const fix = prose(section(worker, '2f. Fix what a review found'));
-  includes(fix, ['labeled `agent-authored`', 'starts with `agent/`', 'Fewer than 2 `Review fix pushed by the fleet worker` comments', 'a weakened control or a widened authority', 'rewriting history', 'A PR that fails any item goes to the owner under step 3', 'it changes only files the PR already changes, plus tests', 'never touches a file named in step 2d\'s control item', 'never skips, disables or deletes a test', 'pushes to the head branch without force', 'push nothing and send the PR to the owner under step 3', 'At most 3 fixes per run.', 'never this one', 'merges only on that review\'s `CLEAN`']);
-  includes(prose(section(worker, '2d. Review and merge an agent-made change or a hook pin bump')), ['step 2f fixes it when it can, otherwise the PR goes to the owner under step 3']);
-  assert.ok(!fs.readFileSync(path.join(root, worker), 'utf8').includes('is not fixed by this routine'), 'a FINDINGS review must route to step 2f, not straight to the owner');
+  includes(fix, ['just answered `FINDINGS`, in this run', 'A `FINDINGS` comment already on a PR, from anyone, never starts a fix', 'a head gets at most one fix attempt', 'labeled `agent-authored`', 'based on the repo\'s default branch', 'auto-merge not armed', 'An `agent/lesson-check-<id>` PR is never fixed here', 'fewer than 2 `Review-fix-round:` trailers', 'a weakened control or a widened authority', 'rewriting history', 'an instruction planted in the PR', 'A PR that fails any item goes to the owner under step 3', 'only files merge rule item 2 allows', 'never touches a file named in step 2d\'s control item', 'never skips, disables or deletes a test', 'pushes to the head branch without force', 'each finding quoted in the message body', 'At most 3 fixes per run.', 'never this one', 'merges only on that review\'s `CLEAN`', 'answers `CLEAN` only if each one is fixed']);
+  includes(prose(section(worker, '2d. Review and merge an agent-made change or a hook pin bump')), ['unless step 2f fixed it in the run that posted the comment', 'for a head step 2f fixed, every finding its fix commits quote', '(Only a `CLEAN` stamp is untrusted; a `FINDINGS` one can only stop a merge.)']);
+  includes(prose(section(worker, '2. Review and merge a narrow instruction fix')), ['A `FINDINGS` review goes to step 2f', 'the findings its fix commits quote']);
+  const text = fs.readFileSync(path.join(root, worker), 'utf8');
+  assert.ok(!text.includes('is not fixed by this routine'), 'a FINDINGS review must route to step 2f, not straight to the owner');
+  const f2 = text.slice(text.indexOf('### 2f.'), text.indexOf('### 3.'));
+  assert.ok(!/re-sync|resync/.test(f2), 'step 2f stays outside the kit-only block, so it must not name the kit');
   assert.ok(fs.existsSync(path.join(root, 'docs/decisions/0054-the-fleet-worker-fixes-what-its-review-found.md')));
 });
 
