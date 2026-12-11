@@ -91,3 +91,15 @@ Consequences:
   them.
 
 Owner decision, 2026-12-11.
+
+## Addendum 2 (2026-12-11)
+
+Memory-promotion issues (`Memory promotion <date>: <n> facts for ...`) and
+the fix PRs on their branches move from the loop role to a third role,
+`memory`, run by a new task, `Memory promotion`, on a daily schedule of its
+own. The pace hold does not pause it, because the workflow does not fire it.
+The `<n> agent-checks` issue, hook proposals, skill removals and the
+lesson-check pass stay with the loop role. See
+[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md).
+
+Owner decision, 2026-12-11.

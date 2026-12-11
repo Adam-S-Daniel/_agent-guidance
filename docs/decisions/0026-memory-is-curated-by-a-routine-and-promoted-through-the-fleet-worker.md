@@ -1,6 +1,8 @@
 # 0026 — Memory is curated by a routine, and its durable facts are promoted through the fleet worker
 
-**Status:** Accepted (2026-10-26)
+**Status:** Accepted (2026-10-26). Amended 2026-12-11 by
+[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md):
+curation runs daily, and text promotions go through the Memory promotion task.
 
 ## Context
 
@@ -98,3 +100,11 @@ the hooks still never modify a note.
   curation; they lose nothing.
 - An archived note is out of every session's context but stays on disk, so
   the archive grows until someone clears it.
+
+## Addendum (2026-12-11)
+
+Memory curation went from weekly to daily, with a full run on Mondays and
+light runs on the other days. Promotions no longer wait on the Loop worker:
+the Memory promotion task takes memory-promotion issues and their PRs, and
+the Loop worker's lesson-check pass keeps the `<n> agent-checks` issue. See
+[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md).
