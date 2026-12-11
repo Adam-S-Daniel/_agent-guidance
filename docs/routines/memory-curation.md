@@ -60,9 +60,16 @@ and files them through the same step 4. Nothing else reads those two kinds
 
 ## The trigger
 
-- **Project task:** daily, 8:43 AM US Eastern
-  (`CRON_TZ=America/New_York 43 8 * * *`: 13:43 UTC in winter, 12:43 UTC in
-  summer; it was `0 9 * * 1`, Mondays only, until 2026-12-11), fresh session per fire, push
+- **Project task:** daily, as two tasks with the same prompt: `Memory
+  curation`, Mondays at 9:00 AM US Eastern
+  (`CRON_TZ=America/New_York 0 9 * * 1`, the full run), and `Memory curation
+  (Tuesday to Sunday)`, the other six days at 8:43 AM US Eastern
+  (`CRON_TZ=America/New_York 43 8 * * 0,2-6`, the light runs). Two, because
+  an agent's tools cannot change the schedule of a task that starts a fresh
+  thread at each run: the Monday task stays as it was created, and the second
+  was added on 2026-12-11. The owner can fold them into one by setting the
+  first to `CRON_TZ=America/New_York 43 8 * * *` on the Routines page and
+  deleting the second. Each: fresh session per fire, push
   notifications on. Prompt, exactly:
 
   > Read and follow `docs/routines/memory-curation.md` in
