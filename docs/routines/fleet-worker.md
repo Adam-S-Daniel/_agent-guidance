@@ -449,8 +449,7 @@ each read fresh:
    Exit 1 (unreadable explorer or bad input) is no decision: do not merge,
    leave the PR as it is, and retry next run; it is not news to the owner.
 
-**2a. The independent review.** For a PR meeting items 1 to 3 that has no
-`Independent review: FINDINGS` comment for its current head, start one subagent with a fresh prompt.
+**2a. The independent review.** Before any review, run `node scripts/stamped-heads.js <owner>/<repo>#<n> ...` from this repo's checkout (after `npm ci`) with every candidate PR; it reads each head and its comments and marks `stamped: true` for a head with an `Independent review: FINDINGS at <the full head sha>` first line. Drop every `stamped: true` PR (it goes to step 3; step 2f only if this run's own subagent just answered `FINDINGS`); a row with `unreadable: true` is not dropped and not reviewed this run, and exit 2 means attach the repo and rerun once (issue #696). For a PR meeting items 1 to 3 that is not dropped, start one subagent with a fresh prompt.
 Give it only the issue body (and the issue's comments), the PR diff, the
 repo's `AGENTS.md` and, for a head step 2f fixed, the findings its fix
 commits quote and the fix commits' messages, read as part of the PR body,
@@ -622,8 +621,8 @@ here holds, each read fresh:
    for nothing: every agent session posts as `Adam-S-Daniel`, so only a
    verdict this run received from its own subagent decides.
 
-**The review.** A comment whose first line is `Independent review:
-FINDINGS at <the full head sha>` ends step 2d for that head: unless step 2f
+**The review.** Before any review, run `node scripts/stamped-heads.js <owner>/<repo>#<n> ...` from this repo's checkout (after `npm ci`) with every candidate PR; it reads each head and its comments and marks `stamped: true` for a head with an `Independent review: FINDINGS at <the full head sha>` first line. A comment whose first line is `Independent review:
+FINDINGS at <the full head sha>` ends step 2d for that head, and the script's `stamped: true` is how this run knows (issue #696; a head step 2f pushed to in this run is new, so run it again on that PR if the answer matters): unless step 2f
 fixed it in the run that posted the comment (which moves the head), the PR
 goes to the owner under step 3, and it is not reviewed again until its head
 changes.
@@ -861,7 +860,7 @@ holds, each read fresh:
    `Correctness fix:` line. Exit 2 sends the PR to the owner; exit 1 is no
    decision, retried next run.
 
-**The review.** Exactly as step 2d's, from a fresh subagent given only the
+**The review.** Exactly as step 2d's, including its `scripts/stamped-heads.js` call (drop a `stamped: true` head, send it to the owner under step 3), from a fresh subagent given only the
 PR title and body, the issue, the base branch's `AGENTS.md` and the diff,
 with every step 2d bullet, plus: `CLEAN`
 also requires that every remaining reference to the skill by name is
@@ -998,6 +997,28 @@ A PR **needs the owner** when any of these holds:
   or `decap-cms/pending_review` label): merging one publishes it, and the
   owner moves it to `decap-cms/pending_publish` in the CMS when it is
   ready.
+- **A red PR with auto-merge armed:** any open PR in a repo this role
+  reaches, by any author or label (roster-App PRs with no labels included),
+  with auto-merge armed and a required check or commit status on its head
+  that concluded `failure`, `error`, `timed_out` or `cancelled`. Required
+  means named in the base branch's rules
+  (`GET /repos/<owner>/<repo>/rules/branches/<base>`, the
+  `required_status_checks` rule's contexts). Auto-merge never lands it, and step
+  2d's exclusion of armed PRs ("those merge themselves") meant it reached no
+  one (issue #697). It is **offered to step 2f first**: step 2f takes it only
+  if every one of its own items holds for that PR. Item 1 there requires
+  auto-merge not armed and 2f's "Which PRs" requires a `FINDINGS` verdict
+  this run's own subagent just gave, so as 2f is written it takes none of
+  these; the offer keeps this bullet from overriding 2f if 2f's rules ever
+  widen. A PR 2f does not take needs the owner. The loop role handles it for
+  the PRs it handles, the maintenance role for every other PR ("Two tasks").
+  Its one comment starts
+  `<!-- fleet-worker: red-armed at <the full head sha> -->`, names the
+  failing check and the run link, and is posted once per head: look for that
+  marker with the current head before posting, and a push gives a new head
+  and a new comment. A new comment on a PR that already has the label is
+  news too: list it under `Needs you:` with the label rule below. A failing
+  lesson-check PR is the next bullet's, not this one's twice.
 - **A failing lesson-check PR:** its head branch is
   `agent/lesson-check-<id>` and a check run on its head concluded `failure`
   or a commit status is `failure` or `error`. Auto-merge never lands it, and
@@ -1009,7 +1030,7 @@ the repo lacks it). A PR that no longer needs him loses the label. **Only a
 PR that just gained the label is news.** If any PR is news, the run's final
 message starts with `Needs you:` and lists each one on its own line: the
 repo and number, the PR title, why (`approve the <environment> deployment`,
-`merge` or `fix the lesson-check PR`), and the link that decides it (the job page for an approval, the
+`merge`, `fix the lesson-check PR` or `fix the failing check`), and the link that decides it (the job page for an approval, the
 PR for a merge). Push notifications are on for this task, so that message
 reaches the owner's phone. A PR already labeled is not repeated, so the
 owner hears about each PR once.
