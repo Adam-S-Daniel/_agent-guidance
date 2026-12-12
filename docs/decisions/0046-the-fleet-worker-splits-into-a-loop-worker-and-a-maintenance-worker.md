@@ -4,7 +4,8 @@
 [0025](0025-a-cloud-fleet-worker-merges-narrow-instruction-fixes.md); the
 merge rules of 0028, 0041, 0044 and 0045 are unchanged. Amended by 0045's
 addendum (2026-12-08): a sweep or memory-promotion fix that step 2d takes
-belongs to the loop role.
+belongs to the loop role. Amended by the addendum below (2026-12-11):
+prompt-audit sweep issues and their fixes move to the maintenance role.
 
 ## Context
 
@@ -63,3 +64,42 @@ and a fresh session per fire.
   defaulting to a cadence that could overspend the cap.
 
 Owner decision, 2026-11-15.
+
+## Addendum (2026-12-11)
+
+Prompt-audit sweep issues (`Prompt-audit sweep <date>: ` and `Prompt-audit
+sweep trigger: `) and the fix PRs on their branches move from the loop role
+to the maintenance role: its issue pass takes them, and it runs steps 2, 2b,
+2c, 2d and 2f for their PRs. Memory-promotion issues, hook proposals, skill
+removals and the lesson-check pass stay with the loop role.
+
+Why: the owner's words, "Prompt-audit issues fully transcend this project so
+should be handled by the fleet worker." The sweep audits every repo's
+instruction files after a Claude Code release; that is fleet maintenance, not
+work on this system's targets. Under the loop role those issues also waited
+on the pace hold, which kept the Loop worker unfired from 2026-11-30 to
+2026-12-11 with six of them open.
+
+Consequences:
+
+- Their fixes cost Fleet worker time, outside the 25% weekly eval cap.
+- The merge rule, the independent review, the weekly merge window for fleet
+  guidance and the eval-protection gate are unchanged; the maintenance
+  prompt already authorizes every write these steps make.
+- The sweep routine's own runs are still counted inside the loop
+  (skills-evals `evals/automatic-spend.yml`); this addendum does not move
+  them.
+
+Owner decision, 2026-12-11.
+
+## Addendum 2 (2026-12-11)
+
+Memory-promotion issues (`Memory promotion <date>: <n> facts for ...`) and
+the fix PRs on their branches move from the loop role to a third role,
+`memory`, run by a new task, `Memory promotion`, on a daily schedule of its
+own. The pace hold does not pause it, because the workflow does not fire it.
+The `<n> agent-checks` issue, hook proposals, skill removals and the
+lesson-check pass stay with the loop role. See
+[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md).
+
+Owner decision, 2026-12-11.

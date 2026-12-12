@@ -3,7 +3,8 @@
 **Status:** Accepted (2026-11-15); widened by the addendum below
 (2026-12-08). Widens
 [0041](0041-the-fleet-worker-merges-reviewed-agent-made-changes.md) to the
-issue worker's own PRs.
+issue worker's own PRs. Amended by
+[0054](0054-the-fleet-worker-fixes-what-its-review-found.md) (2026-12-11): a `FINDINGS` review on one goes to a fix subagent first.
 
 ## Context
 

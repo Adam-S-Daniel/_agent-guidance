@@ -30,6 +30,48 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-11 — 0.176.0 through 0.177.0
+
+- **Checked:** 2026-12-11T02:25Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.177.0](https://github.com/openai/codex/releases/tag/rust-v0.177.0), published 2026-12-11T00:32Z
+- **Window:** 0.176.0 (2026-12-10T19:52Z) and 0.177.0 (2026-12-11T00:32Z), the first stable releases after 0.175.0: 2 stable releases, 15 and 11 note bullets (new features, bug fixes, documentation, chores) plus a pull request list each (the 2 indexed items in group 1 are both in 0.176.0's pull request list: 0.176.0/86 and 0.176.0/95, counting the notes first). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 to 3 and the tag pages. Page 1 holds `rust-v0.177.0` (marked Latest) and `rust-v0.175.0`, the previous entry's last version; `rust-v0.176.0` is on none of pages 1 to 3 of the list (page 2 holds only its alphas), but its tag page returns HTTP 200, carries no Pre-release label (an alpha's tag page does), has a published time, and `git ls-remote` lists the tag with no alpha suffix, so it is taken as a stable release.
+- **Repos considered:** all 18 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` 40ef5c4, `acsi-kit` bd15999, `adam-agentskills` 0f3d6ca, `adam-agentskills-private` 73094f3, `adamdaniel.ai` 65b79f9, `ai-usage-dashboard` 859b261, `claude-memory-map` 4da5cf1, `claude-plan-usage-estimator` 64aca11, `claude-platform` c897678, `cms-platform` 50d6c2e, `fastmail-actions` b4da14d, `jodidaniel.com` fcf7754 (owner `jodidaniel`), `repo-settings` 69c30d7, `rss-inator` 8f71a96, `security-alerts` 0343c5d, `skills-evals` 4114eec, `verify-actions-lock` 6f05bae, `wsl-automation` a89d2fa), and assessed with a fleet grep of those fetches. `claude-platform` joined the list on 2026-12-10 and was attached this run with `add_repo` (read access); it was not in the session's repository list at the start.
+
+#### 1. Skill catalog entries may lose descriptions and compress paths
+
+- [0.176.0](https://github.com/openai/codex/releases/tag/rust-v0.176.0), published 2026-12-10T19:52Z (bullet 0.176.0/86)
+  ```text
+  #65791 Compress reconstructible host skill paths in prompts @adaley-openai
+  ```
+- [0.176.0](https://github.com/openai/codex/releases/tag/rust-v0.176.0), published 2026-12-10T19:52Z (bullet 0.176.0/95)
+  ```text
+  #65812 Omit skill descriptions from model-facing catalogs by default @adaley-openai
+  ```
+
+**Issues:** [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729). `scripts/check-codex-cloud-skills.py` parses each `### Available skills` line as `- name: description (file: /path/SKILL.md)` and `docs/codex-cloud.md` documents the `$HOME/.agents/skills/<name>/SKILL.md` path, so a catalog without descriptions or with compressed paths may fail the check. Not measured; the two items are in the release's pull request list, not its notes.
+
+No other group met the name-the-surface bar. Considered and dropped: manual approval review as the new default (0.176.0/0; no fleet file sets `approvals_reviewer` or relies on the old default, and the unattended runs use `codex exec`); `codex exec --json` now reporting message phases and subagent creation events (0.176.0/5; no fleet script parses its events); `codex exec review` ending when Git cannot resolve its target (0.176.0/9; none is run); more time for loading project instructions (0.177.0/7; the guidance reaches Codex as user instructions, so the 32 KiB `project_doc_max_bytes` budget in `docs/codex-cloud.md` is untouched); hook arguments no longer in model metadata (0.177.0/8; the fleet's shared hooks are `PreToolUse` and do not read model metadata); a `UserPromptSubmit` hook message item in 0.176.0's pull request list (no fleet Codex hook uses that event; the credit lane's `UserPromptSubmit` hook is Claude Code only); TUI, Vim mode, plugin, Windows sandbox and Cloud picker notes.
+
+### 2026-12-09 — 0.175.0 through 0.175.0
+
+- **Checked:** 2026-12-09T02:30Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.175.0](https://github.com/openai/codex/releases/tag/rust-v0.175.0), published 2026-12-09T01:53Z
+- **Window:** 0.175.0 (2026-12-09T01:53Z), the first stable release after 0.174.0: 1 stable release, 16 note bullets (new features, bug fixes, documentation, chores; the 1 in group 1 is indexed) plus a pull request list. Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC; the release was published about eleven minutes before this run started.
+- **Source text:** the GitHub release list page 1 and the tag page; page 1 holds `rust-v0.175.0`, and the previous entry's last version, 0.174.0, is on a later page (read at the previous run). The tag page is not marked Pre-release.
+- **Repos considered:** all 17 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 26bcde5, `acsi-kit` 1bec0f6, `adam-agentskills` 8d0239c, `adam-agentskills-private` f393ead, `adamdaniel.ai` 9e2ec2b, `ai-usage-dashboard` 8a38e9d, `claude-memory-map` 0bbdda5, `claude-plan-usage-estimator` 7e2f22a, `cms-platform` ef05da6, `fastmail-actions` cb621c7, `jodidaniel.com` 5eeb65c (owner `jodidaniel`), `repo-settings` db1d986, `rss-inator` f0d7e04, `security-alerts` f71385d, `skills-evals` 4da35c7, `verify-actions-lock` 0b30383, `wsl-automation` 263ef7a), and assessed with a fleet grep of fresh fetches of the local checkouts (`origin/main`).
+
+#### 1. The legacy `codex cloud` commands are removed
+
+- [0.175.0](https://github.com/openai/codex/releases/tag/rust-v0.175.0), published 2026-12-09T01:53Z (bullet 0.175.0/15)
+  ```text
+  Removed the legacy codex cloud and codex apply commands. Use codex exec --cloud for non-interactive Cloud runs. (#65173, #65586)
+  ```
+
+**Issues:** [wsl-automation#147](https://github.com/Adam-S-Daniel/wsl-automation/issues/147). `wsl-automation`'s `scripts/sync-codex-cloud-environments.sh` (line 192) runs `codex cloud list --limit 1` as its credential-refresh step and exits 1 when it fails, so on 0.175.0 or later the `Codex Cloud Environment Sync` task may stop before it reconciles anything; no test reads a stub `codex`.
+
+No other group met the name-the-surface bar. The notes also cover `codex exec --cloud`, `/diff` across the worktree, `tui.max_conversation_width`, keyboard shortcut layers, custom provider rate limits in `/status`, plugin-declared hooks in `plugin.json`, image paste responsiveness in WSL, `--add-dir` preservation, `--approve-for-me` carry-over, interruptible `codex exec`, theme refresh and documentation. Considered and dropped: the deprecation of `-c` and `--config` for non-legacy keys (0.175.0/14; no fleet script passes `-c` to `codex`, and `wsl-automation`'s `tests/KeeperRestore.Tests.ps1` (line 676) only holds a process-list line with `-c` as test data); plugin-declared hooks (optional and new; the fleet's Codex hooks register through `hooks.json` and `register-codex-hook.sh`); the `--add-dir`, `codex exec` interrupt and WSL paste fixes (no fleet claim depends on them).
+
 ### 2026-12-04 — 0.174.0 through 0.174.0
 
 - **Checked:** 2026-12-04T02:30Z, [release log](https://github.com/openai/codex/releases)

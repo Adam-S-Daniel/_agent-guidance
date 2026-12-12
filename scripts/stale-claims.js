@@ -49,6 +49,8 @@
  *   stale        none of the above and the claim is over 24 hours old:
  *                report only (agent-issue-worker.md, "Stale claims").
  *   fresh        none of the above, claimed within 24 hours.
+ *   unreadable   the issue's timeline could not be read (usually a repo the
+ *                session has not attached): nothing written, run goes on.
  *
  * Usage:
  *   SYNC_OWNERS="<owner> <owner>" node scripts/stale-claims.js [--apply] [--now <ISO>]
@@ -56,8 +58,10 @@
  * Owners come from SYNC_OWNERS or --owners, never a default. Fleet repos are
  * repos.yml's `cron_coverage.fleet`. Without --apply nothing is written.
  * Prints {"issues":[{repo,number,title,action,reason,prs,applied}]} on stdout.
- * Exit 0 on success, 1 on a usage or API error (stderr carries a status and an
- * error type, never a response body).
+ * Exit 0 on success; 2 when the run finished but some issues could not be read
+ * or written (stderr names them, stdout still has every row); 1 on a usage
+ * error or a failed search. stderr carries a status and an error type, never a
+ * response body.
  *
  * GitHub access is REST only, through `gh api` with an argument array (the
  * cloud refuses GraphQL). Tests inject a fake runner: test/test-stale-claims.js.
@@ -221,16 +225,49 @@ function applyRequeue(gh, issue, prs, release = false) {
   return true;
 }
 
+// An error's type and exit status, never its message or an HTTP body.
+function errorBrief(e) {
+  return `${e.name}${e.status != null ? `, exit ${e.status}` : ""}`;
+}
+
+// What main prints for a run it could not make. A fresh cloud checkout has no
+// node_modules, so `require("yaml")` throws; until 2026-12-11 that surfaced
+// only as "failed (Error)" and fleet worker runs handed back no claims
+// without knowing why.
+function failureLine(e) {
+  if (e && e.code === "MODULE_NOT_FOUND") {
+    return "stale-claims: failed (a dependency is not installed: run `npm ci` in this repo's checkout, then rerun)";
+  }
+  return `stale-claims: failed (${errorBrief(e)})`;
+}
+
+// One issue that cannot be read or written never stops the rest: the cloud
+// session refuses a repo it has not attached (HTTP 403), and a run that threw
+// on the first such issue handed back nothing at all: the Dec 9 2026 fleet
+// worker run failed that way, and 21 stranded claims were found that day
+// (skills-evals#1156 among them). Such an issue gets an
+// `unreadable` row (or `applied: false` with `error`) and the run goes on.
 function run({ gh = defaultGh, owners, fleet, now, apply }) {
   const issues = listClaimed(gh, owners)
     .filter((i) => fleet.has(i.repo.split("/")[1].toLowerCase()))
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const results = [];
   for (const issue of issues) {
-    const verdict = classify(issue, timelineOf(gh, issue.repo, issue.number), now);
-    const row = { repo: issue.repo, number: issue.number, title: issue.title, ...verdict, applied: false };
+    const base = { repo: issue.repo, number: issue.number, title: issue.title };
+    let verdict;
+    try {
+      verdict = classify(issue, timelineOf(gh, issue.repo, issue.number), now);
+    } catch (e) {
+      results.push({ ...base, action: "unreadable", reason: `timeline read failed (${errorBrief(e)}); attach the repo and rerun`, prs: [], applied: false });
+      continue;
+    }
+    const row = { ...base, ...verdict, applied: false };
     if (apply && (verdict.action === "requeue" || verdict.action === "release")) {
-      row.applied = applyRequeue(gh, issue, verdict.prs, verdict.action === "release");
+      try {
+        row.applied = applyRequeue(gh, issue, verdict.prs, verdict.action === "release");
+      } catch (e) {
+        row.error = `write failed (${errorBrief(e)})`;
+      }
     }
     results.push(row);
   }
@@ -265,14 +302,19 @@ function main() {
     const fleet = loadFleet(path.join(__dirname, ".."));
     const out = run({ owners: opts.owners, fleet, now: opts.now, apply: opts.apply });
     process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+    const failed = out.issues.filter((i) => i.action === "unreadable" || i.error);
+    if (failed.length) {
+      console.error(`stale-claims: ${failed.length} issue(s) not handled: ${failed.map((i) => `${i.repo}#${i.number}`).join(" ")}`);
+      return 2;
+    }
     return 0;
   } catch (e) {
     // Never echo an HTTP body: report the exit status and the error type only.
-    console.error(`stale-claims: failed (${e.name}${e.status != null ? `, exit ${e.status}` : ""})`);
+    console.error(failureLine(e));
     return 1;
   }
 }
 
-module.exports = { classify, references, linkedPrs, claimedAt, requeueComment, releaseComment, run, parseArgs, MARKER, RELEASE_MARKER, SWEEP_OWNED };
+module.exports = { errorBrief, failureLine, classify, references, linkedPrs, claimedAt, requeueComment, releaseComment, run, parseArgs, MARKER, RELEASE_MARKER, SWEEP_OWNED };
 
 if (require.main === module) process.exitCode = main();

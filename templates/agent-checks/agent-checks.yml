@@ -32,4 +32,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}
+          # The action-release-age check reads release dates with the job's own
+          # token (contents: read); it never writes.
+          GH_TOKEN: ${{ github.token }}
         run: bash .githooks/agent-checks ci "$BASE" "$HEAD_SHA"

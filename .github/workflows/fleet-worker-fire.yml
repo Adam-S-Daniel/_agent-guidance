@@ -30,25 +30,43 @@ name: Fire fleet worker
 #   or empty fails the Loop worker's fire naming it. The pace hold below reads
 #   the repository it names. The Fleet worker ignores it.
 # * Nothing from the event is interpolated into a `run:` block; the only
-#   `${{ }}` uses are the `env:` that hands the URL, bearer and cadence to
-#   the step.
-# * The bearer reaches curl on stdin through --config -, never argv, and the
-#   response body is never printed.
+#   `${{ }}` uses are the `env:` that hands the URL, bearer, cadence and job
+#   token to the steps.
+# * Two steps. The deciding step runs every check and writes `fire=true` or
+#   `fire=false` to $GITHUB_OUTPUT; `Send the fire` runs only on `true`, and
+#   only it holds the bearer secrets. The deciding step never sees them.
+# * The bearer (and the job token the Loop worker's recent-fires read uses)
+#   reaches curl on stdin through --config -, never argv, and the response
+#   body is never printed.
 # * No `uses:` step, so actions.lock lists this file with no actions.
 # * A repository variable per task (FLEET_WORKER_EVERY_HOURS and
 #   LOOP_WORKER_EVERY_HOURS; 3, 6, 12, 24 or 168) thins that task's schedule
-#   for a smaller Claude plan. Each cron line below names the longest cadence
-#   its slots belong to, and a scheduled run fires a task only when its line
-#   (github.event.schedule, read from the event file) is on that task's
-#   cadence. For the Fleet worker the variable is optional: unset, every
-#   scheduled run fires (every 3 hours). For the Loop worker it is required,
-#   with no default, because the loop's spend must fit the weekly eval cap:
-#   unset fails the fire naming it. A dispatch fires both tasks regardless of
-#   cadence. 168 fires weekly, on the Tuesday 00:20 UTC line. Any other value
-#   fails the fire naming the variable (acsi-kit#29). The cadence never comes
-#   from the clock: GitHub starts scheduled runs one to two hours late, so the
+#   for a smaller Claude plan. For the Fleet worker the variable is optional:
+#   unset, every scheduled run fires (every 3 hours); set, a scheduled run
+#   fires only when its cron line is on that cadence. Each cron line below
+#   names the longest cadence its slots belong to, and the line
+#   (github.event.schedule, read from the event file) is the test. For the
+#   Loop worker the variable is required, with no default, because the loop's
+#   spend must fit the weekly eval cap: unset fails the fire naming it. A
+#   dispatch fires both tasks regardless of cadence. Any other value fails
+#   the fire naming the variable (acsi-kit#29). The cadence never comes from
+#   the clock: GitHub starts scheduled runs one to two hours late, so the
 #   earlier "UTC hour is a multiple" test skipped every fire from 2026-11-10
 #   to 2026-11-12 once the variable was 6.
+# * The Loop worker is tried at EVERY slot, not only on its cadence's cron
+#   line, because one daily chance lost to the pace hold (or a late start)
+#   cost a whole day: from 2026-12-01 to 2026-12-10 all ten daily chances
+#   were held, while the hold was off at other slots on three of those days. A scheduled Loop worker run fires
+#   when no Loop worker fire succeeded in the last LOOP_WORKER_EVERY_HOURS
+#   hours minus 90 minutes (the slack absorbs late starts, so a daily cadence
+#   does not drift to 27 hours) and the pace hold is off. The last fire is
+#   read from this workflow's own recent runs: the newest run whose Loop job
+#   has a `Send the fire` step that succeeded, through the REST API with the
+#   job token, which needs no permissions on a public repository (the
+#   workflow keeps `permissions: {}`). If the runs cannot be read (a private
+#   repository, an API error), that run falls back to the cron-line test the
+#   Fleet worker uses, with a notice. 168 on that fallback fires weekly, on
+#   the Tuesday 00:20 UTC line.
 # * The pace hold (Adam, 2026-11-20: stop loop runs while the account is
 #   ahead of its weekly pace; skills-evals#1111 and #1120): a scheduled Loop
 #   worker fire first reads skills-evals' `scripts/allowance_guard.py hold`
@@ -100,33 +118,29 @@ jobs:
             every_required: 'true'
             text: Scheduled fire of the loop worker from fleet-worker-fire.yml
     steps:
-      - name: Fire the ${{ matrix.worker }} worker routine
+      - name: Decide whether to fire the ${{ matrix.worker }} worker routine
+        id: decide
         env:
-          FIRE_URL: ${{ vars[matrix.url_var] }}
-          # Named secrets only, never a dynamic secrets index, which hands every
-          # repository secret to the runner (CodeQL excessive-secrets-exposure).
-          FLEET_BEARER: ${{ secrets.FLEET_WORKER_FIRE_BEARER }}
-          LOOP_BEARER: ${{ secrets.LOOP_WORKER_FIRE_BEARER }}
+          # The job token, for reading this workflow's recent runs. Public
+          # repositories need no permission for that; it goes to curl on stdin.
+          GH_TOKEN: ${{ github.token }}
           EVERY_HOURS: ${{ vars[matrix.every_var] }}
           WORKER: ${{ matrix.worker }}
-          URL_VAR: ${{ matrix.url_var }}
-          BEARER_VAR: ${{ matrix.bearer_var }}
           EVERY_VAR: ${{ matrix.every_var }}
           EVERY_REQUIRED: ${{ matrix.every_required }}
-          FIRE_TEXT: ${{ matrix.text }}
           EVALS_REPO: ${{ vars.EVALS_REPO }}
         run: |
           set -euo pipefail
-          case "$WORKER" in
-            fleet) FIRE_BEARER="$FLEET_BEARER" ;;
-            loop) FIRE_BEARER="$LOOP_BEARER" ;;
-            *) echo "::error::unknown worker: $WORKER"; exit 1 ;;
-          esac
+          skip() { echo "fire=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [[ "$WORKER" != fleet && "$WORKER" != loop ]]; then
+            echo "::error::unknown worker: $WORKER"
+            exit 1
+          fi
           if [[ "$WORKER" == loop ]]; then
             case "${EVALS_REPO:-}" in
               none)
                 echo "::notice::skipped: EVALS_REPO is none, so there is no eval loop for the Loop worker to serve"
-                exit 0 ;;
+                skip ;;
               "")
                 echo "::error::not configured: variable EVALS_REPO. It has no default; set it in this repository's Actions settings to none (no eval loop) or to <owner>/skills-evals."
                 exit 1 ;;
@@ -144,7 +158,11 @@ jobs:
             ""|3|6|12|24|168) ;;
             *) echo "::error::variable $EVERY_VAR must be 3, 6, 12, 24 or 168$([[ "$EVERY_REQUIRED" == true ]] || echo ", or unset")"; exit 1 ;;
           esac
-          if [[ -n "${EVERY_HOURS:-}" && "${GITHUB_EVENT_NAME:-}" == schedule ]]; then
+
+          # The cron-line cadence test: the Fleet worker's rule, and the Loop
+          # worker's fallback when its recent fires cannot be read.
+          line_test() {
+            local line slot
             line=$(jq -r '.schedule // ""' "$GITHUB_EVENT_PATH")
             case "$line" in
               '20 0 * * 2') slot=168 ;;
@@ -156,15 +174,59 @@ jobs:
             esac
             if (( slot < EVERY_HOURS )); then
               echo "::notice::skipped: $EVERY_VAR is $EVERY_HOURS and the cron line '$line' is on the $slot-hour cadence"
-              exit 0
+              skip
             fi
-          fi
-          missing=()
-          [[ -n "$FIRE_URL" ]] || missing+=("variable $URL_VAR")
-          [[ -n "$FIRE_BEARER" ]] || missing+=("secret $BEARER_VAR")
-          if (( ${#missing[@]} )); then
-            echo "::error::not configured: ${missing[*]}. Set them in this repository's Actions settings; the task's API trigger on claude.ai gives both."
-            exit 1
+          }
+
+          # Echoes the epoch second of the newest successful `Send the fire`
+          # of this worker's job (empty when none is in the window) and returns
+          # 0, or returns 1 when the runs cannot be read. Never prints a body.
+          last_fire() {
+            local api="${GITHUB_API_URL:-https://api.github.com}" since ids id code ts dir runs jobs
+            dir=$(mktemp -d)
+            runs="$dir/runs.json"
+            jobs="$dir/jobs.json"
+            since=$(jq -rn --argjson n "$((now - window - 86400))" '$n | todate') || return 1
+            get() {
+              code=$(printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" |
+                curl -sS --config - -o "$2" -w '%{http_code}' \
+                  -H "Accept: application/vnd.github+json" \
+                  -H "X-GitHub-Api-Version: 2022-11-28" \
+                  "$1") || return 1
+              [[ "$code" == 200 ]]
+            }
+            get "$api/repos/$GITHUB_REPOSITORY/actions/workflows/fleet-worker-fire.yml/runs?created=>=$since&per_page=100" "$runs" || return 1
+            ids=$(jq -r '.workflow_runs[].id' "$runs") || return 1
+            for id in $ids; do
+              get "$api/repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" "$jobs" || return 1
+              ts=$(jq -r --arg job "Fire the $WORKER worker routine" '
+                [.jobs[] | select(.name == $job) | .steps[]?
+                  | select(.name == "Send the fire" and .conclusion == "success")
+                  | .completed_at | fromdateiso8601] | first // empty' "$jobs") || return 1
+              if [[ -n "$ts" ]]; then
+                echo "$ts"
+                return 0
+              fi
+            done
+            echo ""
+          }
+
+          if [[ -n "${EVERY_HOURS:-}" && "${GITHUB_EVENT_NAME:-}" == schedule ]]; then
+            if [[ "$WORKER" == loop ]]; then
+              now=$(date -u +%s)
+              window=$(( EVERY_HOURS * 3600 - 5400 ))
+              if last=$(last_fire); then
+                if [[ -n "$last" ]] && (( now - last < window )); then
+                  echo "::notice::skipped: the Loop worker fired $(( (now - last) / 3600 )) hours ago and $EVERY_VAR is $EVERY_HOURS (a fire is due after $EVERY_HOURS hours less a 90-minute slack)"
+                  skip
+                fi
+              else
+                echo "::notice::could not read this workflow's recent fires, so the cron line decided"
+                line_test
+              fi
+            else
+              line_test
+            fi
           fi
           if [[ "$WORKER" == loop && "${GITHUB_EVENT_NAME:-}" == schedule ]]; then
             pace=$(mktemp -d)
@@ -181,12 +243,40 @@ jobs:
             case "$hold" in
               pace_hold=true)
                 echo "::notice::skipped: the account is ahead of its weekly pace (skills-evals allowance_guard.py hold)"
-                exit 0 ;;
+                skip ;;
               pace_hold=false) ;;
               *)
                 echo "::error::could not read the pace hold from skills-evals; the loop worker was not fired"
                 exit 1 ;;
             esac
+          fi
+          echo "fire=true" >> "$GITHUB_OUTPUT"
+
+      - name: Send the fire
+        if: steps.decide.outputs.fire == 'true'
+        env:
+          FIRE_URL: ${{ vars[matrix.url_var] }}
+          # Named secrets only, never a dynamic secrets index, which hands every
+          # repository secret to the runner (CodeQL excessive-secrets-exposure).
+          FLEET_BEARER: ${{ secrets.FLEET_WORKER_FIRE_BEARER }}
+          LOOP_BEARER: ${{ secrets.LOOP_WORKER_FIRE_BEARER }}
+          WORKER: ${{ matrix.worker }}
+          URL_VAR: ${{ matrix.url_var }}
+          BEARER_VAR: ${{ matrix.bearer_var }}
+          FIRE_TEXT: ${{ matrix.text }}
+        run: |
+          set -euo pipefail
+          case "$WORKER" in
+            fleet) FIRE_BEARER="$FLEET_BEARER" ;;
+            loop) FIRE_BEARER="$LOOP_BEARER" ;;
+            *) echo "::error::unknown worker: $WORKER"; exit 1 ;;
+          esac
+          missing=()
+          [[ -n "$FIRE_URL" ]] || missing+=("variable $URL_VAR")
+          [[ -n "$FIRE_BEARER" ]] || missing+=("secret $BEARER_VAR")
+          if (( ${#missing[@]} )); then
+            echo "::error::not configured: ${missing[*]}. Set them in this repository's Actions settings; the task's API trigger on claude.ai gives both."
+            exit 1
           fi
 
           body=$(jq -n --arg t "$FIRE_TEXT" '{text: $t}')

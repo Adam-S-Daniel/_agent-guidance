@@ -175,7 +175,7 @@ jobs:
       # `npm install`: the lockfile is the version under test.
       - name: Setup Node
         if: steps.scope.outputs.run == 'true'
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "20"
 
@@ -235,7 +235,7 @@ jobs:
       # they have to be here as well as in `suite`. `npm ci`, not
       # `npm install`: the lockfile is the version under test.
       - name: Setup Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: "20"
 
@@ -414,6 +414,13 @@ jobs:
       # placeholder there. Also fails on an entry that names no check.
       - name: Every agent-checks check has a description
         run: node scripts/check-agent-check-descriptions.js
+
+      # Every guidance section row in agents-md/eval-coverage.yml has a plain
+      # description in agents-md/descriptions.yml, which the Improvement Loop
+      # Explorer shows beside the section. A leftover entry for a removed
+      # section is only a note, so automatic removals are not blocked.
+      - name: Every guidance section has a description
+        run: node scripts/check-section-descriptions.js
 
       # The real `gh actions-lock --no-fix` against what the sync's lockfile
       # helper (scripts/actions-lock-entry.sh) writes, on vendored real

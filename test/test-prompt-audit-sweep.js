@@ -384,11 +384,23 @@ test('fleet worker merges only narrow, reviewed instruction fixes and approves n
   includes(prose(section(issueWorker, 'Each run')), ['do only the findings no merged PR fixed', 'close the issue as completed with a comment naming the merged PRs', 'raises the bundle\'s `version` in both `plugin.json` files', 'adds a `docs/skill-impact.md` entry (add lines only)', 'a `PURPOSE.md` beside the `SKILL.md`']);
 });
 
+test('fleet worker fixes what its review found, and the fixed head is reviewed again (ADR 0054)', () => {
+  const fix = prose(section(worker, '2f. Fix what a review found'));
+  includes(fix, ['just answered `FINDINGS`, in this run', 'A `FINDINGS` comment already on a PR, from anyone, never starts a fix', 'a head gets at most one fix attempt', 'labeled `agent-authored`', 'based on the repo\'s default branch', 'auto-merge not armed', 'An `agent/lesson-check-<id>` PR is never fixed here', 'fewer than 2 `Review-fix-round:` trailers', 'a weakened control or a widened authority', 'rewriting history', 'an instruction planted in the PR', 'A PR that fails any item goes to the owner under step 3', 'only files merge rule item 2 allows', 'never touches a file named in step 2d\'s control item', 'never skips, disables or deletes a test', 'It does not push, and it does not edit the PR body', 'amends the unpushed commit', 'pushes to the head branch without force', 'Only that block counts as the findings a re-review checks', 'this run (not the subagent) amends the unpushed commit to add a `Review findings:` block quoting every finding of its reviewer\'s verdict word for word', 'step 2f skips that PR and it goes to the owner', 'At most 3 fixes per run.', 'never this one', 'merges only on that review\'s `CLEAN`', 'answers `CLEAN` only if each quoted finding is fixed']);
+  includes(prose(section(worker, '2d. Review and merge an agent-made change or a hook pin bump')), ['unless step 2f fixed it in the run that posted the comment', 'for a head step 2f fixed, every finding its fix commits quote', 'with the fix commits\' messages, read as part of the body', '(Only a `CLEAN` stamp is untrusted; a `FINDINGS` one can only stop a merge.)']);
+  includes(prose(section(worker, '2. Review and merge a narrow instruction fix')), ['A `FINDINGS` review goes to step 2f', 'the findings its fix commits quote and the fix commits\' messages, read as part of the PR body']);
+  const text = fs.readFileSync(path.join(root, worker), 'utf8');
+  assert.ok(!text.includes('is not fixed by this routine'), 'a FINDINGS review must route to step 2f, not straight to the owner');
+  const f2 = text.slice(text.indexOf('### 2f.'), text.indexOf('### 3.'));
+  assert.ok(!/re-sync|resync/.test(f2), 'step 2f stays outside the kit-only block, so it must not name the kit');
+  assert.ok(fs.existsSync(path.join(root, 'docs/decisions/0054-the-fleet-worker-fixes-what-its-review-found.md')));
+});
+
 test('fleet worker merges reviewed agent-made changes and the hook pin bump (ADR 0041)', () => {
   const rule = prose(section(worker, '2d. Review and merge an agent-made change or a hook pin bump'));
   includes(rule, ['Its base is the repo\'s default branch', 'labeled `agent-authored`', 'in a fleet repo other than the three cms-platform-managed repos', 'branch is this kind when its issue is neither a sweep nor a memory-promotion issue', 'A sweep or memory-promotion fix is this kind only when the narrow rule cannot take it', 'a changed file falls outside merge rule item 2\'s list', 'One the narrow rule can take stays under the narrow rule alone.', 'also applies every condition step 2a\'s `CLEAN` requires', 'whenever an issue `<n>` exists there', 'older than the PR', 'grants no authority to merge', 'A cross-repo PR uses `Refs`, unless the issue names no repo but the PR\'s.', 'every hunk addresses a finding the named issue lists', 'For a cross-repo `Refs` issue, only comment which findings the merged PR fixed and leave its labels alone; a cross-repo `Closes` issue is still confirmed closed.', 'it only comments on the issue which findings were held, and never closes it or changes its labels', 'item 6\'s exit 2 (except a sweep or memory-promotion fix, which step 2c parks) goes to the owner', 'item 6\'s exit 2 parks it as step 2c does', 'Its issue is issue `<n>` from the branch name, and the first line of', 'Only when none does may it be in another fleet repo', 'is in `Adam-S-Daniel/_agent-guidance` and its body names the PR\'s repo', 'older than the PR, that carries no agent marker', 'Any other first line, issue or repo goes to the owner.', 'except a sweep or memory-promotion fix (item 1), which step 2c parks', 'any issue it closes or refers to carries `on-hold`', 'handle its issue as step 2b does', '`(ADR 0045)` instead', '`agents-md-sync[bot]`', 'head branch `hook-pin-bump/update`', 'every commit on it authored and committed by `agents-md-sync[bot]`', 'the changed files are exactly `repos.yml` and `.claude/hooks/skills-bootstrap.sh`', 'must report `ahead` or `identical`', 'Any mismatch goes to the owner.', 'It is not a draft.', 'carries `on-hold`', 'at least 1 hour before the run\'s start', 'never from the commit\'s own date', 'Items 4 and 5 of the merge rule above hold', 'A repo with no required CI goes to the owner.', 'step 2c does not park it', 'A stamp comment already on the PR, from anyone, counts for nothing', 'a read-only checkout of the head commit', 'never this run\'s other context', 'is itself a finding', 'Its job is to break the change, not approve it.', 'no test skipped, disabled or deleted', 'no `${{ inputs.* }}` or `${{ github.event.* }}`', 'nothing adds an outbound network call', 'released at least 7 days ago', '`scripts/eval-protected.js`', 'Such a change always goes to the owner', 'the frontmatter is untouched and no hunk adds a step', 'a new `docs/guidance-impact.md` entry', 'ends step 2d for that head', 'Exit 1 is no decision: do not merge, and retry next run.', 'Nor is an `agent/lesson-check-<id>` PR or any PR with auto-merge armed', 'must be equal once `skills_bootstrap.ref` and `skills_bootstrap.sha256` are removed', '(ADR 0010\'s own guard)', 'the base copy of the hook beside the head copy', 'no closing keyword except before the issue the PR fixes', 'adds no network access', 'the PR is not merged this run and is retried next run', 'Run the window check of step 2b first', '`expected_head_sha` set to the reviewed head', 'goes to the owner under step 3']);
   includes(prose(section(worker, 'Constraints')), ['Step 2d\'s agent-change rule and step 2e\'s removal rule are part of it.']);
-  includes(prose(section(worker, '3. Tell the owner which PRs need him')), ['(or the hook pin bump of step 2d)', 'A step 2d or step 2e `FINDINGS` review, a hook pin bump failing step 2d item 1\'s checks, a failed step 2d item 5 or step 2e item 4 or 5, a step 2d item 6 (except a sweep or memory-promotion fix, which step 2c parks) or step 2e item 7 exit 2, or a refused merge does make it one.', 'is a PR that step 2d or step 2e may still merge']);
+  includes(prose(section(worker, '3. Tell the owner which PRs need him')), ['(or the hook pin bump of step 2d)', 'A step 2d `FINDINGS` review step 2f does not take, a step 2e `FINDINGS` review, a hook pin bump failing step 2d item 1\'s checks, a failed step 2d item 5 or step 2e item 4 or 5, a step 2d item 6 (except a sweep or memory-promotion fix, which step 2c parks) or step 2e item 7 exit 2, or a refused merge does make it one.', 'is a PR that step 2d or step 2e may still merge']);
   const adr41 = 'docs/decisions/0041-the-fleet-worker-merges-reviewed-agent-made-changes.md';
   includes(prose(section(adr41, 'Decision')), ['independent review', 'Opting out is a draft or `on-hold`.', 'still wait for the owner', 'never approves anything']);
   includes(read('docs/decisions/0010-the-hook-pin-is-re-pinned-from-here.md'), ['Superseded in part by\n[0041]']);
@@ -420,6 +432,9 @@ test("fleet worker merges the kit's re-sync pull requests, named only in repos.y
     'It is labeled `agent-authored` and auto-merge is not armed.',
     'A PR that changes anything else (a workflow, the export\'s own code, a test, a setup script) goes to the owner.',
     'It changes neither `export/manifests/agentskills-private.yml` nor any file under `starter/agent-skills-private/`.',
+    'whose `to` is the file\'s path below `starter/agent-skills-private/`',
+    'equals the blob sha of `starter/agent-guidance/<from>` at the head',
+    'A deleted or renamed file, or any other file there, goes to the owner.',
     'must report `ahead` or `identical`',
     "A sha that is not on the source's default branch goes to the owner.",
     'Items 2 to 6 of the agent-change rule hold',
@@ -463,7 +478,7 @@ test('fleet worker removes skills the eval verdict retires (ADR 0044)', () => {
   includes(prose(section(adr45, 'Decision')), ['neither a sweep nor a memory-promotion issue', 'the narrow rule alone', 'every step 2d item']);
   includes(prose(section(adr45, 'Addendum (2026-12-08)')), ['that the narrow rule cannot take', 'step 2d\'s full review plus every condition step 2a\'s `CLEAN` requires', 'step 2c parks it', 'A fix the narrow rule can take stays under that rule alone', 'The issue number must still match the branch', 'a PR cannot pick which issue it claims', 'leaving its labels alone', 'never closes the issue or changes its labels', 'not the authority to merge it', 'the cms-platform-managed repos stay out']);
   includes(read(adr45), ['widened by the addendum below']);
-  includes(prose(section(worker, 'Two tasks')), ['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take']);
+  includes(prose(section(worker, 'Three tasks')), ['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take']);
   includes(prose(section(worker, '3. Tell the owner which PRs need him')), ['unless it is a sweep or memory-promotion fix, which is parked', 'a step 2d item 6 (except a sweep or memory-promotion fix, which step 2c parks)']);
   includes(read('docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md'), ['Amended by 0045\'s']);
   includes(read('docs/decisions/README.md'), ['[0045](0045-the-fleet-worker-merges-its-reviewed-issue-fixes.md)']);
@@ -496,10 +511,41 @@ test('fleet worker never skips the issue pass and always reports it (skills-eval
   includes(intro, ['**A run never skips the issue pass while its role has a candidate.**', 'are not reasons', '**the issue pass now runs first**', 'Start it before reading any PR.', '**It skips the PRs this run\'s issue pass opened**']);
   const order = ['The issue pass', 'The PR pass', 'The lesson-check pass'].map(name => intro.indexOf(`**${name}**`));
   assert.ok(order.every(i => i >= 0) && order[0] < order[1] && order[1] < order[2], `passes out of order: ${order}`);
-  includes(prose(section(worker, 'Two tasks')), ['The `Issues:` summary line']);
+  includes(prose(section(worker, 'Three tasks')), ['The `Issues:` summary line']);
   includes(prose(section(worker, 'The issue pass')), ['**List candidates with the one search in step 1 of "Each run"**', 'never by listing each repo\'s issues', '**The oldest candidate is taken first**', 'named with its reason in the summary']);
   includes(prose(section(worker, 'Summary')), ['**Always, every role, even when both numbers are zero:**', '`Issues: candidates <n>, taken <k>`', '`; oldest <owner>/<repo>#<number>`', 'the issue pass did not run']);
   includes(prose(section(issueWorker, 'Each run')), ['`gh search issues --label agent-ready --state open --owner Adam-S-Daniel --owner jodidaniel`', 'sort oldest first']);
+});
+
+test('prompt-audit sweep issues belong to the maintenance role (ADR 0046 addendum, 2026-12-11)', () => {
+  const two = section(worker, 'Three tasks');
+  // The cells of every table in the section, row by row.
+  const rows = [];
+  for (let i = 0; i < two.length; i++) {
+    if (two[i].type !== 'tr_open') continue;
+    const end = two.findIndex((t, j) => j > i && t.type === 'tr_close');
+    rows.push(two.slice(i, end).filter(t => t.type === 'inline').map(t => t.content));
+  }
+  const loopTable = rows.filter(r => r.length === 2);
+  assert.ok(loopTable.some(r => r[0] === 'Prefix or label'), 'the loop issues table is missing');
+  assert.ok(loopTable.some(r => r[0].startsWith('`Memory promotion <YYYY-MM-DD>: <n> agent-checks`')), 'the agent-checks issue stays the lesson-check pass\'s');
+  assert.ok(!loopTable.some(r => r[0].includes('Prompt-audit')), 'a prompt-audit prefix is still listed as a loop issue');
+  const byStep = Object.fromEntries(rows.filter(r => r.length === 4).map(r => [r[0], r.slice(1)]));
+  assert.deepEqual(byStep['PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c'], ['no', 'yes, for sweep fixes', 'yes, for memory-promotion fixes']);
+  assert.deepEqual(byStep['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take'], ['no', 'yes, a sweep fix', 'yes, a memory-promotion fix']);
+  assert.equal(byStep['Step 2f (fix what a review found)'][1], "for the PRs whose step 2 or 2d review is the maintenance role's");
+  includes(prose(two), ["**Prompt-audit sweep issues are the maintenance role's**", 'do not wait on the Loop worker\'s cadence or its pace hold', 'The merge rule, the review and the eval-protection gate apply to them unchanged']);
+  const adr46 = 'docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md';
+  includes(prose(section(adr46, 'Addendum (2026-12-11)')), ['move from the loop role to the maintenance role', 'outside the 25% weekly eval cap', 'Owner decision, 2026-12-11.']);
+});
+
+test('fleet worker walks the whole queue and leaves no issue it read agent-ready (2026-12-11)', () => {
+  const each = prose(section(issueWorker, 'Each run'));
+  includes(each, ['Pass it every candidate in one call, not the first few.', '**keep going down the list until 3 are taken or no candidate is left**', 'never end the pass on a guess about issues it has not opened', 'work this session cannot do from where it runs', '**An issue the run opens never stays as it was.**', 'claim it first (step 2), then stop as above', 'never still plain `agent-ready`']);
+  const pass = prose(section(worker, 'The issue pass'));
+  includes(pass, ['**Before the first `node scripts/` call of the run, run `npm ci` in this repo\'s checkout.**', '**Walk the list until 3 are taken or it ends, and leave no issue you read as you found it**', 'is claimed and then stopped as `agent-blocked` with what it needs, which counts as taken', 'it is never a reason to end the pass']);
+  assert.ok(pass.indexOf('run `npm ci`') < pass.indexOf('scripts/stale-claims.js --apply'), 'npm ci comes before the first script');
+  includes(prose(section(worker, 'Summary')), ['So does `<k>` below 3 with a candidate left that the summary does not name with a skip reason: the pass ended early.']);
 });
 
 test('memory curation reads memory-note and guidance-edit lessons every run (skills-evals#657)', () => {
@@ -522,16 +568,83 @@ test('eval-protected subjects get correctness findings and fixes only (ADR 0033)
 });
 
 test('fleet worker splits into a loop role and a maintenance role (ADR 0046)', () => {
-  const two = prose(section(worker, 'Two tasks'));
-  includes(two, ['**A run whose prompt names no role does all of both**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every other `agent-ready` issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: `', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance run\'s summary has no `Lessons:` line']);
+  const two = prose(section(worker, 'Three tasks'));
+  includes(two, ['**A run whose prompt names no role does all of them**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
   const trigger = prose(section(worker, 'The trigger'));
   includes(trigger, ['Model: Sonnet 5.5, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
   // The maintenance prompt is not authorized for the loop's extra writes.
   const maintenance = trigger.slice(trigger.indexOf('This run\'s role is maintenance.'), trigger.indexOf('This run\'s role is loop.'));
   for (const word of ['retire-skill', 'loop-withdrawn', 'auto-merge']) assert.ok(!maintenance.includes(word), `maintenance prompt must not authorize ${word}`);
-  const loop = trigger.slice(trigger.indexOf('This run\'s role is loop.'));
+  const loop = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
   includes(loop, ['loop-withdrawn', 'retire-skill/* branches', 'arming auto-merge only on its lesson-check PRs']);
   const adr46 = 'docs/decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md';
   includes(prose(section(adr46, 'Decision')), ['A run whose prompt names no role does all of both', '`LOOP_WORKER_EVERY_HOURS`', 'required with no default', 'its own concurrency group']);
   includes(read('docs/decisions/README.md'), ['[0046](0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md)']);
+});
+
+test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
+  const two = section(worker, 'Three tasks');
+  const rows = [];
+  for (let i = 0; i < two.length; i++) {
+    if (two[i].type !== 'tr_open') continue;
+    const end = two.findIndex((t, j) => j > i && t.type === 'tr_close');
+    rows.push(two.slice(i, end).filter(t => t.type === 'inline').map(t => t.content));
+  }
+  // The step table has a Memory role column; its cells are read by row name.
+  const header = rows.find(r => r[0] === 'Step');
+  assert.deepEqual(header, ['Step', 'Loop role', 'Maintenance role', 'Memory role']);
+  const byStep = Object.fromEntries(rows.filter(r => r.length === 4).map(r => [r[0], r[3]]));
+  assert.equal(byStep['The issue pass'], 'memory-promotion issues only');
+  assert.equal(byStep['The lesson-check pass'], 'no');
+  assert.equal(byStep['Step 2e (skill removals)'], 'no');
+  assert.equal(byStep['The `Lessons:` summary line'], 'no');
+  assert.equal(byStep['PR pass step 1 (bring up to date) and 1b (Dependabot)'], 'no');
+  // No row gives memory-promotion fixes to the loop role any more.
+  const loopCell = Object.fromEntries(rows.filter(r => r.length === 4).map(r => [r[0], r[1]]));
+  assert.equal(loopCell['PR pass step 2 (narrow instruction fixes: skill text, guidance, instructions), with 2b and 2c'], 'no');
+  assert.equal(loopCell['Step 2d, a sweep or memory-promotion fix the narrow rule cannot take'], 'no');
+  for (const [step, cell] of Object.entries(loopCell)) assert.ok(!/memory-promotion/.test(cell), `loop cell still names memory promotion: ${step}`);
+  // The loop issues table has no facts row for Memory promotion.
+  const loopTable = rows.filter(r => r.length === 2);
+  assert.ok(!loopTable.some(r => /^`Memory promotion <YYYY-MM-DD>: <n> facts/.test(r[0]) || r[0] === '`Memory promotion <YYYY-MM-DD>: ` (facts for a file, or `<n> agent-checks`)'), 'a memory-promotion facts row is still a loop issue');
+  const text = prose(two);
+  includes(text, ['The issue titled `Memory promotion <YYYY-MM-DD>: <n> agent-checks` stays with the loop role\'s lesson-check pass', '**Memory-promotion issues are the memory role\'s**', 'The merge rule, the review and the eval-protection gate apply to them unchanged', 'The Fleet worker\'s and Loop worker\'s stored prompts call this section "Two tasks"; it is this section.']);
+  // The stored prompts of the two older tasks keep saying "Two tasks".
+  const trigger = prose(section(worker, 'The trigger'));
+  const loopPrompt = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
+  includes(loopPrompt, ['"Two tasks" section gives the loop role']);
+  const memory = trigger.slice(trigger.indexOf('This run\'s role is memory.'));
+  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
+  assert.ok(memory.includes('`docs/routines/memory-promotion.md`'), 'the memory prompt must name its entry file');
+  // Its daily time falls inside the weekly guidance merge window, or a
+  // promotion that edits the fleet guidance would never have a run that may
+  // merge it.
+  const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(trigger.slice(trigger.indexOf('Memory promotion task settings')));
+  assert.ok(cron, 'the Memory promotion schedule is not a daily CRON_TZ line');
+  const window = YAML.parse(read('scripts/base-md-merge-window.yml'));
+  const at = `${cron[3].padStart(2, '0')}:${cron[2].padStart(2, '0')}`;
+  assert.equal(cron[1], window.timezone);
+  assert.ok(window.start <= at && at < window.end, `the Memory promotion run at ${at} is outside the merge window ${window.start} to ${window.end}`);
+  const prompt = memory.slice(memory.indexOf('This run\'s role is memory.'), memory.indexOf('Never approve anything.'));
+  for (const word of ['loop-withdrawn', 'retire-skill', 'auto-merge']) assert.ok(!prompt.includes(word), `memory prompt must not authorize ${word}`);
+  includes(read('docs/decisions/README.md'), ['[0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)']);
+});
+
+test('memory promotion entry file checks for work first and ends when none waits (ADR 0055)', () => {
+  const file = 'docs/routines/memory-promotion.md';
+  assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
+  const headings = tokens(file).filter((t, i, all) => t.type === 'inline' && i > 0 && all[i - 1].type === 'heading_open' && all[i - 1].tag === 'h2').map(t => t.content);
+  assert.equal(headings[0], 'Start check');
+  includes(prose(section(file, 'Start check')), ['Memory promotion: nothing waiting', 'NOT REACHED', '`on-hold`', '`<n> agent-checks`']);
+  for (const href of links(tokens(file)).filter(h => !h.startsWith('http'))) {
+    assert.ok(fs.existsSync(path.join(root, path.dirname(file), href.split('#')[0])), `broken link ${href}`);
+  }
+});
+
+test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)', () => {
+  const curation = 'docs/routines/memory-curation.md';
+  includes(prose(section(curation, 'The trigger')), ['`CRON_TZ=America/New_York 43 8 * * *`', 'made by the owner on the Routines page']);
+  const modes = prose(section(curation, 'Full and light runs'));
+  includes(modes, ['**full run**', '**light run**', '`Run: full` or `Run: light`', '`date -u +%u` is 1']);
+  includes(prose(section(curation, '5. Summary')), ['`Run: full` or `Run: light`']);
 });

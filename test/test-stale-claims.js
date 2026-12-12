@@ -7,7 +7,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 
 const mod = require("../scripts/stale-claims.js");
 
@@ -191,9 +193,67 @@ test("owners come from SYNC_OWNERS or --owners, never a default", () => {
   assert.throws(() => mod.parseArgs(["--now", "nope"], { SYNC_OWNERS: "a" }), /not a date/);
 });
 
+test("a missing dependency says to run npm ci, and any other failure names only its type", () => {
+  const missing = Object.assign(new Error("Cannot find module 'yaml'"), { code: "MODULE_NOT_FOUND" });
+  assert.match(mod.failureLine(missing), /^stale-claims: failed \(a dependency is not installed: run `npm ci`/);
+  assert.equal(mod.failureLine(Object.assign(new Error("secret body"), { status: 1 })), "stale-claims: failed (Error, exit 1)");
+});
+
+test("a checkout without node_modules exits 1 naming npm ci (every fresh cloud session, until 2026-12-11)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stale-claims-bare-"));
+  try {
+    fs.mkdirSync(path.join(dir, "scripts"));
+    fs.copyFileSync(path.join(ROOT, "scripts", "stale-claims.js"), path.join(dir, "scripts", "stale-claims.js"));
+    const env = { PATH: process.env.PATH, SYNC_OWNERS: "example-owner", NODE_PATH: "" };
+    const out = spawnSync(process.execPath, [path.join(dir, "scripts", "stale-claims.js")], { env, encoding: "utf8" });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /run `npm ci` in this repo's checkout/);
+    assert.equal(out.stdout, "");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the fleet worker and the issue worker docs name the script", () => {
   for (const doc of ["docs/routines/fleet-worker.md", "docs/reference/agent-issue-worker.md"]) {
     const text = fs.readFileSync(path.join(ROOT, doc), "utf8");
     assert.ok(text.includes("scripts/stale-claims.js"), `${doc} must name scripts/stale-claims.js`);
   }
+});
+
+test("an unreadable repo does not stop the run: its issue is an unreadable row and the rest are handled", () => {
+  const { gh: base, calls } = fakeGh();
+  const gh = (args) => {
+    const target = args.find((a) => a.startsWith("repos/") || a === "search/issues");
+    if (target === "search/issues") {
+      return JSON.stringify([{ items: [
+        { repository_url: "https://api.github.com/repos/example-owner/locked", number: 5, title: "t", labels: [{ name: "agent-working" }] },
+        { repository_url: `https://api.github.com/repos/${REPO}`, number: 120, title: "t", labels: [{ name: "agent-working" }] },
+      ] }]);
+    }
+    if (target.startsWith("repos/example-owner/locked/")) {
+      const e = new Error("gh: HTTP 403 with a body that must not be echoed");
+      e.status = 1;
+      throw e;
+    }
+    return base(args);
+  };
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets", "locked"]), now: NOW, apply: true });
+  const rows = Object.fromEntries(out.issues.map((i) => [`${i.repo}#${i.number}`, i]));
+  assert.equal(rows["example-owner/locked#5"].action, "unreadable");
+  assert.equal(rows["example-owner/locked#5"].applied, false);
+  assert.ok(!rows["example-owner/locked#5"].reason.includes("403"), "never echo the error message");
+  assert.deepEqual([rows[`${REPO}#120`].action, rows[`${REPO}#120`].applied], ["requeue", true]);
+  assert.equal(writes(calls).length, 3);
+});
+
+test("a failed write marks the row and the run goes on", () => {
+  const { gh: base } = fakeGh();
+  const gh = (args) => {
+    if (args.includes("DELETE")) { const e = new Error("boom"); e.status = 1; throw e; }
+    return base(args);
+  };
+  const out = mod.run({ gh, owners: ["example-owner"], fleet: new Set(["widgets"]), now: NOW, apply: true });
+  assert.equal(out.issues[0].applied, false);
+  assert.equal(out.issues[0].error, "write failed (Error, exit 1)");
 });
