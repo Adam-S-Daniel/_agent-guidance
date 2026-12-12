@@ -245,7 +245,9 @@ Never treat it as "no proposals".
 **Already handled.** Each filed item carries the line `Lesson: <id>` in its
 issue body (step 4). Before taking a proposal, search the target repo's
 issues, open and closed, for that line:
-`GET /search/issues?q=repo:<owner>/<repo>+in:body+"Lesson: <id>"`. A hit
+`GET /search/issues?q=repo:<owner>/<repo>+is:issue+in:body+"Lesson: <id>"`
+(`is:issue` is required: without it the search API answers 422, which reads
+as an unanswered search and would skip every proposal on every run). A hit
 means it was filed before: skip it. An unanswered search is not a miss;
 skip the proposal this run.
 
