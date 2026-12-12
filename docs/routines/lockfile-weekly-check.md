@@ -20,7 +20,7 @@ routine does the work that issue asks for, up to a pull request.
   America/New_York. Model: Opus 5.5, set explicitly on the task, never left
   to a default: the run reviews an upstream release diff for changes that
   could fail a lockfile. Push notifications on. Connectors: the GitHub
-  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 20
+  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 18
   lockfile repos listed in [Scope](#scope).
 - **Prompt, exactly:**
 
@@ -31,11 +31,10 @@ routine does the work that issue asks for, up to a pull request.
 
 The lockfile repos are every fleet repo, under both owners, whose
 `.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
-plus verify-actions-lock itself. On 2026-12-01 there were 20:
+plus verify-actions-lock itself. On 2026-12-12 there were 18:
 
 - `Adam-S-Daniel/verify-actions-lock`
 - `Adam-S-Daniel/_agent-guidance`
-- `Adam-S-Daniel/4A`
 - `Adam-S-Daniel/acsi-kit`
 - `Adam-S-Daniel/adam-agentskills`
 - `Adam-S-Daniel/adam-agentskills-private`
@@ -45,7 +44,6 @@ plus verify-actions-lock itself. On 2026-12-01 there were 20:
 - `Adam-S-Daniel/jc`
 - `Adam-S-Daniel/repo-settings`
 - `Adam-S-Daniel/rss-inator`
-- `Adam-S-Daniel/scratch-claude-001`
 - `Adam-S-Daniel/scratch-jules-001`
 - `Adam-S-Daniel/security-alerts`
 - `Adam-S-Daniel/skills-evals`
