@@ -228,21 +228,10 @@ skills_bootstrap:
         Runs the skill-propagation probes. Installing the bundle into its
         sessions contaminates the instrument it exists to be.
 
-    - repo: scratch-claude-001
-      reason: >-
-        The live E1 skill-delivery experiment. Its own .claude/settings.json
-        SessionStart hook already installs the marketplace bundle, and
-        E1-HOOK-RESULT.md / E1-CLOUD-RESULT.md are its readings; a second
-        installing hook confounds exactly what it measures. Same class as
-        skills-evals, not the scratch class its name suggests.
-
     # Dormant: no human commit since 2026-03 — everything after that is the
     # AGENTS.md sync bot. Nobody opens a session there, so the bundle would
     # cost always-on context in sessions that never happen. Adoption is a
     # per-repo decision precisely so this stays a choice and not a default.
-    - repo: 4A
-      reason: >-
-        Dormant since 2026-03; no session happens there to spend the context.
     - repo: jc
       reason: >-
         Dormant since 2024-10, though it does carry a page and a deploy
@@ -446,11 +435,9 @@ cron_coverage:
     # still receive the AGENTS.md sync, which is a different and cheaper thing.
     # If one ever grows a cron somebody depends on, that is the moment it stops
     # being scratch — move it, don't special-case it.
-    - scratch-claude-001
     - scratch-jules-001
     - squarespacetemp
     - jc
-    - 4A
     # NOT scratch — the skills_bootstrap block above records it as a live
     # portfolio site, and leaving it filed under "nothing here anyone is
     # operating" would make one key of this file contradict the other. It is
