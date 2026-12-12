@@ -650,4 +650,7 @@ test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)
   const modes = prose(section(curation, 'Full and light runs'));
   includes(modes, ['**full run**', '**light run**', '`Run: full` or `Run: light`', '`date -u +%u` is 1']);
   includes(prose(section(curation, '5. Summary')), ['`Run: full` or `Run: light`']);
+  // A held guidance issue stays open for weeks; it must not stop the repo's
+  // other promotions (on 2026-12-12 it held back 29 candidates).
+  includes(prose(section(curation, '4. File promotions')), ['**A held issue does not count.**', 'never makes a run skip the repo', 'a repo never has two held issues']);
 });
