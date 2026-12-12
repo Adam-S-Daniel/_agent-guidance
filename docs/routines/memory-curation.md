@@ -300,7 +300,8 @@ or a file that only that project reads:
   the experiment. File the `agents-md/base.md` items in their issue without
   `agent-ready`, add the line `Held until the guidance experiment ends
   (<experiment folder>)`, and name the issue in the summary for the owner.
-  Other homes are filed as usual.
+  Other homes are filed as usual: step 4 does not count the held issue as
+  the repo's open one.
 
 ### 4. File promotions
 
@@ -341,6 +342,12 @@ a fact whose home file does not hold it yet. For each one:
   repo this run: the items stay in memory, so the next run finds them again.
   With daily runs and the Memory promotion task closing issues within a day
   or two, a skipped repo's items are filed on a later day.
+  **A held issue does not count.** An open issue that carries step 3c's
+  `Held until the guidance experiment ends` line and no `agent-ready` label
+  can stay open for weeks, so it never makes a run skip the repo: the
+  repo's other items are filed in an issue of their own. Its own kind waits,
+  though: while it is open, new `agents-md/base.md` items stay in memory, so
+  a repo never has two held issues.
 - **The issue.** REST `POST /repos/{owner}/{repo}/issues` with
   `"labels": ["agent-ready"]`. Title
   `Memory promotion <YYYY-MM-DD>: <n> facts for <file>` (or `for <n> files`).

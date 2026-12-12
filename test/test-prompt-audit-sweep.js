@@ -619,7 +619,10 @@ test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
   // Its daily time falls inside the weekly guidance merge window, or a
   // promotion that edits the fleet guidance would never have a run that may
   // merge it.
-  const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(trigger.slice(trigger.indexOf('Memory promotion task settings')));
+  const settings = trigger.slice(trigger.indexOf('Memory promotion task settings'), trigger.indexOf('Why a schedule of its own'));
+  // The task has no connector attached: the spec must say what the task holds.
+  includes(settings, ['Connectors: none.']);
+  const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(settings);
   assert.ok(cron, 'the Memory promotion schedule is not a daily CRON_TZ line');
   const window = YAML.parse(read('scripts/base-md-merge-window.yml'));
   const at = `${cron[3].padStart(2, '0')}:${cron[2].padStart(2, '0')}`;
@@ -647,4 +650,7 @@ test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)
   const modes = prose(section(curation, 'Full and light runs'));
   includes(modes, ['**full run**', '**light run**', '`Run: full` or `Run: light`', '`date -u +%u` is 1']);
   includes(prose(section(curation, '5. Summary')), ['`Run: full` or `Run: light`']);
+  // A held guidance issue stays open for weeks; it must not stop the repo's
+  // other promotions (on 2026-12-12 it held back 29 candidates).
+  includes(prose(section(curation, '4. File promotions')), ['**A held issue does not count.**', 'never makes a run skip the repo', 'a repo never has two held issues']);
 });

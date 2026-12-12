@@ -311,9 +311,10 @@ no merge.
   `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies to it (owner decision
   2026-12-11, [ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
   Fresh session per fire. Environment: `My Whitelist`. Model: Sonnet 5.5, set
-  explicitly. Push notifications on, email off. Connectors: the GitHub
-  connector only. Repos: those under `cron_coverage.fleet`, as for the Loop
-  worker.
+  explicitly. Push notifications on, email off. Connectors: none. The
+  session's own GitHub access (`gh api`) covers the attached repos; the first
+  run, on 2026-12-12, read all of them that way. Repos: those under
+  `cron_coverage.fleet`, as for the Loop worker.
 
   **Why a schedule of its own and not a fire from the workflow.** Whether a
   promotion is waiting can only be read with a credential that sees the
