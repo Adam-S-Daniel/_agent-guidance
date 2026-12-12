@@ -30,6 +30,25 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-12 — 2.1.346 through 2.1.346
+
+- **Checked:** 2026-12-12T02:06Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.346](https://github.com/anthropics/claude-code/releases/tag/v2.1.346), published 2026-12-11T19:54Z
+- **Window:** v2.1.346 (published 2026-12-11T19:54Z), the first stable release after v2.1.345: 1 release, 83 bullets (the 1 in group 1 is indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.346` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200) for its publish time.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` b0522a7, `acsi-kit` bd15999, `adam-agentskills` d9bdeed, `adam-agentskills-private` 73094f3, `adamdaniel.ai` 65b79f9, `ai-usage-dashboard` 4f449a2, `aws-estate` 9d3b994, `claude-memory-map` 4da5cf1, `claude-plan-usage-estimator` 64aca11, `claude-platform` 7b4315b, `cms-platform` 50d6c2e, `fastmail-actions` 74b5393, `jodidaniel.com` fcf7754 (owner `jodidaniel`), `repo-settings` 69c30d7, `rss-inator` 8f71a96, `security-alerts` 0343c5d, `skills-evals` 4114eec, `verify-actions-lock` 6f05bae, `wsl-automation` a89d2fa), and assessed with a fleet grep of those fetches. `aws-estate` joined the list on 2026-12-11 or 2026-12-12 and was attached this run with `add_repo` (read access); it was not in the session's repository list at the start.
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.346](https://github.com/anthropics/claude-code/releases/tag/v2.1.346), published 2026-12-11T19:54Z (bullet 2.1.346/19)
+  > Fixed Claude not getting a folder's `AGENTS.md` after you `/cd` into it, and `InstructionsLoaded` hooks not firing for a subfolder's `AGENTS.md` when Claude reads a file there
+
+**Issues:** [_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) (the trigger issue, filed with no label; step 4a). The bullet changes what loads on a surface the fleet uses (a repo's `AGENTS.md` after `/cd`; each fleet `CLAUDE.md` holds `@AGENTS.md`). No trigger issue was open (_agent-guidance#703 is closed), so this run files one (step 4a).
+
+**Prompt-audit sweep:** requested ([_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742); the `prompt-audit-fire.yml` workflow fires it).
+
+No other group met the name-the-surface bar. Considered and dropped: auto mode checking Claude's edits to scripts that `PreToolUse` and `PermissionRequest` hooks run (2.1.346/53; no fleet file documents the old behavior, and the fleet's hooks are not edited by an auto-mode session as a documented step); the sandbox keeping Claude Code's own program read-only and starting the system `bwrap` and `socat` (2.1.346/57 and /61; `skills-evals`' `harness/run_eval.py` names no sandbox setting, its workflows install a pinned CLI outside any sandbox, and `acsi-kit`'s manifest and `adam-agentskills`' `scripts/cloud-env-setup.sh` only install `bubblewrap` and `socat`); `claude -p` exiting 1 when a skill's prompt cannot be built (2.1.346/54; no fleet script relies on exit 0 there); `claude mcp get` hiding secrets and background MCP results over 50,000 characters going to a file (no fleet file reads either); the OpenTelemetry additions (`OTEL_LOG_SYSTEM_PROMPTS`, span fields, `cc_entrypoint`; no fleet file sets an `OTEL_` variable, and `_agent-guidance` ADR 0037 defers the export); the longer `timeout` fix, `/code-review` in a shallow clone and `claude plugin eval` login fixes (no fleet claim names them); cloud-session network-block wording (no fleet claim); and the self-hosted runner, VS Code, Windows, macOS, Bedrock, Vertex and Remote Control notes (nothing in the fleet names them).
+
 ### 2026-12-11 — 2.1.345 through 2.1.345
 
 - **Checked:** 2026-12-11T02:25Z, [release log](https://github.com/anthropics/claude-code/releases)
