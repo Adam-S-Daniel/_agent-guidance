@@ -30,6 +30,16 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-12 — 0.176.1 through 0.177.3
+
+- **Checked:** 2026-12-12T02:06Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.177.3](https://github.com/openai/codex/releases/tag/rust-v0.177.3), published 2026-12-11T23:26Z
+- **Window:** 0.176.1 (2026-12-11T04:46Z), 0.177.1 (2026-12-11T05:52Z) and 0.177.3 (2026-12-11T23:26Z), the first stable releases after 0.177.0: 3 stable releases. 0.176.1 and 0.177.1 have no notes (only a link to the full changelog); 0.177.3 has 2 bullets (0.177.3/0 and 0.177.3/1). 0.177.2 has no tag on the list pages and is skipped as a gap. Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 and 2 and the tag pages. Page 1 holds `rust-v0.177.3` (marked Latest), `rust-v0.177.1`, `rust-v0.177.0` (the previous entry's last version) and `rust-v0.176.1`, none of them marked Pre-release; the three tag pages returned HTTP 200 and carry no Pre-release label.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` b0522a7, `acsi-kit` bd15999, `adam-agentskills` d9bdeed, `adam-agentskills-private` 73094f3, `adamdaniel.ai` 65b79f9, `ai-usage-dashboard` 4f449a2, `aws-estate` 9d3b994, `claude-memory-map` 4da5cf1, `claude-plan-usage-estimator` 64aca11, `claude-platform` 7b4315b, `cms-platform` 50d6c2e, `fastmail-actions` 74b5393, `jodidaniel.com` fcf7754 (owner `jodidaniel`), `repo-settings` 69c30d7, `rss-inator` 8f71a96, `security-alerts` 0343c5d, `skills-evals` 4114eec, `verify-actions-lock` 6f05bae, `wsl-automation` a89d2fa), and assessed with a fleet grep of those fetches. `aws-estate` joined the list on 2026-12-11 or 2026-12-12 and was attached this run with `add_repo` (read access); it was not in the session's repository list at the start.
+
+No group met the name-the-surface bar. The notes cover the default model in Codex's bundled catalog (GPT-6.3 Astra, 0.177.3/0) and hiding unsupported reasoning options on Bedrock and Vertex AI (0.177.3/1). Considered and dropped: no fleet file names a Codex default model or its bundled catalog (a fleet grep for model names found none for Codex), and none uses Codex on Bedrock or Vertex AI. 0.176.1 and 0.177.1 have no notes. The open Codex `/import` discrepancy is untouched by these releases.
+
 ### 2026-12-11 — 0.176.0 through 0.177.0
 
 - **Checked:** 2026-12-11T02:25Z, [release log](https://github.com/openai/codex/releases)
