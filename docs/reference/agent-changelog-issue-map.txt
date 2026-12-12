@@ -51,3 +51,4 @@ claude-code/2026-12-09/1 Adam-S-Daniel/_agent-guidance#703
 codex/2026-12-09/1 Adam-S-Daniel/wsl-automation#147
 claude-code/2026-12-10/1 Adam-S-Daniel/wsl-automation#151
 codex/2026-12-11/1 Adam-S-Daniel/_agent-guidance#729
+claude-code/2026-12-12/1 Adam-S-Daniel/_agent-guidance#742
