@@ -30,6 +30,16 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-13 — 0.177.4 through 0.177.4
+
+- **Checked:** 2026-12-13T02:10Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4), published 2026-12-12T21:59Z
+- **Window:** 0.177.4 (2026-12-12T21:59Z), the first stable release after 0.177.3: 1 stable release. It has no notes (only a link to the full changelog). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list page 1 and the tag page. Page 1 holds `rust-v0.177.4`, `rust-v0.177.3` (the previous entry's last version), `rust-v0.177.1` and `rust-v0.176.1`, none of them marked Pre-release; the tag page returned HTTP 200 and carries no Pre-release label.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 51cef8b, `acsi-kit` b666e21, `adam-agentskills` 3c6133c, `adam-agentskills-private` ba1e1c8, `adamdaniel.ai` df6dbfe, `ai-usage-dashboard` 5f1e691, `aws-estate` 9d3b994, `claude-memory-map` 5a0aafc, `claude-plan-usage-estimator` af20cd8, `claude-platform` 7b4315b, `cms-platform` 6462201, `fastmail-actions` 74b5393, `jodidaniel.com` a467d44 (owner `jodidaniel`), `repo-settings` 528cff6, `rss-inator` 0df5b3a, `security-alerts` 8da961b, `skills-evals` fa252fc, `verify-actions-lock` 9b620a3, `wsl-automation` a25222c). `aws-estate` and `claude-platform` were attached this run with `add_repo` (read access).
+
+No group: 0.177.4 has no notes, so there is nothing to index or triage. The open Codex `/import` discrepancy is untouched by this release.
+
 ### 2026-12-12 — 0.176.1 through 0.177.3
 
 - **Checked:** 2026-12-12T02:06Z, [release log](https://github.com/openai/codex/releases)
