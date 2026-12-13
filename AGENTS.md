@@ -41,7 +41,7 @@ file under `agents-md/sections/`) and regenerate. CI regenerates and diffs it, s
 a stub edit without a regenerated `AGENTS.md` fails the build.
 
 **Fleet guidance merges by automation are batched into one weekly window**
-(Monday noon to 2 PM US Eastern, DST included; bounds only in
+(the bounds are written only in
 `scripts/base-md-merge-window.yml`;
 [ADR 0039](docs/decisions/0039-fleet-guidance-merges-are-batched-into-one-weekly-window.md)).
 skills-evals starts no eval run inside the same window, read from the same file.
