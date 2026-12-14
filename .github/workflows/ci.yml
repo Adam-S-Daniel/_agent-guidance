@@ -92,6 +92,10 @@ jobs:
   suite:
     name: suite ${{ matrix.shard }}
     runs-on: ubuntu-latest
+    # A shard runs about 2 to 3.5 minutes. Without a limit a hung group would
+    # hold the runner, and the required `test` context behind it, for the
+    # 6-hour default. A timed-out shard is not `success`, so `test` goes red.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -212,6 +216,8 @@ jobs:
   # to have to sit ahead of it.
   checks:
     runs-on: ubuntu-latest
+    # Under a minute in practice; same reason as the limit on `suite`.
+    timeout-minutes: 10
     # pull-requests: read for the eval-protection step, which reads the PR's
     # body and file list fresh from the API so a re-run sees an edited body.
     permissions:
@@ -473,6 +479,9 @@ jobs:
     needs: [suite, checks]
     if: always()
     runs-on: ubuntu-latest
+    # A few seconds in practice. The limit counts from this job's own start,
+    # not from the run's, so slow needs cannot use it up.
+    timeout-minutes: 5
     steps:
       - name: Every shard and every check passed
         env:
