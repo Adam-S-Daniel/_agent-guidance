@@ -11,6 +11,10 @@ const NOW = Date.parse("2026-12-14T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const at = (days) => new Date(NOW - days * DAY).toISOString();
 
+// Is `url` one of the listed issues in an email or ledger body? An exact
+// comparison against each list line, not a pattern.
+const listed = (text, url) => text.split("\n").some((l) => l.startsWith(`- ${url} (`));
+
 function issue(n, days, extra = {}) {
   return {
     number: n,
@@ -105,8 +109,8 @@ test("an issue that closes drops off the ledger; a new stale one is emailed alon
   const g = fakeApi({ ...later, ledger: f.ledger() });
   sweep(g);
   assert.equal(g.calls.emails.length, 1);
-  assert.match(g.calls.emails[0].body, /issues\/4/);
-  assert.doesNotMatch(g.calls.emails[0].body, /issues\/1\b/);
+  assert.ok(listed(g.calls.emails[0].body, "https://github.com/x/y/issues/4"));
+  assert.ok(!listed(g.calls.emails[0].body, "https://github.com/x/y/issues/1"));
   assert.deepEqual(H.parseLedger(g.ledger().body).map((r) => r.id).sort(), ["I_node4", "I_node5"]);
 });
 
@@ -119,7 +123,7 @@ test("a private repo is counted, never named, in the email and the ledger", () =
     assert.doesNotMatch(text, /secret-name/);
     assert.match(text, /1 issue in private repositories/);
   }
-  assert.match(email, /https:\/\/github\.com\/x\/y\/issues\/1/);
+  assert.ok(listed(email, "https://github.com/x/y/issues/1"));
 });
 
 test("the log carries counts only", () => {
