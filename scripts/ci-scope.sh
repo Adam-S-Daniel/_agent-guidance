@@ -40,6 +40,33 @@ DATA_FILES=(
     # This script and test/run-tests.sh name the ledger too, as table and
     # fixture; neither reads it.
     "docs/agent-checks-lessons.md|scripts/agent_check_lane.py test/test_agent_check_lane.py scripts/ci-scope.sh test/run-tests.sh|agent_checks"
+
+    # The vendor changelog routine's files. Its pull request touches only these,
+    # most days. Every reader is tested in self_hosted: routine-merge-gate.js
+    # and vendor-changelog-merge.yml by test-routine-merge-gate.js,
+    # discrepancy-alert.js and its workflow by test-discrepancy-alert.js,
+    # live-work.js and stale-claims.js by their own suites.
+    "docs/reference/agent-claude-code.CHANGELOG.md|scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-codex.CHANGELOG.md|scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-changelog-runs.md|scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-changelog-issue-map.txt|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-changelog-issues.md|test/test-on-hold-label.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-changelog-routine.md|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-claude-code.DISCREPANCIES.md|scripts/routine-merge-gate.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-codex.DISCREPANCIES.md|scripts/routine-merge-gate.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-discrepancy-process.md|.github/workflows/vendor-discrepancy-alert.yml scripts/discrepancy-alert.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-issue-worker.md|scripts/live-work.js scripts/stale-claims.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-stale-claims.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+
+    # Routine specs. test-prompt-audit-sweep.js reads them as data
+    # (self_hosted), as do prompt-audit-run.sh and test-fleet-worker-fire.js
+    # (both tested in self_hosted); README.md only links them. fleet-worker.md is left out on
+    # purpose: repos.yml and a delivered template name it, so it stays full
+    # scope.
+    "docs/routines/prompt-audit-sweep.md|.github/workflows/prompt-audit-fire.yml scripts/prompt-audit-run.sh test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/routines/memory-promotion.md|README.md test/test-fleet-worker-fire.js test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/routines/memory-curation.md|README.md scripts/memory_audit.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|memory_audit self_hosted"
+    "docs/routines/fleet-health-audit.md|README.md scripts/guidance-overlap.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/routines/article-lift.md|.github/workflows/article-watch.yml scripts/article_watch.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|article_watch self_hosted"
 )
 
 emit() {
