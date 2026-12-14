@@ -31,36 +31,20 @@ routine does the work that issue asks for, up to a pull request.
 
 The lockfile repos are every fleet repo, under both owners, whose
 `.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
-plus verify-actions-lock itself. On 2026-12-14 there were 20 (the run of
-that day found two the list of 2026-12-12 lacked, `4A` and
-`scratch-claude-001`):
-
-- `Adam-S-Daniel/verify-actions-lock`
-- `Adam-S-Daniel/4A`
-- `Adam-S-Daniel/_agent-guidance`
-- `Adam-S-Daniel/acsi-kit`
-- `Adam-S-Daniel/adam-agentskills`
-- `Adam-S-Daniel/adam-agentskills-private`
-- `Adam-S-Daniel/ai-usage-dashboard`
-- `Adam-S-Daniel/claude-memory-map`
-- `Adam-S-Daniel/fastmail-actions`
-- `Adam-S-Daniel/jc`
-- `Adam-S-Daniel/repo-settings`
-- `Adam-S-Daniel/rss-inator`
-- `Adam-S-Daniel/scratch-claude-001`
-- `Adam-S-Daniel/scratch-jules-001`
-- `Adam-S-Daniel/security-alerts`
-- `Adam-S-Daniel/skills-evals`
-- `Adam-S-Daniel/waiting-feed`
-- `Adam-S-Daniel/wsl-automation`
-- `jodidaniel/scratch-claude-002`
-- `jodidaniel/squarespacetemp`
-
-Each run also checks `repos.yml` on `main` and a live repo listing of both
-owners for a repo that gained or lost a lockfile since, and reports it so
-this list can be updated. Attach each repo with `add_repo` before reading
-it; when that fails, read it anonymously (`git ls-remote`, a shallow clone)
-and say which repos you could not read. Never treat a 404 as "gone".
+plus verify-actions-lock itself. There is no hand-kept list: run
+`SYNC_OWNERS="Adam-S-Daniel jodidaniel" scripts/lockfile-scan.sh` from a
+checkout of `Adam-S-Daniel/_agent-guidance` (origin/main). It derives the
+repos from `repos.yml` and a contents-API probe of each one's `actions.lock`,
+then prints one row per lockfile repo: the pinned verify-actions-lock tag, its
+open lockfile or Dependabot github-actions PRs, and each such head's
+check-run conclusions and combined status. Its last line is
+`Lockfile repos: <n>; NOT REACHED: <names or none>`; exit 2 means a repo was
+not reached, and an `Unreadable (404...)` line names candidates no owner's
+credential could see. A repo it names as NOT REACHED is a finding, never a
+pass, and a 404 is never "gone". Read repos the script could not reach
+anonymously (`git ls-remote`, a shallow clone) and say which you could not
+read. Use its rows for steps 1 and 2 instead of re-reading each repo, and
+attach a repo with `add_repo` only when a step needs to change it.
 
 **A listing that was refused is a finding, not a pass.** If the session
 cannot list an owner's repos (a cloud session may be refused anything
