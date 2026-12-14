@@ -850,5 +850,8 @@ test('the sweep spec starts the driver and copies coverage from the rows', () =>
   assert.ok(section(spec, '2. Audit, read-only').some(t => t.type === 'fence' && t.content.startsWith('scripts/prompt-audit-run.sh --out ')), 'step 2 has no fenced driver command');
   assert.ok(fs.existsSync(driver), 'the driver the spec names is missing');
   includes(prose(section(spec, '1. Inventory each reached repo')), ['`scripts/prompt-audit-run.sh` (step 2) makes this list']);
+  // The probe is a full audit of one repo: paying for it twice is waste.
+  includes(prose(section(spec, '0. Before anything else')), ['Run it with step 2\'s script on that one checkout.', 'do not audit that repo a second time']);
+  includes(audit, ['naming every reached checkout except the one step 0\'s probe already audited']);
   includes(prose(section(spec, '6. Write the run log')), ['the `exit`, `unshare` and `uncovered` values from its step 2 row', 'are copied from `<repo>.uncovered`', 'A private repo gets its `uncovered` count only, never a path']);
 });

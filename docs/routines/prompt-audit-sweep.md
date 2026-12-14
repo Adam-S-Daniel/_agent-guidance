@@ -238,7 +238,10 @@ log moved to a persistent branch creates `persistent/prompt-audit-runs`.
       `BLOCKED: nested claude is not on the subscription (loggedIn=<loggedIn>, apiProvider=<apiProvider>, authMethod=<authMethod>)`.
       `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` must be unset.
    3. A nested `/doctor prompt-audit` (step 2's command) against the
-      smallest reached repo exits 0 with a report.
+      smallest reached repo exits 0 with a report. Run it with step 2's
+      script on that one checkout. A row whose `exit` is `0` is also that
+      repo's step 2 audit: keep its `--out` directory and do not audit
+      that repo a second time.
    4. Whether that report also read the user-level files (`~/.claude/*`).
 
    If 1 to 3 do not all pass, stop:
@@ -268,7 +271,8 @@ hand only for a repo the script did not produce a row for.
 ### 2. Audit, read-only
 
 **Run every reached repo's audit with one command,** from the
-`_agent-guidance` checkout, naming every reached checkout:
+`_agent-guidance` checkout, naming every reached checkout except the one
+step 0's probe already audited:
 
 ```
 scripts/prompt-audit-run.sh --out <a new empty directory under /tmp> <checkout> <checkout> ...
