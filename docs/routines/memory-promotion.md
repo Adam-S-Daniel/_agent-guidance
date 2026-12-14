@@ -45,9 +45,11 @@ is never clean. The run then ends: it reads no other file and makes no write.
 
 Read, in [`fleet-worker.md`](fleet-worker.md), only:
 
+- the opening above the first `##` heading, which states the run order and
+  the same-run rule below;
 - "Three tasks";
 - "Constraints";
-- the PR pass steps its table gives the memory role: "2. Review and merge a
+- the opening of "The PR pass" (how it lists PRs), then the PR pass steps its table gives the memory role: "2. Review and merge a
   narrow instruction fix" (with 2b and 2c), "2d. Review and merge an agent-made
   change or a hook pin bump", "2f. Fix what a review found" and "3. Tell the
   owner which PRs need him";
