@@ -29382,6 +29382,8 @@ wr_wf() {
 '; jobconc='    concurrency: lint
 ' ;;
         no-timeout) timeout='' ;;
+        lint-no-timeout) job='  lint:
+'; timeout='' ;;
         call-tag|call-cms|matrix-conc)
             local ref='example-org/shared/.github/workflows/x.yml@v1' extra=''
             [[ "$v" == call-cms ]] && ref='Adam-S-Daniel/cms-platform/.github/workflows/x.yml@v0.1.221'
@@ -29436,7 +29438,14 @@ JSON
     wr_case "a required check behind pull_request paths" refuse:required-check "$(wr_wf pr-paths)"
     wr_case "a required matrix context behind a workflow concurrency group" refuse:required-check "$(wr_wf matrix-conc)"
     wr_case "a concurrency group on a job no rule requires" pass "$(wr_wf lint-conc)"
-    wr_case "a job with no timeout" "note:job test has no timeout-minutes" "$(wr_wf no-timeout)"
+    wr_case "a job with no timeout" "note:job lint has no timeout-minutes" "$(wr_wf lint-no-timeout)"
+
+    wr_case "a required check with no timeout" pass "$(wr_wf no-timeout)"
+    if [[ "$wr_got" != *"job test has no timeout-minutes"* ]]; then
+        pass "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
+    else
+        fail "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
+    fi
 
     # No branch rules answer: a committed ruleset names the required checks.
     echo '{}' > "$TEST_DIR/wr-api.json"

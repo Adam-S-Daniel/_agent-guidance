@@ -31,7 +31,8 @@
  * required-check rule is not applied, and a NOTE says so.
  *
  * It also reports, never refuses, the audit's other findings on the same
- * files: a job with no `timeout-minutes`, a schedule on minute 0 or 30, and
+ * files: a job with no `timeout-minutes` (unless it produces a required check,
+ * which keeps none on purpose), a schedule on minute 0 or 30, and
  * `continue-on-error`.
  *
  * Managed by _agent-guidance (templates/agent-checks/). The sync overwrites
@@ -259,9 +260,9 @@ function checkWorkflow(file, doc, lock, required) {
     });
 
     // required-check
+    const display = String(job.name !== undefined ? job.name : id);
+    const hits = required ? [...required.set].filter((c) => produces(display, c)) : [];
     if (required) {
-      const display = String(job.name !== undefined ? job.name : id);
-      const hits = [...required.set].filter((c) => produces(display, c));
       if (hits.length) {
         if (job.concurrency !== undefined || doc.concurrency !== undefined) {
           refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has a concurrency group (${job.concurrency !== undefined ? "its own" : "the workflow's"}); a cancelled run can win that context and block the merge for good. Remove the group, or make the triggers of runs that can share a head sha disjoint.`);
@@ -273,7 +274,10 @@ function checkWorkflow(file, doc, lock, required) {
     }
 
     // reported only
-    if (typeof job.uses !== "string" && job["timeout-minutes"] === undefined) {
+    // A required check keeps no limit (the owner's correction on
+    // _agent-guidance#754): a job its limit stops reports cancelled, and a
+    // cancelled required context blocks the merge.
+    if (typeof job.uses !== "string" && job["timeout-minutes"] === undefined && !hits.length) {
       note(`job ${id} has no timeout-minutes, so a hang holds a runner for 6 hours (reported, not refused).`);
     }
     const coe = (job["continue-on-error"] ? 1 : 0) + steps.filter((s) => s["continue-on-error"]).length;
