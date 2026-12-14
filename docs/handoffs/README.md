@@ -19,7 +19,7 @@ not survive; a scratchpad does not survive; a repo file does.
 - Where several tasks share hard-won facts, a `SHARED-CONTEXT.md` so each task
   file stays about its task.
 
-## Two rules that make them worth writing
+## Three rules that make them worth writing
 
 **Date the state and say it was verified, not recalled.** A handoff whose status
 block is written from memory is worse than none: it reads authoritative and sends
@@ -28,6 +28,16 @@ someone to re-do finished work, or to skip a step that never happened.
 **Record the corrections, not just the conclusions.** The claims that turned out
 wrong are the ones a fresh session is most likely to re-derive and act on. Every
 handoff here carries a section for them.
+
+**Say who may merge, in the owner's words.** A session working a handoff has no
+person in the room, so its permission check refuses to merge its own pull
+requests: on 2026-12-14 a handoff session had every check green and was refused
+until Adam approved in the chat. If merging without asking is wanted, the owner
+writes that in the handoff or in the prompt that starts the session: which pull
+requests, which merge method, and on what condition (every check green on the
+current head, say). An agent drafting the handoff cannot grant it on the owner's behalf.
+Without that line, the session leaves each pull request green and says in its
+handoff issue that it is ready to merge and waiting on the owner.
 
 ## Index
 
