@@ -211,6 +211,25 @@ log moved to a persistent branch creates `persistent/prompt-audit-runs`.
    4. A rejected push means another run got there first. Fetch again and
       redo the check from the top.
 
+   [`scripts/persistent-log.sh`](../../scripts/persistent-log.sh) does items
+   1, 3 and 4 and the retry in a temporary worktree, so the sweep's own
+   checkout is never touched; items 1 to 4 say what it must do, and the
+   script's tests pin it. Call it as
+
+   ```bash
+   scripts/persistent-log.sh --branch persistent/prompt-audit-runs \
+     --file docs/reference/prompt-audit-runs.md --key "<start time>" \
+     --line "<this run's in progress line>" --create-if-absent \
+     --sync-main merge --precheck '<the item 2 check>'
+   ```
+
+   `--precheck` runs inside the worktree on each try, after the fetch and
+   the merge: it is item 2's check, and exits non-zero for a live
+   `in progress` line. Exit 3 from the script is that stop: print the
+   `BLOCKED: another sweep is in progress (started <time>)` line below. Exit
+   1 is the 3 rejected tries below. Exit 0 prints the pushed sha, already
+   verified with `git merge-base --is-ancestor`.
+
    The push is a fast-forward of the head this run just checked, so an
    accepted push proves nobody else wrote in between. A branch that did not
    exist is created by the push, and a second run creating it at the same
@@ -490,7 +509,9 @@ Exactly one line per run in `prompt-audit-runs.md` on
 at the end or at any stop. Lines are appended in push order. Every later
 write replaces this run's own line the same way as the start: fetch, edit,
 push as a fast-forward (never force), and on a rejected push fetch again and
-redo the edit, up to 3 times. It records:
+redo the edit, up to 3 times; `scripts/persistent-log.sh` (step 0, item 2)
+does this too, with `--key "<start time>"` and the new line as `--line`
+and without `--create-if-absent`. It records:
 
 - the date and start time, and `trigger: <issue link>` or `trigger: manual`;
 - the switches;
@@ -514,7 +535,9 @@ redo the edit, up to 3 times. It records:
 ### 7. Finish
 
 - Write the final result into this run's line (step 6), push it, and run
-  `git merge-base --is-ancestor <sha> origin/persistent/prompt-audit-runs`.
+  `git merge-base --is-ancestor <sha> origin/persistent/prompt-audit-runs`
+  (`scripts/persistent-log.sh` runs it after its push and exits non-zero if
+  it fails).
   A `BLOCKED` stop after the start line does the same with its
   `BLOCKED (<reason>)` result. No pull request is opened, updated or merged.
 - **The trigger issue,** if the fire carried one and this is not a

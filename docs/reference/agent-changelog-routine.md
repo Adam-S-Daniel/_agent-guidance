@@ -299,7 +299,23 @@ reason in its final message and its push notification.
 6. **Record the start before any fetch.** Commit the `in progress`
    run-log line (step 6) and push it to `persistent/vendor-changelog` right
    away, before any fetch or triage work, so an overlapping fire finds it
-   and stops (item 3) instead of duplicating it. Do not open a PR here;
+   and stops (item 3) instead of duplicating it.
+   [`scripts/persistent-log.sh`](../../scripts/persistent-log.sh) does the
+   fetch, the commit of this one file, the fast-forward push, the 3 tries and
+   the `git merge-base --is-ancestor` check, in a temporary worktree:
+
+   ```bash
+   scripts/persistent-log.sh --branch persistent/vendor-changelog \
+     --file docs/reference/agent-changelog-runs.md --key "<run start time>" \
+     --line "<this run's in progress line>" --create-if-absent \
+     --sync-main ff --precheck '<item 3 in-progress check>'
+   ```
+
+   `--sync-main ff` is item 3's fast-forward to `origin/main`; `--precheck`
+   is item 3's "Another run still going" check (exit 3 from the script is
+   that `BLOCKED` stop). If the script exits 1, use item 3's `push_files`
+   route for the same file, which the script does not have.
+   Do not open a PR here;
    step 7 opens one only on a substantive change. If a PR from the branch
    is already open, the push updates it; retitle it
    `Vendor changelog routine: <first unmerged run's date> to <this run's date>`.
@@ -596,7 +612,10 @@ explaining what the lines below it mean. Each line records:
   `PR opened`, `PR updated`, `abandoned (<why>)` (set by a later run,
   step 0 item 3), or `BLOCKED (<reason>)`.
 
-Push this file's update with everything else on the branch. This is the
+Push this file's update with everything else on the branch. A stop
+(BLOCKED, freshness failure) that has nothing else to push replaces the line
+with `scripts/persistent-log.sh` (step 0, item 6), keyed on the run's start
+time, which also verifies the push. This is the
 durable record — "no new releases" belongs here, not only in the session's
 final message.
 
