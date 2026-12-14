@@ -29806,6 +29806,7 @@ TEST_GROUPS=(
     sweep_merge
     sweep_retry
     sweep_cleanup
+    sweep_reuse
     hook_pin
     self_hosted
     codex
@@ -29816,6 +29817,7 @@ TEST_GROUPS=(
     gitattr
     automerge
     agent_checks
+    agent_checks_sync
     guidance_record
 )
 
@@ -29993,6 +29995,10 @@ GROUP_sweep_retry=(
 )
 GROUP_sweep_cleanup=(
     test_bump_sweep_branch_cleanup
+)
+# Split from sweep_cleanup (#757 H2): together they were the second-longest
+# group (78 to 136 s); each group gets its own fresh fixtures.
+GROUP_sweep_reuse=(
     test_bump_branch_reuse_race
 )
 
@@ -30520,10 +30526,16 @@ GROUP_agent_checks=(
     test_agent_checks_dated_phrasing_lock
     test_agent_checks_release_age
     test_self_agent_checks
-    test_privacy_comment_alert
-    test_sync_agent_checks
     test_agent_check_lane_cases
     test_agent_check_lane_module
+)
+# Split from agent_checks (#757 H2), which was the longest group (94 to 144
+# s). The runner and lane tests stay in agent_checks, the group the fleet
+# worker's lesson procedure runs on its own; the sync delivery lane and the
+# privacy alert workflow, about a third of its time, move here.
+GROUP_agent_checks_sync=(
+    test_privacy_comment_alert
+    test_sync_agent_checks
 )
 
 # The guidance-load-record lane: the hook's unit tests use temp HOMEs and a
