@@ -21217,6 +21217,26 @@ test_workflow_timeouts() {
     fi
 }
 
+test_health_escalation() {
+    echo ""
+    echo "=== Test: health audit escalation (node:test suite) ==="
+
+    local out="$TEST_DIR/health-escalation-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-health-escalation.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 12 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "health escalation: node:test suite is green ($pass_n passed)"
+    else
+        fail "health escalation: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 test_workflow_run_expressions() {
     echo ""
     echo "=== Test: no expression inside a workflow run block (node:test suite) ==="
@@ -30613,6 +30633,7 @@ GROUP_self_hosted=(
     test_spec_reading_order
     test_stamped_heads
     test_workflow_timeouts
+    test_health_escalation
     test_live_work
     test_guidance_overlap
     test_language_fit

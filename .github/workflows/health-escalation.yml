@@ -1,0 +1,93 @@
+name: Health audit escalation
+# Daily: email once when a health-audit tracking issue ("Workflow runs are
+# failing (automated health audit)", label `ci`) has been open more than 7
+# days in any repo of either SYNC_OWNERS owner (_agent-guidance#757, owner
+# decision 5). scripts/health-escalation.js has the rules; the ledger issue
+# here (label `health-escalation`) keeps each issue emailed once. The email is
+# off until the owner provides the App it needs: docs/health-escalation.md.
+
+on:
+  schedule:
+    # An odd minute; delivery runs hours late anyway, and nothing here
+    # depends on when a run starts.
+    - cron: "41 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write                # the ledger issue in this repo
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    # A few dozen API reads and at most three writes. Not a required check.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "20"
+
+      # Per-owner read tokens from agents-md-sync, minted as drift-report.yml
+      # mints them and down-scoped to issue reads. A missing installation
+      # costs only that owner: its ledger rows are kept as they were.
+      - name: Mint installation token for Adam-S-Daniel
+        id: token_adam_s_daniel
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: Adam-S-Daniel
+          permission-issues: read
+
+      - name: Mint installation token for jodidaniel
+        id: token_jodidaniel
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: jodidaniel
+          permission-issues: read
+
+      # Opt in: the email needs its own App, installed only on the alert
+      # repo with Actions: read and write. Without both values the sweep
+      # posts a notice and still keeps the ledger.
+      - name: Is the self-alert email set up
+        id: email
+        env:
+          APP_ID: ${{ vars.SELF_ALERT_APP_ID }}
+          HAS_KEY: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint the self-alert token
+        id: alert
+        if: steps.email.outputs.on == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.SELF_ALERT_APP_ID }}
+          private-key: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY }}
+          owner: Adam-S-Daniel
+          repositories: fastmail-actions
+          permission-actions: write
+
+      - name: Run the escalation sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN_ADAM_S_DANIEL: ${{ steps.token_adam_s_daniel.outputs.token }}
+          GH_TOKEN_JODIDANIEL: ${{ steps.token_jodidaniel.outputs.token }}
+          SYNC_OWNERS: "Adam-S-Daniel jodidaniel"
+          LEDGER_REPO: ${{ github.repository }}
+          SELF_ALERT_REPO: Adam-S-Daniel/fastmail-actions
+          SELF_ALERT_TOKEN: ${{ steps.alert.outputs.token }}
+        run: node scripts/health-escalation.js
