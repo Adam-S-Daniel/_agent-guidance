@@ -20,6 +20,11 @@ on:
   workflow_run:
     workflows: ["CI", "agent-checks"]
     types: [completed]
+    # Keeps every other branch's CI and agent-checks completion out of the
+    # concurrency group below, where a no-op run could evict the pending one
+    # that matters. The job `if` stays: it is the fork guard, since a fork's
+    # branch can carry this name.
+    branches: [persistent/vendor-changelog]
   workflow_dispatch:
     inputs:
       pr:

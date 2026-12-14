@@ -20,8 +20,9 @@ routine does the work that issue asks for, up to a pull request.
   America/New_York. Model: Opus 5.5, set explicitly on the task, never left
   to a default: the run reviews an upstream release diff for changes that
   could fail a lockfile. Push notifications on. Connectors: the GitHub
-  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 20
-  lockfile repos listed in [Scope](#scope).
+  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the
+  lockfile repos `scripts/lockfile-scan.sh` reports ([Scope](#scope)): 20 on
+  2026-12-14.
 - **Prompt, exactly:**
 
   > Read and follow `docs/routines/lockfile-weekly-check.md` in
@@ -31,36 +32,24 @@ routine does the work that issue asks for, up to a pull request.
 
 The lockfile repos are every fleet repo, under both owners, whose
 `.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
-plus verify-actions-lock itself. On 2026-12-14 there were 20 (the run of
-that day found two the list of 2026-12-12 lacked, `4A` and
-`scratch-claude-001`):
-
-- `Adam-S-Daniel/verify-actions-lock`
-- `Adam-S-Daniel/4A`
-- `Adam-S-Daniel/_agent-guidance`
-- `Adam-S-Daniel/acsi-kit`
-- `Adam-S-Daniel/adam-agentskills`
-- `Adam-S-Daniel/adam-agentskills-private`
-- `Adam-S-Daniel/ai-usage-dashboard`
-- `Adam-S-Daniel/claude-memory-map`
-- `Adam-S-Daniel/fastmail-actions`
-- `Adam-S-Daniel/jc`
-- `Adam-S-Daniel/repo-settings`
-- `Adam-S-Daniel/rss-inator`
-- `Adam-S-Daniel/scratch-claude-001`
-- `Adam-S-Daniel/scratch-jules-001`
-- `Adam-S-Daniel/security-alerts`
-- `Adam-S-Daniel/skills-evals`
-- `Adam-S-Daniel/waiting-feed`
-- `Adam-S-Daniel/wsl-automation`
-- `jodidaniel/scratch-claude-002`
-- `jodidaniel/squarespacetemp`
-
-Each run also checks `repos.yml` on `main` and a live repo listing of both
-owners for a repo that gained or lost a lockfile since, and reports it so
-this list can be updated. Attach each repo with `add_repo` before reading
-it; when that fails, read it anonymously (`git ls-remote`, a shallow clone)
-and say which repos you could not read. Never treat a 404 as "gone".
+plus verify-actions-lock itself. Run
+`SYNC_OWNERS="Adam-S-Daniel jodidaniel" scripts/lockfile-scan.sh 4A scratch-claude-001` from a
+checkout of `Adam-S-Daniel/_agent-guidance` (origin/main). It derives the
+repos from `repos.yml`, plus the names on its command line, and a
+contents-API probe of each one's `actions.lock`. The command-line names are
+the lockfile repos `repos.yml` does not name (on 2026-12-14, `4A` and
+`scratch-claude-001`); a run that finds another names it in its report, and
+the owner adds it here. The script
+then prints one row per lockfile repo: the pinned verify-actions-lock tag, its
+open lockfile or Dependabot github-actions PRs, and each such head's
+check-run conclusions and combined status. Its last line is
+`Lockfile repos: <n>; NOT REACHED: <names or none>`; exit 2 means a repo was
+not reached, and an `Unreadable (404...)` line names candidates no owner's
+credential could see. A repo it names as NOT REACHED is a finding, never a
+pass, and a 404 is never "gone". Read repos the script could not reach
+anonymously (`git ls-remote`, a shallow clone) and say which you could not
+read. Use its rows for steps 1 and 2 instead of re-reading each repo, and
+attach a repo with `add_repo` only when a step needs to change it.
 
 **A listing that was refused is a finding, not a pass.** If the session
 cannot list an owner's repos (a cloud session may be refused anything

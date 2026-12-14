@@ -81,6 +81,18 @@ test("an empty shard fails", () => {
   assert.ok(r.lines.some((l) => /shard 2 names no groups/.test(l)), r.lines.join("\n"));
 });
 
+test("a shard written out of start order fails and gives the order to write", () => {
+  const r = check(workflow({ shards: ["beta alpha", "gamma delta"] }), CANON);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.lines, ["shard 1 does not list its groups in the order run-tests.sh starts them — write it as: alpha beta"]);
+});
+
+test("start order ignores a name that is not a test group, which is reported on its own", () => {
+  const r = check(workflow({ shards: ["alpha epsilon beta", "gamma delta"] }), CANON);
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.lines, ["shard 1 names epsilon, which is not a test group (run-tests.sh --list-groups)"]);
+});
+
 test("fail-fast left on fails", () => {
   const r = check(workflow({ failFast: true }), CANON);
   assert.equal(r.code, 1);
