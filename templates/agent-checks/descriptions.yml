@@ -22,4 +22,4 @@ checks:
   secret-file: Refuses a file that looks like a secret or credential file, because git history in a public repo is public.
   skill-shell: Refuses a skill line that would run a shell command the moment the skill loads, before anyone reads it.
   staged-index: Refuses a push while staged changes sit in no commit, so a commit a hook refused cannot slip out with the one before it.
-  workflow-rules: In CI, fails a pull request whose workflow runs twice for one push, has no top-level permissions, leaves an action unpinned, puts a ${{ }} expression in a run block, or gives a required check a concurrency group or a paths filter.
+  workflow-rules: In CI, fails a pull request whose workflow runs twice for one push, has no top-level permissions, leaves an action unpinned, puts a ${{ }} expression in a run block, or gives a required check a concurrency group, a time limit or a paths filter.

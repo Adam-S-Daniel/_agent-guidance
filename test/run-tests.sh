@@ -29363,8 +29363,7 @@ wr_wf() {
 ' perms='permissions:
   contents: read
 ' conc='' job='  test:
-' jobconc='' timeout='    timeout-minutes: 5
-' paths='' pin='actions/checkout@v7.0.1' run='echo "$SHA"'
+' jobconc='' timeout='' paths='' pin='actions/checkout@v7.0.1' run='echo "$SHA"'
     case "$v" in
         push-any) push='  push:
 ' ;;
@@ -29380,10 +29379,13 @@ wr_wf() {
 ' ;;
         lint-conc) job='  lint:
 '; jobconc='    concurrency: lint
+'; timeout='    timeout-minutes: 5
 ' ;;
-        no-timeout) timeout='' ;;
+        no-timeout) ;;
+        limited) timeout='    timeout-minutes: 5
+' ;;
         lint-no-timeout) job='  lint:
-'; timeout='' ;;
+' ;;
         call-tag|call-cms|matrix-conc)
             local ref='example-org/shared/.github/workflows/x.yml@v1' extra=''
             [[ "$v" == call-cms ]] && ref='Adam-S-Daniel/cms-platform/.github/workflows/x.yml@v0.1.221'
@@ -29391,7 +29393,7 @@ wr_wf() {
 '
             printf 'name: w\non:\n  pull_request:\n%s%s%sjobs:\n' "$push" "$perms" "$extra"
             if [[ "$v" == matrix-conc ]]; then
-                printf '  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    strategy: {matrix: {os: [linux]}}\n    steps:\n      - run: echo hi\n'
+                printf '  build:\n    runs-on: ubuntu-latest\n    strategy: {matrix: {os: [linux]}}\n    steps:\n      - run: echo hi\n'
             else
                 printf '  call:\n    uses: %s\n' "$ref"
             fi
@@ -29440,6 +29442,7 @@ JSON
     wr_case "a concurrency group on a job no rule requires" pass "$(wr_wf lint-conc)"
     wr_case "a job with no timeout" "note:job lint has no timeout-minutes" "$(wr_wf lint-no-timeout)"
 
+    wr_case "a required check with a time limit" refuse:required-check "$(wr_wf limited)"
     wr_case "a required check with no timeout" pass "$(wr_wf no-timeout)"
     if [[ "$wr_got" != *"job test has no timeout-minutes"* ]]; then
         pass "workflow-rules: a required check with no timeout is not reported (required checks keep none)"

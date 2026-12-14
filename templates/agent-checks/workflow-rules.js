@@ -18,11 +18,13 @@
  *                 it into the script before the shell parses it and echoes the
  *                 rendered command to the log. Pass it through `env:`;
  *   required-check  a job that produces a required status check has a
- *                 `concurrency:` group (its own or the workflow's), or its
- *                 workflow filters `pull_request`, `pull_request_target` or
- *                 `merge_group` with `paths` or `paths-ignore`. A cancelled
- *                 run can win the context, and a skipped one leaves it missing;
- *                 either blocks the merge.
+ *                 `concurrency:` group (its own or the workflow's) or a
+ *                 `timeout-minutes`, or its workflow filters `pull_request`,
+ *                 `pull_request_target` or `merge_group` with `paths` or
+ *                 `paths-ignore`. A cancelled run (a group, or a time limit)
+ *                 can win the context, and a skipped one leaves it missing;
+ *                 either blocks the merge. No time limit on a required check
+ *                 is the owner's ruling on _agent-guidance#754 (decision 4).
  *
  * Required checks are read from the rules in force on the default branch
  * (GET repos/<repo>/rules/branches/<default>, with GH_TOKEN, else
@@ -266,6 +268,9 @@ function checkWorkflow(file, doc, lock, required) {
       if (hits.length) {
         if (job.concurrency !== undefined || doc.concurrency !== undefined) {
           refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has a concurrency group (${job.concurrency !== undefined ? "its own" : "the workflow's"}); a cancelled run can win that context and block the merge for good. Remove the group, or make the triggers of runs that can share a head sha disjoint.`);
+        }
+        if (job["timeout-minutes"] !== undefined) {
+          refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has timeout-minutes: ${job["timeout-minutes"]}; a job its limit stops reports cancelled, and a cancelled required context blocks the merge until someone re-runs it. Required checks keep no time limit; put limits on the jobs it waits on instead.`);
         }
         if (filtered.length) {
           refuse("required-check", `job ${id} produces the required check ${hits.join(", ")}, but ${filtered.join(", ")} filters on paths, so a pull request outside them leaves the check missing and blocks the merge. Keep the trigger broad and gate the steps on an early salient-change step instead.`);
