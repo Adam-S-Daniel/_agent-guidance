@@ -853,6 +853,8 @@ test('the sweep spec starts the driver and copies coverage from the rows', () =>
   // The probe is a full audit of one repo: paying for it twice is waste.
   includes(prose(section(spec, '0. Before anything else')), ['Run it with step 2\'s script on that one checkout.', 'do not audit that repo a second time']);
   includes(audit, ['naming every reached checkout except the one step 0\'s probe already audited']);
+  // check_skills.py exits 2 without its packages; the sweep installs them outside the checkout.
+  includes(audit, ['**Install them first, outside the checkout:**', '-r requirements-dev.txt` from that checkout root', '`PYTHONPATH` set to that directory', 'log `check_skills not run (<reason>)` and never guess its findings']);
   includes(prose(section(spec, '6. Write the run log')), ['the `exit`, `unshare` and `uncovered` values from its step 2 row', 'are copied from `<repo>.uncovered`', 'A private repo gets its `uncovered` count only, never a path']);
 });
 

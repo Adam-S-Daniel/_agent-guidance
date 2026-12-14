@@ -336,7 +336,13 @@ In `adam-agentskills`, also run
 `python3 scripts/check_skills.py --registry adam-agentskills=. --json` from
 its checkout root and take every `advisories` entry whose `rule` is
 `british-spelling` as a finding at its `path:line`. Its exit code does not
-matter here (a missing private sibling registry makes it 1). These are
+matter here (a missing private sibling registry makes it 1), except 2,
+which means its packages are missing. **Install them first, outside the
+checkout:** `python3 -m pip install --target <a new directory under /tmp>
+-r requirements-dev.txt` from that checkout root, then run the script with
+`PYTHONPATH` set to that directory. If the install fails or the script
+exits 2, log `check_skills not run (<reason>)` and never guess its
+findings (on 2026-12-09 it did not run, and the run logged `done`). These are
 wording, so step 3's eval-protected rule holds them while their skill is
 protected and routes them once it is not: the cheapest time to fix a
 spelling in a skill is when its eval evidence is not at stake.
