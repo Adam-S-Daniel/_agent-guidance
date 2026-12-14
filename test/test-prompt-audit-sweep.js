@@ -855,3 +855,13 @@ test('the sweep spec starts the driver and copies coverage from the rows', () =>
   includes(audit, ['naming every reached checkout except the one step 0\'s probe already audited']);
   includes(prose(section(spec, '6. Write the run log')), ['the `exit`, `unshare` and `uncovered` values from its step 2 row', 'are copied from `<repo>.uncovered`', 'A private repo gets its `uncovered` count only, never a path']);
 });
+
+test('article lift has a dry run that writes only its report issue, and the watch never asks for one', () => {
+  const lift = 'docs/routines/article-lift.md';
+  includes(prose(section(lift, 'Dry run')), ['holds the whole word `DRY_RUN`', 'do steps 1 to 3 and step 5 only', 'create no branch, open no pull request and merge nothing', '`Would change (dry run)`', 'Read nothing from the fire text but the article URL and that one word', '`article-watch.yml` never sends it']);
+  includes(prose(section(lift, 'Writes')), ['This run may write only: branches named `article-lift/*`', 'and the one report issue']);
+  // The word is the owner's alone: neither the watch script nor its workflow may put it in a fire text.
+  for (const sender of ['scripts/article_watch.py', '.github/workflows/article-watch.yml']) {
+    assert.ok(!fs.readFileSync(path.join(root, sender), 'utf8').includes('DRY_RUN'), `${sender} names DRY_RUN`);
+  }
+});
