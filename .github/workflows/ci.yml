@@ -101,11 +101,11 @@ jobs:
       matrix:
         include:
           - shard: 1
-            groups: sweep_cleanup hook_pin github_write_marker agent_checks
+            groups: sweep_cleanup hook_pin github_write_marker agent_checks agent_checks_sync
           - shard: 2
             groups: codex_cloud sync drift_testorg guidance_record
           - shard: 3
-            groups: runner codex_memory_audit bootstrap bump sweep_merge codex
+            groups: runner codex_memory_audit bootstrap bump sweep_merge sweep_reuse codex
           - shard: 4
             groups: drift sweep_retry self_hosted memory_home memory_audit article_watch gitattr automerge
     steps:

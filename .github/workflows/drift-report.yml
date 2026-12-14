@@ -12,6 +12,9 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
+    # Runs take about 1.5 minutes (max 4.1 over the last 100). Without a
+    # limit a hung API call would hold the runner for the 6-hour default.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:

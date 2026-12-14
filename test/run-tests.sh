@@ -21093,6 +21093,31 @@ test_lockfile_scan() {
     fi
 }
 
+test_persistent_log() {
+    echo ""
+    echo "=== Test: persistent-log.sh (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "persistent log: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/persistent-log-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-persistent-log.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 10 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "persistent log: node:test suite is green ($pass_n passed)"
+    else
+        fail "persistent log: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 test_worker_preflight() {
     echo ""
     echo "=== Test: worker-preflight.js (node:test suite) ==="
@@ -21135,6 +21160,26 @@ test_stamped_heads() {
         pass "stamped heads: node:test suite is green ($pass_n passed)"
     else
         fail "stamped heads: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=10): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_workflow_timeouts() {
+    echo ""
+    echo "=== Test: workflow job timeouts (node:test suite) ==="
+
+    local out="$TEST_DIR/workflow-timeouts-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-workflow-timeouts.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 4 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 4 ]]; then
+        pass "workflow timeouts: node:test suite is green ($pass_n passed)"
+    else
+        fail "workflow timeouts: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=4): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -29914,6 +29959,7 @@ TEST_GROUPS=(
     sweep_merge
     sweep_retry
     sweep_cleanup
+    sweep_reuse
     hook_pin
     self_hosted
     codex
@@ -29924,6 +29970,7 @@ TEST_GROUPS=(
     gitattr
     automerge
     agent_checks
+    agent_checks_sync
     guidance_record
 )
 
@@ -30101,6 +30148,10 @@ GROUP_sweep_retry=(
 )
 GROUP_sweep_cleanup=(
     test_bump_sweep_branch_cleanup
+)
+# Split from sweep_cleanup (#757 H2): together they were the second-longest
+# group (78 to 136 s); each group gets its own fresh fixtures.
+GROUP_sweep_reuse=(
     test_bump_branch_reuse_race
 )
 
@@ -30157,8 +30208,10 @@ GROUP_self_hosted=(
     test_base_md_merge_window
     test_stale_claims
     test_lockfile_scan
+    test_persistent_log
     test_worker_preflight
     test_stamped_heads
+    test_workflow_timeouts
     test_live_work
     test_guidance_overlap
     test_language_fit
@@ -30631,10 +30684,16 @@ GROUP_agent_checks=(
     test_agent_checks_dated_phrasing_lock
     test_agent_checks_release_age
     test_self_agent_checks
-    test_privacy_comment_alert
-    test_sync_agent_checks
     test_agent_check_lane_cases
     test_agent_check_lane_module
+)
+# Split from agent_checks (#757 H2), which was the longest group (94 to 144
+# s). The runner and lane tests stay in agent_checks, the group the fleet
+# worker's lesson procedure runs on its own; the sync delivery lane and the
+# privacy alert workflow, about a third of its time, move here.
+GROUP_agent_checks_sync=(
+    test_privacy_comment_alert
+    test_sync_agent_checks
 )
 
 # The guidance-load-record lane: the hook's unit tests use temp HOMEs and a
