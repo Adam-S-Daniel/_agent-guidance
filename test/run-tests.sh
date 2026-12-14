@@ -29950,6 +29950,33 @@ test_ci_scope() {
     [[ "$out" == "scope=full run=true " ]] && pass "ci-scope: a git grep error runs everything" \
         || fail "ci-scope: a git grep error runs everything — got '$out'"
 
+    # The push run on main after a merge (issue 754, decision 1) reads the
+    # same range from the event's before and after, and runs everything when
+    # that range is all-zero, unknown or empty.
+    push_case() {   # <label> <want> <before> <after>
+        local got
+        jq -n --arg b "$3" --arg a "$4" '{before:$b, after:$a}' > "$ev"
+        got=$(GITHUB_EVENT_NAME=push GITHUB_EVENT_PATH="$ev" MATRIX_GROUPS="bump" \
+            bash "$REPO_ROOT/scripts/ci-scope.sh" "$dir" | tr '\n' ' ' | sed 's/ $//')
+        [[ "$got" == "$2" ]] && pass "ci-scope (push): $1 -> $2" \
+            || fail "ci-scope (push): $1 -> got '$got', want '$2'"
+    }
+    git -C "$dir" checkout -q "$base"
+    printf 'more\n' >> "$dir/docs/unread.md"
+    git -C "$dir" add -A; git -C "$dir" commit -qm "push: unread doc"
+    local push_doc push_code
+    push_doc=$(git -C "$dir" rev-parse HEAD)
+    printf 'more\n' >> "$dir/scripts/code.py"
+    git -C "$dir" add -A; git -C "$dir" commit -qm "push: code"
+    push_code=$(git -C "$dir" rev-parse HEAD)
+    push_case "a merge of an unread doc skips the shard" "scope=none run=false" "$base" "$push_doc"
+    push_case "a merge of code runs everything" "scope=full run=true" "$push_doc" "$push_code"
+    push_case "an all-zero before (a new branch) runs everything" "scope=full run=true" \
+        0000000000000000000000000000000000000000 "$push_doc"
+    push_case "a before the checkout lacks runs everything" "scope=full run=true" \
+        1111111111111111111111111111111111111111 "$push_doc"
+    push_case "an empty range runs everything" "scope=full run=true" "$push_doc" "$push_doc"
+
     out=$(GITHUB_EVENT_NAME=workflow_dispatch bash "$REPO_ROOT/scripts/ci-scope.sh" "$dir" | tr '\n' ' ')
     [[ "$out" == "scope=full run=true " ]] && pass "ci-scope: a dispatch runs everything" \
         || fail "ci-scope: a dispatch runs everything — got '$out'"

@@ -22,11 +22,9 @@ const REQUIRED = new Map([
   ["agent-checks.yml:agent-checks", "the required `agent-checks` check"],
 ]);
 
-const EXEMPT = new Map([
-  // A kill in the middle of the fleet fan-out needs confirming safe first
-  // (issue 754, row 11), and any change to sync.yml starts a fleet sync.
-  ["sync.yml:sync", "needs a ruling on a mid-fan-out kill"],
-]);
+// Any other job without a limit, with the reason. Empty: sync.yml gained its
+// 45-minute limit once a mid-fan-out kill was confirmed safe (issue 754).
+const EXEMPT = new Map([]);
 
 function jobs() {
   const out = [];
