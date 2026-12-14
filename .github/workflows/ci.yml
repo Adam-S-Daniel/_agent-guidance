@@ -72,11 +72,19 @@ jobs:
   # `success` from either of them, a skipped or cancelled one included.
   #
   # `suite`: one shard per matrix entry, each running the groups it names
-  # through run-tests.sh's TEST_GROUPS_ONLY. The four lists are balanced by
-  # measured per-group seconds, not by count, so the slowest shard sets the
-  # wall clock. A group in no shard would stop running in CI while every
-  # shard stayed green, which is why the "CI shards cover every test group"
-  # step in `checks` fails unless the lists partition
+  # through run-tests.sh's TEST_GROUPS_ONLY. The slowest shard sets the wall
+  # clock, and a shard's time depends on START ORDER as well as on its
+  # groups' seconds: run-tests.sh starts a shard's groups in its own
+  # TEST_GROUPS order (`--list-groups`), four at a time, whatever order the
+  # list here is written in. A long group that comes fifth or later in that
+  # order waits for a slot: `agent_checks`, the longest group, started 45 s
+  # late as the fifth of six and made its shard the slowest. So keep each
+  # shard's long groups among its first four in `--list-groups` order, and
+  # write each list in that order so the line shows the real start order.
+  # Take the seconds from the suite's `Groups` table, not the group count.
+  # A group in no shard would stop running in CI while every shard stayed
+  # green, which is why the "CI shards cover every test group" step in
+  # `checks` fails unless the lists partition
   # `./test/run-tests.sh --list-groups` exactly. Adding a group to
   # run-tests.sh therefore means adding it to one shard here, in the same PR.
   # `fail-fast: false` so one red shard does not cancel the others and hide
@@ -89,13 +97,13 @@ jobs:
       matrix:
         include:
           - shard: 1
-            groups: sweep_cleanup drift_testorg codex runner memory_audit guidance_record article_watch
+            groups: sweep_cleanup hook_pin github_write_marker agent_checks
           - shard: 2
-            groups: bump drift hook_pin memory_home
+            groups: codex_cloud sync drift_testorg guidance_record
           - shard: 3
-            groups: bootstrap self_hosted sweep_merge automerge codex_memory_audit
+            groups: runner codex_memory_audit bootstrap bump sweep_merge codex
           - shard: 4
-            groups: codex_cloud sweep_retry sync gitattr agent_checks github_write_marker
+            groups: drift sweep_retry self_hosted memory_home memory_audit article_watch gitattr automerge
     steps:
       # The same full-history checkout the suite ran on before the split, so
       # no test that reads this repo's own git history sees a different
