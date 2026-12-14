@@ -531,8 +531,16 @@ and without `--create-if-absent`. It records:
 - the issues filed, `updated: <link>`, `still open: <link>, no new findings`,
   or `none (DRY_RUN)`;
 - any `Declined` instruction-shaped text, as one short phrase with no quote;
-- the result: `in progress`, `done`, `abandoned (<why>)` or
-  `BLOCKED (<reason>)`.
+- the result: `in progress`, `done`, `done (degraded: <what>)`,
+  `abandoned (<why>)` or `BLOCKED (<reason>)`. A run that finished is
+  `done (degraded: <what>)` when any of these happened, and plain `done`
+  only when none did: `eval-protected.js` exited non-zero, so every subject
+  was held as protected (step 3); `check_skills` did not run (step 2); a
+  repo's audit failed its one rerun, so its paths are `not audited`; or the
+  driver printed no row for a repo, so its coverage was not counted.
+  `<what>` names each in a few words, separated by `; `, and never contains
+  the words `in progress`. On 2026-12-09 a run whose `eval-protected.js` and
+  `check_skills` both failed logged `done`.
 
 ### 7. Finish
 

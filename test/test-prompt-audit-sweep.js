@@ -886,3 +886,14 @@ test('the eval-protected script runs from a tree with no packages once NODE_PATH
     assert.deepEqual(JSON.parse(installed.stdout), { skills: [], sections: [] });
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('a sweep that finished with a failed helper or uncounted coverage logs done (degraded: ...), never plain done', () => {
+  const log = prose(section(spec, '6. Write the run log'));
+  includes(log, [
+    '`in progress`, `done`, `done (degraded: <what>)`, `abandoned (<why>)` or `BLOCKED (<reason>)`',
+    'plain `done` only when none did',
+    '`eval-protected.js` exited non-zero', '`check_skills` did not run', 'a repo\'s audit failed its one rerun',
+    'the driver printed no row for a repo',
+    'never contains the words `in progress`',
+  ]);
+});
