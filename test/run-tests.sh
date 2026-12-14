@@ -29465,6 +29465,18 @@ JSON
         fail "workflow-rules: with no source of required checks, that rule is skipped and named — exit $wr_rc: $(head -2 <<< "$wr_got")"
     fi
 
+    # A default branch name GitHub would not write never reaches the API: the
+    # fixture answers for it, and still nothing is read.
+    printf '{"/repos/example-org/wr/rules/branches/a%%3Fb": {"status": 200, "body": [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}]}}]}}\n' \
+        > "$TEST_DIR/wr-api.json"
+    wr_run "$repo" "$WR_BASE" "$head" '{"repository":{"default_branch":"a?b"},"pull_request":{"body":"## TLDR\nA change.","user":{"login":"someone"}}}'
+    if [[ $wr_rc -eq 0 && "$wr_got" == *"the required checks could not be read"* ]]; then
+        pass "workflow-rules: a default branch name that is not a branch name is not sent to the API"
+    else
+        fail "workflow-rules: a default branch name that is not a branch name is not sent to the API — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+    echo '{}' > "$TEST_DIR/wr-api.json"
+
     # A push event (the default branch after a merge) does not run it.
     wr_wf no-perms > "$repo/.github/workflows/w.yml"
     ra_commit "$repo" "push"

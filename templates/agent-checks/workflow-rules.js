@@ -184,9 +184,13 @@ async function requiredChecks(head) {
   } catch (e) {
     ev = {};
   }
-  const repo = process.env.GITHUB_REPOSITORY || "";
-  const branch = (ev.repository && ev.repository.default_branch) || "";
-  if (repo && branch) {
+  // Both come from outside this script (the runner's env, the event file), so
+  // each must look like what GitHub writes there before it reaches a URL.
+  const repo = String(process.env.GITHUB_REPOSITORY || "");
+  const branch = String((ev.repository && ev.repository.default_branch) || "");
+  const repoOk = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
+  const branchOk = /^[A-Za-z0-9._\/-]{1,255}$/.test(branch) && !branch.includes("..");
+  if (repoOk && branchOk) {
     const p = `/repos/${repo.split("/").map(encodeURIComponent).join("/")}/rules/branches/${encodeURIComponent(branch)}`;
     const { status, body } = await makeApi()(p);
     if (status === 200 && Array.isArray(body)) return { set: contextsOf(body), from: `the rules on ${branch}` };
