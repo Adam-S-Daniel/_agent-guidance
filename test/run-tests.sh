@@ -21143,6 +21143,31 @@ test_worker_preflight() {
     fi
 }
 
+test_spec_reading_order() {
+    echo ""
+    echo "=== Test: spec-reading-order.js (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/markdown-it" ]]; then
+        fail "spec reading order: node_modules/markdown-it is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/spec-reading-order-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-spec-reading-order.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 12 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 12 ]]; then
+        pass "spec reading order: node:test suite is green ($pass_n passed)"
+    else
+        fail "spec reading order: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=12): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 test_stamped_heads() {
     echo ""
     echo "=== Test: stamped-heads.js (node:test suite) ==="
@@ -30210,6 +30235,7 @@ GROUP_self_hosted=(
     test_lockfile_scan
     test_persistent_log
     test_worker_preflight
+    test_spec_reading_order
     test_stamped_heads
     test_workflow_timeouts
     test_live_work

@@ -1,5 +1,15 @@
 # Routine: the next vendor changelog entry
 
+**Read this first.** This file is over 17 KB, so printing it whole may show
+only a 2 KB preview. Save it
+(`git show origin/main:docs/reference/agent-changelog-routine.md > /tmp/cl.md`),
+list its sections with `grep -n '^##' /tmp/cl.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/cl.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before acting, read in full, in file
+order: the opening above the first `##` heading, then "Constraints", "The
+trigger", "Repos considered", "Switches", "First run", "Each run" and "Known
+traps". **A section not read has not been followed.**
+
 Instructions for a scheduled Claude Code routine that repeats the 2026-09-25
 review for each new batch of Claude Code and Codex releases. Each run:
 

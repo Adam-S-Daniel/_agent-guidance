@@ -1,5 +1,15 @@
 # Issue worker
 
+**Read this first.** This file is over 17 KB, so printing it whole may show
+only a 2 KB preview. Save it
+(`git show origin/main:docs/reference/agent-issue-worker.md > /tmp/iw.md`),
+list its sections with `grep -n '^##' /tmp/iw.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/iw.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before acting, read in full, in file
+order: the opening above the first `##` heading, then "Where it runs",
+"Constraints", "Each run", "Skill removal issues", "Security alert fix issues"
+and "Stale claims". **A section not read has not been followed.**
+
 The issue pass of the cloud [fleet worker](../routines/fleet-worker.md). It
 takes the issues that the agent changelog routine
 ([`agent-changelog-routine.md`](agent-changelog-routine.md)) and the

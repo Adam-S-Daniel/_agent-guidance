@@ -1,5 +1,14 @@
 # Routine: memory curation
 
+**Read this first.** This file is over 17 KB, so printing it whole may show
+only a 2 KB preview. Save it
+(`git show origin/main:docs/routines/memory-curation.md > /tmp/mc.md`), list
+its sections with `grep -n '^##' /tmp/mc.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/mc.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before acting, read in full, in file
+order: the opening above the first `##` heading, then "Constraints", "The
+trigger" and "Each run". **A section not read has not been followed.**
+
 **Fires:** daily, in two places, because memory lives in two places:
 
 - **Project memory.** A claude.ai scheduled task created from a project
