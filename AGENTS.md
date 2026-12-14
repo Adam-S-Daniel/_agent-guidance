@@ -116,7 +116,10 @@ as passing. **Adding a test group means adding it to one shard** in `ci.yml`'s
 `suite` matrix, in the same PR: the "CI shards cover every test group" step
 (`scripts/check-ci-shards.js`) fails unless the shards' lists name every group
 from `./test/run-tests.sh --list-groups` exactly once. Balance shards by the
-per-group seconds in the suite's `Groups` table, not by count.
+per-group seconds in the suite's `Groups` table, not by count. Write each list
+in `--list-groups` order (the same step fails otherwise) and keep a shard's
+long groups among its first four in that order: the runner starts a shard's
+groups in that order, four at a time, whatever order the list is written in.
 
 **Running the suite outside CI needs mikefarah `yq` v4 first on `PATH`**, at
 the `YQ_VERSION` `ci.yml` pins. Cloud images ship the Python `yq` at
