@@ -654,3 +654,192 @@ test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)
   // other promotions (on 2026-12-12 it held back 29 candidates).
   includes(prose(section(curation, '4. File promotions')), ['**A held issue does not count.**', 'never makes a run skip the repo', 'a repo never has two held issues']);
 });
+
+// ── scripts/prompt-audit-run.sh: step 1's inventory and step 2's nested audit ──
+//
+// Fixture repos in a temp directory, with a stub `claude`, `unshare` and
+// `xargs` first on PATH. No real audit, no network, no signal. The expected
+// argv comes from the spec's own fence, split into words by bash, so the
+// spec and the script cannot drift apart.
+const driver = path.join(root, 'scripts/prompt-audit-run.sh');
+function fencedAudit() {
+  const audit = section(spec, '2. Audit, read-only');
+  const command = audit.filter(t => t.type === 'fence').map(t => t.content).find(c => c.includes('claude -p "/doctor prompt-audit'));
+  assert.ok(command, 'no fenced nested audit command');
+  const split = spawnSync('bash', ['-c', `set -- ${command}\nprintf '%s\\0' "$@"`], { encoding: 'utf8' });
+  assert.equal(split.status, 0, split.stderr);
+  const words = split.stdout.split('\0').slice(0, -1);
+  const dashes = words.indexOf('--');
+  assert.equal(words[0], 'unshare', 'the fence no longer starts with unshare');
+  assert.equal(words[dashes + 1], 'claude', 'the fence no longer runs claude after --');
+  assert.equal(words[dashes + 2], '-p');
+  return { namespace: words.slice(1, dashes), flags: words.slice(dashes + 4) };
+}
+const fixtureFiles = {
+  // Root and nested CLAUDE.md: the stub report cites only the nested one.
+  alpha: ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE.md', '.claude/skills/demo/SKILL.md', '.claude/agents/helper.md',
+    '.claude/commands/group/run.md', '.claude/rules/style.md', 'README.md', 'agents-md/base.md',
+    'node_modules/pkg/AGENTS.md', 'vendor/lib/SKILL.md', '.claude/agents/notes.txt'],
+  '_agent-guidance': ['AGENTS.md', 'agents-md/base.md', 'agents-md/sections/one.md', 'agents-md/stub.md'],
+  empty: ['README.md'],
+  fails: ['AGENTS.md'],
+};
+const alphaPaths = ['.claude/agents/helper.md', '.claude/commands/group/run.md', '.claude/rules/style.md',
+  '.claude/skills/demo/SKILL.md', 'AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE.md'];
+function runDriver(names, { env = {}, args } = {}) {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-driver-test-')));
+  try {
+    const bin = path.join(temp, 'bin');
+    const out = path.join(temp, 'out');
+    const log = path.join(temp, 'calls.jsonl');
+    fs.mkdirSync(bin);
+    const gitEnv = { PATH: process.env.PATH, HOME: temp, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.com',
+      GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.com' };
+    const dirs = names.map(name => {
+      const dir = path.join(temp, 'repos', name);
+      for (const file of fixtureFiles[name]) {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, file), `fixture ${file}\n`);
+      }
+      for (const git of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'fixture']]) {
+        const made = spawnSync('git', ['-C', dir, ...git], { encoding: 'utf8', env: gitEnv });
+        assert.equal(made.status, 0, made.stderr);
+      }
+      return dir;
+    });
+    // The stub report cites every path it was given except a root CLAUDE.md.
+    fs.writeFileSync(path.join(bin, 'claude'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const repo = path.basename(process.cwd());
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ tool: 'claude', repo, cwd: process.cwd(), args }) + '\\n');
+if (repo === 'fails') { process.stderr.write('stub failure\\n'); process.exit(3); }
+const cited = args[args.indexOf('-p') + 1].split(' ').slice(2).filter(p => p !== 'CLAUDE.md');
+process.stdout.write(JSON.stringify({ type: 'result', is_error: process.env.TEST_IS_ERROR === '1', num_turns: 4,
+  total_cost_usd: 0.123456789, modelUsage: { 'claude-sonnet-5-5': {} },
+  result: 'Audit report\\n' + cited.map(p => '- [' + p + ':1] reads fine').join('\\n') }));
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'unshare'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+const dashes = args.indexOf('--');
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ tool: 'unshare', namespace: args.slice(0, dashes), runs: args[dashes + 1] }) + '\\n');
+if (process.env.TEST_UNSHARE === 'refused') { process.stderr.write('unshare: Operation not permitted\\n'); process.exit(1); }
+const child = spawnSync(args[dashes + 1], args.slice(dashes + 2), { stdio: 'inherit' });
+process.exit(child.status === null ? 1 : child.status);
+`, { mode: 0o755 });
+    const realXargs = spawnSync('bash', ['-c', 'command -v xargs'], { encoding: 'utf8' }).stdout.trim();
+    assert.ok(realXargs, 'no xargs on PATH');
+    fs.writeFileSync(path.join(bin, 'xargs'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ tool: 'xargs', args }) + '\\n');
+const child = spawnSync(${JSON.stringify(realXargs)}, args, { stdio: 'inherit' });
+process.exit(child.status === null ? 1 : child.status);
+`, { mode: 0o755 });
+    const result = spawnSync('bash', args || [driver, '--out', out, ...dirs], { encoding: 'utf8', env: {
+      PATH: [bin, process.env.PATH].join(path.delimiter), HOME: temp, TEST_LOG: log,
+      GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env } });
+    const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+    const lines = result.stdout.split('\n').filter(Boolean).map(l => l.split('\t'));
+    const header = lines[0] || [];
+    const rows = lines.slice(1).map(cells => Object.fromEntries(header.map((h, i) => [h, cells[i]])));
+    const file = name => (fs.existsSync(path.join(out, name)) ? fs.readFileSync(path.join(out, name), 'utf8') : null);
+    const kept = Object.fromEntries(names.flatMap(n => ['json', 'paths', 'uncovered', 'stderr'].map(ext => [`${n}.${ext}`, file(`${n}.${ext}`)])));
+    return { result, calls, header, rows, kept, dirs, audits: calls.filter(c => c.tool === 'claude') };
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+}
+const driverHeader = ['repo', 'sha', 'exit', 'unshare', 'model', 'turns', 'cost_usd', 'paths', 'uncovered'];
+
+test('the sweep driver runs the spec\'s fenced audit once per repo and counts the paths the report missed', () => {
+  const { namespace, flags } = fencedAudit();
+  const { result, audits, calls, header, rows, kept, dirs } = runDriver(['alpha', '_agent-guidance', 'empty']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(header, driverHeader);
+  assert.deepEqual(rows.map(r => r.repo), ['alpha', '_agent-guidance', 'empty'], 'rows are not in argument order');
+  // One nested run per repo with instruction files, from its checkout root,
+  // with exactly the fence's arguments.
+  assert.deepEqual(audits.map(a => a.repo).sort(), ['_agent-guidance', 'alpha']);
+  const alpha = audits.find(a => a.repo === 'alpha');
+  assert.equal(alpha.cwd, dirs[0]);
+  assert.deepEqual(alpha.args, ['-p', `/doctor prompt-audit ${alphaPaths.join(' ')}`, ...flags]);
+  const wrapped = calls.filter(c => c.tool === 'unshare' && c.runs === 'claude');
+  assert.equal(wrapped.length, 2, 'each audit runs inside the PID namespace');
+  for (const call of wrapped) assert.deepEqual(call.namespace, namespace);
+  // Step 1's list: tracked instruction files only, base.md only in _agent-guidance.
+  assert.equal(kept['alpha.paths'], alphaPaths.join('\n') + '\n');
+  assert.equal(kept['_agent-guidance.paths'], 'AGENTS.md\nagents-md/base.md\nagents-md/sections/one.md\n');
+  // The report cites docs/CLAUDE.md, which must not stand in for the root CLAUDE.md.
+  assert.match(rows[0].sha, /^[0-9a-f]{7,}$/);
+  assert.deepEqual({ ...rows[0], sha: '' }, { repo: 'alpha', sha: '', exit: '0', unshare: 'yes', model: 'claude-sonnet-5-5', turns: '4', cost_usd: '0.123456789', paths: '7', uncovered: '1' });
+  assert.equal(kept['alpha.uncovered'], 'CLAUDE.md\n');
+  assert.equal(rows[1].paths, '3');
+  assert.equal(rows[1].uncovered, '0');
+  // No instruction files: a row, and no nested run.
+  assert.deepEqual({ ...rows[2], sha: '' }, { repo: 'empty', sha: '', exit: 'skipped', unshare: '-', model: '-', turns: '-', cost_usd: '-', paths: '0', uncovered: '0' });
+  assert.equal(kept['empty.json'], null);
+  // Rows only: no report text and no stderr of a nested run on stdout.
+  assert.ok(!result.stdout.includes('Audit report'), 'the driver printed report text');
+});
+
+test('the sweep driver keeps going past a failed audit and reports it in that repo\'s row', () => {
+  const { result, audits, rows, kept } = runDriver(['fails', 'alpha']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(audits.map(a => a.repo).sort(), ['alpha', 'fails'], 'a failed audit stopped the others, or was retried');
+  assert.deepEqual({ ...rows[0], sha: '' }, { repo: 'fails', sha: '', exit: '3', unshare: 'yes', model: '-', turns: '-', cost_usd: '-', paths: '1', uncovered: '1' });
+  assert.equal(kept['fails.uncovered'], 'AGENTS.md\n', 'a failed audit covered nothing');
+  assert.equal(rows[1].exit, '0');
+  assert.ok(!result.stdout.includes('stub failure') && !result.stderr.includes('stub failure'), 'nested stderr was printed');
+  assert.equal(kept['fails.stderr'], 'stub failure\n');
+  // Exit 0 with is_error in the JSON is not a clean audit.
+  const flagged = runDriver(['alpha'], { env: { TEST_IS_ERROR: '1' } });
+  assert.equal(flagged.result.status, 0, flagged.result.stderr);
+  assert.equal(flagged.rows[0].exit, 'is-error');
+  // A directory that is not a checkout still gets a row.
+  const stray = runDriver(['alpha'], { args: [driver, '--out', path.join(os.tmpdir(), 'sweep-driver-unused'), '/nonexistent/example-checkout'] });
+  try {
+    assert.equal(stray.result.status, 0, stray.result.stderr);
+    assert.equal(stray.rows[0].exit, 'not-a-checkout');
+    assert.equal(stray.audits.length, 0);
+  } finally { fs.rmSync(path.join(os.tmpdir(), 'sweep-driver-unused'), { recursive: true, force: true }); }
+});
+
+test('the sweep driver runs without the PID namespace when the sandbox refuses it, and says so', () => {
+  const { flags } = fencedAudit();
+  const { result, audits, rows } = runDriver(['alpha'], { env: { TEST_UNSHARE: 'refused' } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(audits.length, 1, 'the audit ran once, not once per attempt');
+  assert.deepEqual(audits[0].args.slice(2), flags);
+  assert.equal(rows[0].unshare, 'no');
+  assert.equal(rows[0].exit, '0');
+});
+
+test('the sweep driver runs three audits at a time by default and rejects arguments it cannot use', () => {
+  const jobs = run => run.calls.filter(c => c.tool === 'xargs').map(c => c.args[c.args.indexOf('-P') + 1]);
+  assert.deepEqual(jobs(runDriver(['alpha', 'empty'])), ['3']);
+  assert.deepEqual(jobs(runDriver(['alpha', 'empty'], { env: { PROMPT_AUDIT_JOBS: '1' } })), ['1']);
+  for (const bad of [{ env: { PROMPT_AUDIT_JOBS: '0' } }, { env: { PROMPT_AUDIT_JOBS: 'many' } }, { args: [driver] }, { args: [driver, '--out', os.tmpdir()] }]) {
+    const refused = runDriver(['alpha'], bad);
+    assert.equal(refused.result.status, 2, `accepted ${JSON.stringify(bad)}`);
+    assert.equal(refused.audits.length, 0);
+    assert.equal(refused.result.stdout, '');
+  }
+  // The script sends no signal and starts no background job (a lexical check
+  // of its own text: comments aside, neither word appears as a command).
+  const code = fs.readFileSync(driver, 'utf8').split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
+  for (const word of ['kill', 'timeout', 'pkill', 'wait']) assert.ok(!new RegExp(`(^|[\\s;&|(])${word}(\\s|$)`, 'm').test(code), `the driver calls ${word}`);
+});
+
+test('the sweep spec starts the driver and copies coverage from the rows', () => {
+  const audit = prose(section(spec, '2. Audit, read-only'));
+  includes(audit, ['**Run every reached repo\'s audit with one command,**', 'three at a time', '(`PROMPT_AUDIT_JOBS`, default 3)', 'is rerun **once, alone**', 'Never run a third.', 'never prints `<repo>.stderr`', 'run the command below for that repo yourself', 'copy both, do not recount from memory of the report']);
+  assert.ok(section(spec, '2. Audit, read-only').some(t => t.type === 'fence' && t.content.startsWith('scripts/prompt-audit-run.sh --out ')), 'step 2 has no fenced driver command');
+  assert.ok(fs.existsSync(driver), 'the driver the spec names is missing');
+  includes(prose(section(spec, '1. Inventory each reached repo')), ['`scripts/prompt-audit-run.sh` (step 2) makes this list']);
+  includes(prose(section(spec, '6. Write the run log')), ['the `exit`, `unshare` and `uncovered` values from its step 2 row', 'are copied from `<repo>.uncovered`', 'A private repo gets its `uncovered` count only, never a path']);
+});

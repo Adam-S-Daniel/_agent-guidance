@@ -261,8 +261,43 @@ path, from the checkout:
 For a consumer's `AGENTS.md`, note the line where `## Repo-specific
 additions` starts: everything above it is the managed block (step 3).
 
+`scripts/prompt-audit-run.sh` (step 2) makes this list for each checkout
+from `git ls-files` and writes it to `<out>/<repo>.paths`. List the files by
+hand only for a repo the script did not produce a row for.
+
 ### 2. Audit, read-only
 
+**Run every reached repo's audit with one command,** from the
+`_agent-guidance` checkout, naming every reached checkout:
+
+```
+scripts/prompt-audit-run.sh --out <a new empty directory> <checkout> <checkout> ...
+```
+
+The script does step 1's inventory for each checkout and runs the nested
+audit command below from each checkout root, three at a time
+(`PROMPT_AUDIT_JOBS`, default 3), so the audits no longer wait on one
+another. It prints one tab-separated row per repo under a header row
+(`repo`, `sha`, `exit`, `unshare`, `model`, `turns`, `cost_usd`, `paths`,
+`uncovered`) and writes, in the directory named by `--out`, each nested
+run's JSON to `<repo>.json`, the inventory to `<repo>.paths`, and the
+inventory paths the report never cites to `<repo>.uncovered`. Read the rows
+first, then each `<repo>.json`'s `result` for the findings. The script
+never prints a report, and never prints `<repo>.stderr`, which can name
+the account: do not print it either.
+
+- A row whose `exit` is `skipped` had no instruction files and no nested
+  run: the repo is `reached <sha>` with 0 findings.
+- A row whose `exit` is anything but `0` or `skipped` is rerun **once,
+  alone**: the same script, that one checkout, a second new directory. If
+  the rerun fails too, every path in that repo's `<repo>.paths` is
+  `not audited`, with the `exit` value as the reason. Never run a third.
+- `unshare` is `no` when the sandbox refused the PID namespace and the
+  script ran the audit without it: log that.
+- If the script is missing, exits non-zero or prints no row for a repo, run
+  the command below for that repo yourself, as before the script existed.
+
+The command the script runs, and the one to run by hand when it cannot.
 Per repo, from its checkout root, with the explicit file list from step 1:
 
 ```
@@ -284,7 +319,12 @@ basis is unverified (step 0, item 3), and the log says which value it ran on.
 
 Coverage: every step 1 path the report neither cites nor lists as read is
 `not audited` in the run log. Never call a repo clean when a path went
-unaudited.
+unaudited. The row's `uncovered` column counts those paths and
+`<repo>.uncovered` lists them: copy both, do not recount from memory of the
+report. The script counts a path as cited only when the report names it as
+a whole path (bare, after `./`, or under the checkout root), so a path the
+report names another way can appear in the list: keep it listed and say
+how the report named it.
 
 In `adam-agentskills`, also run
 `python3 scripts/check_skills.py --registry adam-agentskills=. --json` from
@@ -441,6 +481,10 @@ redo the edit, up to 3 times. It records:
   `NOT REACHED (<reason>)`. A private repo gets `private, reached` and its
   finding count, or `private, NOT REACHED`, and nothing more (**Private
   repos**);
+- for each audited repo, the `exit`, `unshare` and `uncovered` values from
+  its step 2 row, and whether it took the rerun. The `not audited` paths
+  are copied from `<repo>.uncovered`. A private repo gets its `uncovered`
+  count only, never a path;
 - the issues filed, `updated: <link>`, `still open: <link>, no new findings`,
   or `none (DRY_RUN)`;
 - any `Declined` instruction-shaped text, as one short phrase with no quote;
