@@ -21113,6 +21113,26 @@ test_stamped_heads() {
     fi
 }
 
+test_workflow_timeouts() {
+    echo ""
+    echo "=== Test: workflow job timeouts (node:test suite) ==="
+
+    local out="$TEST_DIR/workflow-timeouts-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-workflow-timeouts.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 4 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 4 ]]; then
+        pass "workflow timeouts: node:test suite is green ($pass_n passed)"
+    else
+        fail "workflow timeouts: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=4): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 test_workflow_run_expressions() {
     echo ""
     echo "=== Test: no expression inside a workflow run block (node:test suite) ==="
@@ -30139,6 +30159,7 @@ GROUP_self_hosted=(
     test_stale_claims
     test_lockfile_scan
     test_stamped_heads
+    test_workflow_timeouts
     test_live_work
     test_guidance_overlap
     test_language_fit

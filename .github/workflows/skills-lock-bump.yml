@@ -107,6 +107,9 @@ permissions:
 jobs:
   bump:
     runs-on: ubuntu-latest
+    # Runs take about 1 minute (max 3.4 over the last 100). Without a limit
+    # a hung fetch would hold the runner for the 6-hour default.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
 
