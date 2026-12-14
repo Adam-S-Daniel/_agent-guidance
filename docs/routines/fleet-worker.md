@@ -1,5 +1,25 @@
 # Routine: fleet worker
 
+**Read this first.** This file is over 85 KB, and a cloud session shows a
+command's output past its cap as a 2 KB preview, so printing the file whole
+shows only this opening. Save it
+(`git show origin/main:docs/routines/fleet-worker.md > /tmp/fw.md`), list its
+sections with `grep -n '^##' /tmp/fw.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/fw.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before listing a single issue or PR,
+read in full, in file order: the opening above the first `##` heading, then
+"Three tasks", "Constraints", "The trigger", "The PR pass", "The issue pass",
+"The lesson-check pass" and "Summary". Two exceptions, both decided by the table in
+"Three tasks": within "The PR pass", read its opening and only the numbered
+steps the table gives this run's role; and read "The lesson-check pass" only
+when the table gives it to this run's role. A run with no role reads everything.
+The memory role reads [`memory-promotion.md`](memory-promotion.md) first, and
+that file says what it reads here. The 2026-12-14 14:33 UTC maintenance run
+read slices by its own judgment and never reached "The issue pass" or
+"Summary": it ran no `npm ci` and no `stale-claims.js`, wrote its `Issues:`
+line in the wrong form, and still counted as a success. **A section not read
+has not been followed.**
+
 **Fires:** from
 [`fleet-worker-fire.yml`](../../.github/workflows/fleet-worker-fire.yml), which
 calls the API triggers of two claude.ai scheduled tasks in Adam's account

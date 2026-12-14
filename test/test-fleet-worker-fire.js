@@ -600,3 +600,62 @@ test('Send the fire does not run when the deciding step says fire=false', () => 
   assert.equal(curl.length, 0);
   assert.equal(sendStep().if, "steps.decide.outputs.fire == 'true'");
 });
+
+// ── What the fired run reads: docs/routines/fleet-worker.md ─────────────────
+//
+// A cloud session shows a tool output past its cap as a 2 KB preview, and this
+// spec is over 85 KB, so a run that prints it whole sees only the opening.
+// The 2026-12-14 14:33 UTC maintenance run then read slices by its own
+// judgment, never reached "The issue pass" or "Summary", and still counted as
+// a success. So the reading order has to sit inside the first 2,000 bytes and
+// name every section. The `##` headings come from a real markdown parse
+// (markdown-it, through scripts/lib/markdown-sections.js), never a line scan:
+// a `## ` inside a fenced block is not a section.
+
+const { extractHeadings } = require('../scripts/lib/markdown-sections.js');
+
+const SPEC = 'docs/routines/fleet-worker.md';
+const PREVIEW_BYTES = 2000;
+const FIRES = '**Fires:**';
+const spec = () => fs.readFileSync(path.join(root, SPEC), 'utf8');
+const specHeadings = () => extractHeadings(spec(), SPEC);
+const flat = text => text.replace(/\s+/g, ' ').trim();
+// The reading order is everything between the title line and the paragraph
+// that starts `**Fires:**`.
+const readFirst = () => {
+  const src = spec();
+  const start = src.indexOf('\n') + 1;
+  const end = src.indexOf(FIRES);
+  assert.ok(src.startsWith('# '), `${SPEC} starts with its title`);
+  assert.ok(end > start, `${SPEC} has a ${FIRES} paragraph below its title`);
+  return flat(src.slice(start, end));
+};
+const specSection = name => {
+  const found = specHeadings().find(h => h.heading === name);
+  assert.ok(found, `${SPEC} has a "${name}" section`);
+  return flat(spec().split('\n').slice(found.startLine, found.endLine).join('\n'));
+};
+
+test('the spec opens with its reading order, inside the 2 KB a cloud session is shown', () => {
+  const src = spec();
+  const block = readFirst();
+  assert.ok(block.startsWith('**Read this first.**'), 'the reading order sits directly under the title');
+  const firesAt = Buffer.byteLength(src.slice(0, src.indexOf(FIRES)), 'utf8');
+  assert.ok(firesAt < PREVIEW_BYTES, `${FIRES} starts at byte ${firesAt}: the reading order must end inside the first ${PREVIEW_BYTES}`);
+  assert.ok(Buffer.byteLength(block, 'utf8') < 1800, 'the reading order stays under 1,800 bytes');
+  for (const phrase of [
+    '> /tmp/fw.md', "`grep -n '^##' /tmp/fw.md`", 'Before listing a single issue or PR, read in full, in file order',
+    '[`memory-promotion.md`](memory-promotion.md) first', 'A run with no role reads everything.',
+    'A section not read has not been followed.',
+  ]) assert.ok(block.includes(phrase), `missing: ${phrase}`);
+});
+
+test('the reading order names every ## section of the spec, in file order, and none that is not there', () => {
+  const headings = specHeadings().map(h => h.heading);
+  assert.ok(headings.length >= 7, `expected the spec's sections, got ${headings.length}`);
+  // The block quotes section names, and nothing else, in double quotes.
+  const named = [...readFirst().matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  for (const h of headings) assert.ok(named.includes(h), `the reading order must name "${h}"`);
+  for (const n of named) assert.ok(headings.includes(n), `the reading order names "${n}", which is not a ## heading of ${SPEC}`);
+  assert.deepEqual([...new Set(named)], headings, 'first mentions follow the file order');
+});
