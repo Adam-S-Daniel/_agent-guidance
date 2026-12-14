@@ -173,9 +173,12 @@ jobs:
           GH_TOKEN_ADAM_S_DANIEL: ${{ steps.token_adam_s_daniel.outputs.token }}
           GH_TOKEN_JODIDANIEL: ${{ steps.token_jodidaniel.outputs.token }}
           SYNC_OWNERS: "Adam-S-Daniel jodidaniel"
+          # Through env, not `${{ }}` in the script: GitHub renders an
+          # expression into the command it echoes. Empty on a push run.
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           chmod +x scripts/sync.sh scripts/build-agents-md.sh
-          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+          if [[ "${DRY_RUN:-}" == "true" ]]; then
             ./scripts/sync.sh --dry-run
           else
             ./scripts/sync.sh
