@@ -72,9 +72,11 @@ permissions:
 # the same agents-md-sync/update branches; the loser got "cannot lock ref" and
 # "fetch first" and its fallback PRs failed, turning the run red with an
 # already-current fleet. Sync is not a required check, so a group is safe here.
-# cancel-in-progress stays false: a run that is writing PRs is never cut off
-# midway; a newer one waits for it (only the latest pending run is kept,
-# which still syncs the newest main).
+# cancel-in-progress stays false: a newer run never cuts off one that is
+# writing; it waits for it (only the latest pending run is kept, which still
+# syncs the newest main). The job's own time limit below can cut one off, and
+# that is safe: every repo's next step is decided from its remote state, so
+# the next run finishes what a killed one left (issue 754, decision 4).
 concurrency:
   group: sync-agents-md
   cancel-in-progress: false
@@ -82,6 +84,9 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # About 3 times the longest job of the last 100 runs (13.4 min; median
+    # 1.9 min). A hang would otherwise hold the sync group for 6 hours.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
 
