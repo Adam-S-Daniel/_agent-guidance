@@ -589,6 +589,10 @@ test("merge workflow triggers on CI and agent-checks completion plus manual disp
   assert.deepEqual(Object.keys(on).sort(), ["workflow_dispatch", "workflow_run"]);
   assert.deepEqual(on.workflow_run.workflows, ["CI", "agent-checks"]);
   assert.deepEqual(on.workflow_run.types, ["completed"]);
+  // Only the routine's branch: without the filter every CI and agent-checks
+  // completion in the repo starts a run that takes the concurrency group
+  // before the job `if` can skip it, and can evict the pending relevant run.
+  assert.deepEqual(on.workflow_run.branches, ["persistent/vendor-changelog"]);
   // The names must be real workflows, or the trigger never fires.
   const wfDir = path.dirname(MERGE_WORKFLOW);
   const names = fs
