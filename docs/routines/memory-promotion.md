@@ -34,18 +34,22 @@ An issue or PR labeled `on-hold` is not waiting.
 
 When nothing is waiting, the run's whole output is one line:
 
-`Memory promotion: nothing waiting (<n> repos read)`
+`Memory promotion: nothing waiting (<n> of <m> repos read)`
 
-If a repo could not be read, append `; NOT REACHED: <repos>`. An unread repo
+`<m>` is the count of names under `cron_coverage.fleet`, never the count of
+the session's attached repos: a fleet repo the task does not attach is unread,
+not absent. If a repo could not be read, append `; NOT REACHED: <repos>`. An unread repo
 is never clean. The run then ends: it reads no other file and makes no write.
 
 ## When work is waiting
 
 Read, in [`fleet-worker.md`](fleet-worker.md), only:
 
+- the opening above the first `##` heading, which states the run order and
+  the same-run rule below;
 - "Three tasks";
 - "Constraints";
-- the PR pass steps its table gives the memory role: "2. Review and merge a
+- the opening of "The PR pass" (how it lists PRs), then the PR pass steps its table gives the memory role: "2. Review and merge a
   narrow instruction fix" (with 2b and 2c), "2d. Review and merge an agent-made
   change or a hook pin bump", "2f. Fix what a review found" and "3. Tell the
   owner which PRs need him";
@@ -66,7 +70,8 @@ Memory promotion run, and its review and merge come on the run after that. A
 PR that changes the fleet guidance merges only inside the weekly window
 (`fleet-worker.md`, step 2b), which the Monday run falls in.
 
-The summary has the `Issues:` line and no `Lessons:` line.
+The summary has the `Repos:` line and the `Issues:` line, and no `Lessons:`
+line.
 
 ## Cost and measurement
 
