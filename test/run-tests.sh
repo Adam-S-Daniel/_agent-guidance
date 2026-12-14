@@ -21073,6 +21073,26 @@ test_stale_claims() {
     fi
 }
 
+test_lockfile_scan() {
+    echo ""
+    echo "=== Test: lockfile-scan.sh (node:test suite) ==="
+
+    local out="$TEST_DIR/lockfile-scan-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-lockfile-scan.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 6 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 7 ]]; then
+        pass "lockfile scan: node:test suite is green ($pass_n passed)"
+    else
+        fail "lockfile scan: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=7): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 test_persistent_log() {
     echo ""
     echo "=== Test: persistent-log.sh (node:test suite) ==="
@@ -21115,6 +21135,26 @@ test_stamped_heads() {
         pass "stamped heads: node:test suite is green ($pass_n passed)"
     else
         fail "stamped heads: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=10): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_workflow_run_expressions() {
+    echo ""
+    echo "=== Test: no expression inside a workflow run block (node:test suite) ==="
+
+    local out="$TEST_DIR/workflow-run-expressions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-workflow-run-expressions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 3 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 3 ]]; then
+        pass "workflow run expressions: node:test suite is green ($pass_n passed)"
+    else
+        fail "workflow run expressions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=3): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21534,11 +21574,11 @@ test_check_ci_shards() {
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
 
-    # 16 is the suite's actual count; a deleted test fails here.
-    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 16 ]]; then
+    # 18 is the suite's actual count; a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 18 ]]; then
         pass "ci shards: node:test suite is green ($pass_n passed)"
     else
-        fail "ci shards: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=16): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "ci shards: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=18): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 
     local facts="$TEST_DIR/check-ci-shards-step.txt"
@@ -29615,6 +29655,15 @@ test_ci_scope() {
     printf 'see read-by-code.md\n' > "$dir/scripts/reader.sh"
     printf 'p = "docs/agent-checks-lessons.md"\n' > "$dir/scripts/agent_check_lane.py"
     printf 'x = 1\n' > "$dir/scripts/code.py"
+    # A vendor changelog file and two routine specs, with their real readers'
+    # names, for the DATA_FILES rows added for #757 H4.
+    mkdir -p "$dir/docs/reference" "$dir/docs/routines"
+    printf '# log\n' > "$dir/docs/reference/agent-codex.CHANGELOG.md"
+    printf '# curation\n' > "$dir/docs/routines/memory-curation.md"
+    printf '# worker\n' > "$dir/docs/routines/fleet-worker.md"
+    printf 'read("agent-codex.CHANGELOG.md")\n' > "$dir/scripts/routine-merge-gate.js"
+    printf 'p = "memory-curation.md"\n' > "$dir/scripts/memory_audit.py"
+    printf 'spec: fleet-worker.md\n' > "$dir/repos.yml"
     git -C "$dir" add -A; git -C "$dir" commit -qm base
     base=$(git -C "$dir" rev-parse HEAD)
 
@@ -29650,6 +29699,19 @@ test_ci_scope() {
     scope_case "the adoption kit runs everything" "scope=full run=true" "bump" \
         docs/reference/adopt-the-whole-system/kit.md
     scope_case "an empty diff runs everything" "scope=full run=true" "bump"
+    scope_case "a vendor changelog file runs only self_hosted" \
+        "scope=self_hosted run=true" "drift sweep_retry self_hosted" docs/reference/agent-codex.CHANGELOG.md
+    scope_case "a vendor changelog file skips a shard without self_hosted" \
+        "scope=self_hosted run=false" "runner bump" docs/reference/agent-codex.CHANGELOG.md
+    scope_case "a routine spec runs each group that tests a reader" \
+        "scope=memory_audit self_hosted run=true" "memory_audit" docs/routines/memory-curation.md
+    scope_case "a changelog file and a routine spec take the union" \
+        "scope=memory_audit self_hosted run=false" "bump" \
+        docs/reference/agent-codex.CHANGELOG.md docs/routines/memory-curation.md
+    scope_case "a routine spec with no DATA_FILES row that a file reads runs everything" \
+        "scope=full run=true" "bump" docs/routines/fleet-worker.md
+    scope_case "a mapped doc beside an unmapped read doc runs everything" \
+        "scope=full run=true" "bump" docs/reference/agent-codex.CHANGELOG.md docs/routines/fleet-worker.md
 
     # A reader the table does not list puts the ledger back to full scope.
     git -C "$dir" checkout -q "$base"
@@ -29694,6 +29756,27 @@ test_ci_scope() {
     [[ "$readers" == "scripts/agent_check_lane.py scripts/ci-scope.sh test/run-tests.sh test/test_agent_check_lane.py " ]] \
         && pass "ci-scope: the ledger's readers match DATA_FILES" \
         || fail "ci-scope: the ledger's readers match DATA_FILES — found '$readers'"
+
+    # Every row of the real table: the doc exists, and every file outside docs/
+    # that names it is one of the row's allowed readers, so the shortcut is
+    # live and each group named is a real test group. A new reader puts that
+    # doc back to full scope (safe, only slower); this check says so.
+    local row path allowed covers g known bad_rows=""
+    # Without TEST_GROUPS_ONLY, which a shard sets and which narrows the list.
+    known=" $(env -u TEST_GROUPS_ONLY "$REPO_ROOT/test/run-tests.sh" --list-groups | tr '\n' ' ') "
+    while IFS= read -r row; do
+        IFS='|' read -r path allowed covers <<<"$row"
+        [[ -f "$REPO_ROOT/$path" ]] || { bad_rows+=" $path(missing)"; continue; }
+        while IFS= read -r r; do
+            [[ -z "$r" || " $allowed " == *" $r "* ]] || bad_rows+=" $path(reader $r)"
+        done < <(git -C "$REPO_ROOT" grep -lF -e "${path##*/}" -- . ':(exclude)docs/')
+        for g in $covers; do [[ "$known" == *" $g "* ]] || bad_rows+=" $path(group $g)"; done
+    done < <(sed -n 's/^    "\(docs\/[^"]*\)"$/\1/p' "$REPO_ROOT/scripts/ci-scope.sh")
+    local nrows
+    nrows=$(sed -n 's/^    "\(docs\/[^"]*\)"$/\1/p' "$REPO_ROOT/scripts/ci-scope.sh" | wc -l)
+    [[ -z "$bad_rows" && "$nrows" -ge 16 ]] \
+        && pass "ci-scope: all $nrows DATA_FILES rows name a real doc, only listed readers and real groups" \
+        || fail "ci-scope: DATA_FILES rows ($nrows, need >= 16) —$bad_rows"
 
     # And ci.yml gates every suite step after the scope step on it. `checks`
     # stays unconditional: its gates are cheap and other tests pin them as always-on.
@@ -30073,11 +30156,13 @@ GROUP_self_hosted=(
     test_routine_merge_gate
     test_base_md_merge_window
     test_stale_claims
+    test_lockfile_scan
     test_persistent_log
     test_stamped_heads
     test_live_work
     test_guidance_overlap
     test_language_fit
+    test_workflow_run_expressions
     test_eval_protected
     test_fleet_guidance_mirror
     test_check_agent_markdown
