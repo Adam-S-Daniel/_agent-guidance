@@ -560,6 +560,9 @@ test('memory curation reads memory-note and guidance-edit lessons every run (ski
 test('eval-protected subjects get correctness findings and fixes only (ADR 0033)', () => {
   const route = prose(section(spec, '3. Route every finding'));
   includes(route, ['On a protected subject, keep a finding only if it is one of these', '`node scripts/eval-protected.js list --explorer <that file>`', '`wrong-command`', '`broken-path`', '`contradiction`', '`safety-gap`', 'files no issue', '`<n> held (eval-protected)`', 'treat every skill and section as protected for this run']);
+  // The 2026-12-09 sweep ran the script with no packages installed: it exited
+  // non-zero, every subject was held, and the run still logged `done`.
+  includes(route, ['**Run `npm ci` in that checkout first:**', 'every subject is held as protected (the 2026-12-09 sweep)']);
   includes(prose(section(spec, '4. Render one issue per repo')), ['`Correctness fix: <skill name or section id> — <class>: <one line>`']);
   const merge = prose(section(worker, '2. Review and merge a narrow instruction fix'));
   includes(merge, ['**The eval-protection gate exits 0**', '`node scripts/eval-protected.js pr', 'Exit 2 is a refusal', 'do not merge, leave the PR as it is, and retry next run', 'all seven items', 'the finding really is of the class it names', 'close the PR without merging', 'gets no `needs-owner` label']);
