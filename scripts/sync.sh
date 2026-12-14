@@ -674,6 +674,125 @@ ac_trigger_patch() {
     fi
 }
 
+# ── agent-checks: a time limit on the delivered workflow's job ──────────────
+# The template bounds its job at AC_TIMEOUT_MINUTES (about 3 times the longest
+# of 300 measured runs, 33 s; issue 757 H8), so a hung step cannot hold a
+# runner for GitHub's 6-hour default. An existing copy gets the same one line,
+# right after its job's runs-on:. Same approach as the trigger patch: the shape
+# is read with yq, the edit is lexical, and yq then proves nothing but that
+# key was added, or the bytes are restored. A job that already has a limit
+# keeps it, whatever its value. Like every workflow edit, it is proposed by
+# pull request (ADR 0056).
+AC_TIMEOUT_MINUTES=2
+AC_TIMEOUT_JOB='.jobs[] | select(.steps != null and ([.steps[] | select(.run != null and (.run | test("\\.githooks/agent-checks ci")))] | length) > 0)'
+
+# ac_timeout_status <workflow> — prints current, missing-timeout, n/a (a thin
+# caller: the reusable workflow it calls owns the job), or "skipped: <why>".
+ac_timeout_status() {
+    local wf="$1" got
+    got=$(yq "[$AC_TIMEOUT_JOB] | length" "$wf" 2>/dev/null) || { echo "skipped: yq could not parse it"; return 0; }
+    if [[ "$got" == 0 ]]; then
+        got=$(yq '[.jobs[] | select(.uses != null and .steps == null)] | length' "$wf" 2>/dev/null) || got=""
+        if [[ -n "$got" && "$got" != 0 ]]; then echo "n/a"; return 0; fi
+        got=0
+    fi
+    [[ "$got" == 1 ]] || { echo "skipped: it has no single job running .githooks/agent-checks ci"; return 0; }
+    got=$(yq "$AC_TIMEOUT_JOB | has(\"timeout-minutes\")" "$wf" 2>/dev/null) || got=""
+    case "$got" in
+        true) echo current ;;
+        false) echo missing-timeout ;;
+        *) echo "skipped: yq could not read that job" ;;
+    esac
+}
+
+# The lexical edit ac_timeout_patch makes, run by python3 with the workflow
+# and the minutes: `timeout-minutes: <n>` inserted right after the one
+# `runs-on:` line of the job that holds the runner's `run:` line, at that
+# line's indent. Anything else prints why and exits 1, writing nothing.
+AC_TIMEOUT_EDIT_PY=""
+IFS= read -r -d '' AC_TIMEOUT_EDIT_PY <<'EDIT_PY' || true
+import re
+import sys
+
+path, minutes = sys.argv[1], sys.argv[2]
+
+
+def stop(why):
+    print(why)
+    sys.exit(1)
+
+
+def indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def content(line):
+    return line.strip() and not line.lstrip().startswith("#")
+
+
+with open(path, "rb") as fh:
+    lines = fh.read().decode("utf-8").splitlines(keepends=True)
+runs = [i for i, line in enumerate(lines)
+        if re.match(r"[ ]+(- )?run:[ \t]+.*\.githooks/agent-checks ci(\s|$)", line)]
+if len(runs) != 1:
+    stop("it has no single `run:` line running .githooks/agent-checks ci")
+top = [i for i, line in enumerate(lines) if re.fullmatch(r"jobs:[ \t]*(#.*)?\r?\n?", line)]
+if len(top) != 1:
+    stop("it has no single top-level `jobs:` line")
+end = top[0] + 1
+while end < len(lines) and (not content(lines[end]) or indent(lines[end]) > 0):
+    end += 1
+body = [i for i in range(top[0] + 1, end) if content(lines[i])]
+if not body:
+    stop("its jobs: block is empty")
+job_indent = indent(lines[body[0]])
+keys = [i for i in body if indent(lines[i]) == job_indent]
+job = max((i for i in keys if i < runs[0]), default=None)
+if job is None:
+    stop("the runner's run: line is not inside a job")
+job_end = min((i for i in keys if i > job), default=end)
+inner = [i for i in range(job + 1, job_end) if content(lines[i])]
+if not inner:
+    stop("its runner job is empty")
+key_indent = indent(lines[inner[0]])
+ro = [i for i in inner if indent(lines[i]) == key_indent
+      and re.match(r"runs-on:[ \t]*[^\s#|>]", lines[i].lstrip(" "))]
+if len(ro) != 1:
+    stop("its runner job has no single one-line runs-on: to put the limit after")
+at = ro[0]
+eol = "\r\n" if lines[at].endswith("\r\n") else "\n"
+if not lines[at].endswith("\n"):
+    lines[at] += eol
+lines.insert(at + 1, " " * key_indent + "timeout-minutes: " + minutes + eol)
+with open(path, "wb") as fh:
+    fh.write("".join(lines).encode("utf-8"))
+EDIT_PY
+
+# ac_timeout_patch <workflow> — add `timeout-minutes` to the runner job of a
+# workflow ac_timeout_status called missing-timeout. Prints "patched", or
+# "skipped: <why>" with the file's original bytes put back.
+ac_timeout_patch() {
+    local wf="$1" backup why before after got
+    local norm='del(.jobs[]["timeout-minutes"])'
+    backup=$(mktemp -p "$WORK_DIR") || { echo "skipped: could not create a temp file"; return 0; }
+    cp "$wf" "$backup"
+    before=$(yq -o=json -I0 "$norm" "$wf" 2>/dev/null) || before=""
+    if ! why=$(python3 -c "$AC_TIMEOUT_EDIT_PY" "$wf" "$AC_TIMEOUT_MINUTES" 2>&1); then
+        cp "$backup" "$wf"; rm -f "$backup"
+        echo "skipped: ${why:-the edit failed}"
+        return 0
+    fi
+    after=$(yq -o=json -I0 "$norm" "$wf" 2>/dev/null) || after=""
+    got=$(yq "$AC_TIMEOUT_JOB | .[\"timeout-minutes\"]" "$wf" 2>/dev/null) || got=""
+    if [[ -n "$before" && "$before" == "$after" && "$got" == "$AC_TIMEOUT_MINUTES" ]]; then
+        rm -f "$backup"
+        echo patched
+    else
+        cp "$backup" "$wf"; rm -f "$backup"
+        echo "skipped: after the edit yq did not read the same workflow with timeout-minutes added, so the file was restored"
+    fi
+}
+
 # ── agent-checks: the PRIVACY_DENYLIST secret in the delivered workflow ──────
 # The runner's ci-mode privacy scan (templates/agent-checks/agent-checks) reads
 # the PRIVACY_DENYLIST secret from its environment, and a secret reaches a step
@@ -1791,7 +1910,7 @@ for repo_name in "${REPOS[@]}"; do
     #             current | missing-secret | skipped (a shape not edited) | n/a
     ac_runner_state="n/a"; ac_dated_state="n/a"; ac_wf_state="n/a"; ac_guard_state="n/a"
     ac_reg_state="n/a"; ac_eol_state="n/a"; ac_guard_deliver=false
-    ac_trigger_state="n/a"; ac_secret_state="n/a"; ac_token_state="n/a"
+    ac_trigger_state="n/a"; ac_secret_state="n/a"; ac_token_state="n/a"; ac_timeout_state="n/a"
     if $AGENT_CHECKS_ENABLED; then
         if git check-ignore -q "$AC_RUNNER_REL_PATH" 2>/dev/null; then
             ac_runner_state="skipped"
@@ -1882,14 +2001,22 @@ for repo_name in "${REPOS[@]}"; do
                 log "WARN: $repo_name's $AC_WF_REL_PATH is not patched to pass the job's token (${ac_token_state#skipped: }) — add $AC_TOKEN_LINE to the env of the step that runs the runner by hand."
                 ac_token_state="skipped"
             fi
+            # And a time limit on the job (AC_TIMEOUT_MINUTES), or a hang holds
+            # a runner for GitHub's 6-hour default.
+            ac_timeout_state=$(ac_timeout_status "$AC_WF_REL_PATH")
+            if [[ "$ac_timeout_state" == skipped:* ]]; then
+                log "WARN: $repo_name's $AC_WF_REL_PATH is not patched to bound its job (${ac_timeout_state#skipped: }) — add timeout-minutes: $AC_TIMEOUT_MINUTES to the job that runs the runner by hand."
+                ac_timeout_state="skipped"
+            fi
         fi
-        log "agent-checks: runner=$ac_runner_state dated=$ac_dated_state workflow=$ac_wf_state trigger=$ac_trigger_state guard=$ac_guard_state settings=$ac_reg_state eol=$ac_eol_state secret=$ac_secret_state token=$ac_token_state"
+        log "agent-checks: runner=$ac_runner_state dated=$ac_dated_state workflow=$ac_wf_state trigger=$ac_trigger_state guard=$ac_guard_state settings=$ac_reg_state eol=$ac_eol_state secret=$ac_secret_state token=$ac_token_state timeout=$ac_timeout_state"
     fi
     ac_up_to_date=true
     if [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" \
           || "$ac_dated_state" == "missing" || "$ac_dated_state" == "drifted" \
           || "$ac_wf_state" == "missing" || "$ac_eol_state" == "missing" \
-          || "$ac_trigger_state" == "missing-edited" || "$ac_secret_state" == "missing-secret" || "$ac_token_state" == "missing-secret" ]]; then
+          || "$ac_trigger_state" == "missing-edited" || "$ac_secret_state" == "missing-secret" || "$ac_token_state" == "missing-secret" \
+          || "$ac_timeout_state" == "missing-timeout" ]]; then
         ac_up_to_date=false
     fi
     if $ac_guard_deliver && { [[ "$ac_guard_state" != "current" ]] || [[ "$ac_reg_state" != "registered" ]]; }; then
@@ -2067,6 +2194,8 @@ for repo_name in "${REPOS[@]}"; do
                 && log "[DRY RUN] Would add $AC_SECRET_LINE to the env of the runner step in $AC_WF_REL_PATH (the CI privacy scan reads that secret) $wf_delivery_note"
             [[ "$ac_token_state" == "missing-secret" ]] \
                 && log "[DRY RUN] Would add $AC_TOKEN_LINE to the env of the runner step in $AC_WF_REL_PATH (the action-release-age check reads release dates with it) $wf_delivery_note"
+            [[ "$ac_timeout_state" == "missing-timeout" ]] \
+                && log "[DRY RUN] Would add timeout-minutes: $AC_TIMEOUT_MINUTES to the job that runs the runner in $AC_WF_REL_PATH (a hang would hold a runner for 6 hours) $wf_delivery_note"
             [[ "$ac_eol_state" == "missing" ]] \
                 && log "[DRY RUN] Would append the agent-checks LF line to $GITATTR_REL_PATH $delivery_note"
             if $ac_guard_deliver; then
@@ -2304,6 +2433,7 @@ for repo_name in "${REPOS[@]}"; do
     # ── agent-checks: write ────────────────────────────────────────────
     ac_runner_written=false; ac_dated_written=false; ac_wf_written=false; ac_eol_written=false
     ac_guard_written=false; ac_registered_now=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false
+    ac_timeout_written=false
     if ! $ac_up_to_date; then
         if [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" ]]; then
             mkdir -p "$(dirname "$AC_RUNNER_REL_PATH")"
@@ -2347,6 +2477,14 @@ for repo_name in "${REPOS[@]}"; do
                 log "WARN: $repo_name's $AC_WF_REL_PATH was not patched (${ac_token_result#skipped: }) — add $AC_TOKEN_LINE to the env of the step that runs the runner by hand."
             fi
         fi
+        if [[ "$ac_timeout_state" == "missing-timeout" ]]; then
+            ac_timeout_result=$(ac_timeout_patch "$AC_WF_REL_PATH")
+            if [[ "$ac_timeout_result" == patched ]]; then
+                ac_timeout_written=true
+            else
+                log "WARN: $repo_name's $AC_WF_REL_PATH was not patched (${ac_timeout_result#skipped: }) — add timeout-minutes: $AC_TIMEOUT_MINUTES to the job that runs the runner by hand."
+            fi
+        fi
         if [[ "$ac_eol_state" == "missing" ]]; then
             if ac_eol_result=$(HOOK_EOL_LINE="$AC_EOL_LINE" HOOK_EOL_COMMENT="$AC_EOL_COMMENT" \
                                "$GITATTR_SCRIPT" ensure "$GITATTR_REL_PATH"); then
@@ -2378,7 +2516,7 @@ for repo_name in "${REPOS[@]}"; do
                 fi
             fi
         fi
-        log "agent-checks: runner=$ac_runner_written dated=$ac_dated_written workflow=$ac_wf_written trigger=$ac_trigger_written secret=$ac_secret_written token=$ac_token_written eol=$ac_eol_written guard=$ac_guard_written registered=$ac_registered_now"
+        log "agent-checks: runner=$ac_runner_written dated=$ac_dated_written workflow=$ac_wf_written trigger=$ac_trigger_written secret=$ac_secret_written token=$ac_token_written timeout=$ac_timeout_written eol=$ac_eol_written guard=$ac_guard_written registered=$ac_registered_now"
     fi
     # ── skill shell execution: write ───────────────────────────────────
     skillshell_written=false
@@ -2394,7 +2532,7 @@ for repo_name in "${REPOS[@]}"; do
 
     ac_any_written=false
     if $pca_scan_written || $pca_wf_written; then ac_any_written=true; fi
-    if $ac_runner_written || $ac_dated_written || $ac_wf_written || $ac_trigger_written || $ac_secret_written || $ac_token_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
+    if $ac_runner_written || $ac_dated_written || $ac_wf_written || $ac_trigger_written || $ac_secret_written || $ac_token_written || $ac_timeout_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
         ac_any_written=true
     fi
 
@@ -2407,6 +2545,7 @@ for repo_name in "${REPOS[@]}"; do
     $ac_trigger_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_secret_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_token_written && add_paths+=("$AC_WF_REL_PATH")
+    $ac_timeout_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_guard_written && add_paths+=("$AC_GUARD_REL_PATH")
     $pca_scan_written && add_paths+=("$PCA_SCAN_REL_PATH")
     $pca_wf_written && add_paths+=("$PCA_WF_REL_PATH")
@@ -2501,9 +2640,16 @@ Adds GH_TOKEN: \${{ github.token }} to the env of the step in $AC_WF_REL_PATH
 that runs the runner, so its action-release-age check can read release dates with the job's own
 read-only token; without it the check asks the API unauthenticated."
     fi
+    if $ac_timeout_written; then
+        wf_note="${wf_note}
+
+Adds timeout-minutes: $AC_TIMEOUT_MINUTES to the job in $AC_WF_REL_PATH that runs the runner,
+so a hung step stops there instead of holding a runner for GitHub's 6-hour
+default. The job normally takes 5 to 33 seconds."
+    fi
     wf_title="chore: update the fleet-managed workflow files"
     if $automerge_written && ! $ac_wf_written && ! $pca_wf_written && ! $ac_trigger_written \
-       && ! $ac_secret_written && ! $ac_token_written; then
+       && ! $ac_secret_written && ! $ac_token_written && ! $ac_timeout_written; then
         if [[ "$automerge_state" == "lockfile" ]]; then
             wf_title="chore: make actions.lock list the Dependabot auto-merge workflow"
         else
@@ -2519,7 +2665,7 @@ read-only token; without it the check asks the API unauthenticated."
 Its workflow-file part ($(printf '%s\n' "${wf_paths[@]}" | paste -sd, - | sed 's/,/, /g')) is proposed
 in its own pull request, so this repo's required checks run on it first
 (_agent-guidance's docs/decisions/0056)."
-        ac_wf_written=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false
+        ac_wf_written=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false; ac_timeout_written=false
         pca_wf_written=false; automerge_written=false; automerge_lock_written=false
         ac_any_written=false
         if $pca_scan_written; then ac_any_written=true; fi

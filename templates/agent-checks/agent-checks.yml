@@ -22,6 +22,9 @@ permissions:
 jobs:
   agent-checks:
     runs-on: ubuntu-latest
+    # About 3 times the longest of 300 measured runs (33 s); a hang would
+    # otherwise hold a runner for GitHub's 6-hour default.
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

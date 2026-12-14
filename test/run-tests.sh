@@ -27206,14 +27206,35 @@ test_sync_dependabot_auto_merge() {
 # it: a pull_request trigger with a trailing comment, then <types line> (a
 # whole line with its newline, or nothing for the bare trigger).
 ac_trig_wf() {
-    printf 'name: agent-checks\non:\n  pull_request:  # pull request runs\n%s  push:\n    branches: [main, master]\n\njobs:\n  agent-checks:\n    runs-on: ubuntu-latest\n    steps:\n      - run: bash .githooks/agent-checks ci "$BASE" "$HEAD_SHA"\n' "${1:-}"
+    printf 'name: agent-checks\non:\n  pull_request:  # pull request runs\n%s  push:\n    branches: [main, master]\n\njobs:\n  agent-checks:\n    runs-on: ubuntu-latest\n    timeout-minutes: 2\n    steps:\n      - run: bash .githooks/agent-checks ci "$BASE" "$HEAD_SHA"\n' "${1:-}"
 }
 
 # ac_sec_wf [<env block>] — an agent-checks.yml whose runner step is a
 # `- name:` step with its own `run:` key: <env block> (whole lines with their
 # newlines, indented to sit under the step) goes right before `run:`.
 ac_sec_wf() {
-    printf 'name: agent-checks\non:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  agent-checks:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run the checks\n%s        run: bash .githooks/agent-checks ci "$BASE" "$HEAD_SHA"\n' "${1:-}"
+    printf 'name: agent-checks\non:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  agent-checks:\n    runs-on: ubuntu-latest\n    timeout-minutes: 2\n    steps:\n      - name: Run the checks\n%s        run: bash .githooks/agent-checks ci "$BASE" "$HEAD_SHA"\n' "${1:-}"
+}
+
+# ac_to_wf <fixture> [patched] — an agent-checks.yml for the timeout lane,
+# current in every other way. ac-to-bare: a runner job with no limit and a
+# comment on its runs-on: line, beside a second job with its own limit.
+# ac-to-current: a limit already set (30), kept as it is. ac-to-block: a
+# runs-on: given as a block list, a shape the edit does not make. With
+# "patched", ac-to-bare as the sync leaves it.
+ac_to_wf() {
+    local limit="" runs_on='    runs-on: ubuntu-latest  # hosted
+'
+    case "$1" in
+        ac-to-current) limit='    timeout-minutes: 30
+' ;;
+        ac-to-block) runs_on='    runs-on:
+      - ubuntu-latest
+' ;;
+    esac
+    [[ "${2:-}" == patched ]] && limit='    timeout-minutes: 2
+'
+    printf 'name: agent-checks\non:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  lint:\n    runs-on: ubuntu-latest\n    timeout-minutes: 7\n    steps:\n      - run: echo lint\n  agent-checks:\n%s%s    steps:\n      - name: Run the checks\n        env:\n          GH_TOKEN: ${{ github.token }}\n          PRIVACY_DENYLIST: ${{ secrets.PRIVACY_DENYLIST }}\n        run: bash .githooks/agent-checks ci "$BASE" "$HEAD_SHA"\n' "$runs_on" "$limit"
 }
 
 setup_ac_repos() {
@@ -27222,7 +27243,8 @@ setup_ac_repos() {
     mkdir -p "$bare_dir" "$work"
     for name in ac-none ac-present ac-drift ac-lock ac-platform ac-ignored \
                 ac-trig-bare ac-trig-types ac-trig-current ac-trig-list \
-                ac-sec-bare ac-sec-env ac-sec-current ac-sec-inline ac-sec-caller; do
+                ac-sec-bare ac-sec-env ac-sec-current ac-sec-inline ac-sec-caller \
+                ac-to-bare ac-to-current ac-to-block; do
         gattr_git init -q --bare --initial-branch=main "$bare_dir/acorg_$name"
         gattr_git init -q --initial-branch=main "$work/$name"
         echo "# $name" > "$work/$name/README.md"
@@ -27265,8 +27287,9 @@ setup_ac_repos() {
                 # adamdaniel.ai's shape: a thin caller; the runner is named only in a comment.
                 printf 'name: agent-checks\non:\n  pull_request:\n    types: [opened, edited]\n\njobs:\n  agent-checks:\n    # runs .githooks/agent-checks ci inside the reusable workflow\n    uses: acorg/shared/.github/workflows/agent-checks.yml@v1\n' \
                     > "$work/$name/.github/workflows/agent-checks.yml" ;;
+            ac-to-bare|ac-to-current|ac-to-block) ac_to_wf "$name" > "$work/$name/.github/workflows/agent-checks.yml" ;;
             ac-trig-list)
-                printf 'name: agent-checks\non: [pull_request, push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: bash .githooks/agent-checks ci "$B" "$H"\n' \
+                printf 'name: agent-checks\non: [pull_request, push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 2\n    steps:\n      - run: bash .githooks/agent-checks ci "$B" "$H"\n' \
                     > "$work/$name/.github/workflows/agent-checks.yml" ;;
         esac
         gattr_git -C "$work/$name" add -A
@@ -27509,7 +27532,7 @@ for g in doc["hooks"]["PreToolUse"]:
     else
         fail "agent-checks (trigger): a types list that has edited is left alone"
     fi
-    if cmp -s <(ac_show ac-trig-list "$wf") <(printf 'name: agent-checks\non: [pull_request, push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: bash .githooks/agent-checks ci "$B" "$H"\n'); then
+    if cmp -s <(ac_show ac-trig-list "$wf") <(printf 'name: agent-checks\non: [pull_request, push]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 2\n    steps:\n      - run: bash .githooks/agent-checks ci "$B" "$H"\n'); then
         pass "agent-checks (trigger): an on: list is left alone"
     else
         fail "agent-checks (trigger): an on: list is left alone"
@@ -27636,6 +27659,51 @@ $sec_line
         pass "privacy-comment-alert (sync): the commit says what it delivers"
     else
         fail "privacy-comment-alert (sync): the commit says what it delivers"
+    fi
+
+    # ── The time limit on an existing workflow's job (issue 757, H8) ──
+    if cmp -s <(ac_show ac-to-bare "$wf") <(ac_to_wf ac-to-bare patched); then
+        pass "agent-checks (timeout): a job with no limit gets timeout-minutes: 2 after its runs-on:, and nothing else changes"
+    else
+        fail "agent-checks (timeout): a job with no limit gets timeout-minutes: 2 after its runs-on:, and nothing else changes — got: $(ac_show ac-to-bare "$wf" | sed -n 11,14p | tr '\n' '|')"
+    fi
+    # (The privacy-comment-alert workflow is proposed in each of these repos
+    # too; only agent-checks.yml is asked about here.)
+    if cmp -s <(ac_show ac-to-current "$wf") <(ac_to_wf ac-to-current) \
+       && ! gattr_git -C "$bare/acorg_ac-to-current" show --name-only --format= agents-md-sync/workflows 2>/dev/null | grep -qxF "$wf"; then
+        pass "agent-checks (timeout): a job that has a limit keeps it, and its workflow is not proposed"
+    else
+        fail "agent-checks (timeout): a job that has a limit keeps it, and its workflow is not proposed"
+    fi
+    if cmp -s <(ac_show ac-to-block "$wf") <(ac_to_wf ac-to-block); then
+        pass "agent-checks (timeout): a block-list runs-on: is left alone"
+    else
+        fail "agent-checks (timeout): a block-list runs-on: is left alone"
+    fi
+    ac_section "$out-1.log" ac-to-block > "$out-to-block"
+    assert_contains "$out-to-block" "WARN: acorg/ac-to-block's $wf was not patched (its runner job has no single one-line runs-on: to put the limit after) — add timeout-minutes: 2 to the job that runs the runner by hand." \
+        "agent-checks (timeout): the block-list runs-on: is named in a WARN"
+    ac_section "$out-1.log" ac-to-bare > "$out-to-bare"
+    assert_contains "$out-to-bare" "timeout=missing-timeout" \
+        "agent-checks (timeout): the classify line reports the missing limit"
+    assert_contains "$out-to-bare" "Pushed the workflow-file change to agents-md-sync/workflows: $wf, .github/workflows/privacy-comment-alert.yml." \
+        "agent-checks (timeout): the patch goes to the workflow pull request branch (ADR 0056)"
+    ac_section "$out-1.log" ac-to-current > "$out-to-current"
+    assert_contains "$out-to-current" "timeout=current" \
+        "agent-checks (timeout): the classify line reports a current limit"
+    got=$(gattr_git -C "$bare/acorg_ac-to-bare" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
+    if [[ "$got" == *"Adds timeout-minutes: 2 to the job in $wf that runs the runner"* ]]; then
+        pass "agent-checks (timeout): the commit says why the workflow was edited"
+    else
+        fail "agent-checks (timeout): the commit says why the workflow was edited — got: $(head -1 <<< "$got")"
+    fi
+    ac_section "$out-dry.log" ac-to-bare > "$out-dry-to"
+    assert_contains "$out-dry-to" "[DRY RUN] Would add timeout-minutes: 2 to the job that runs the runner in $wf" \
+        "agent-checks (dry run): a runner job with no limit is reported"
+    if grep -qxF '    timeout-minutes: 2' "$tmpl/agent-checks.yml"; then
+        pass "agent-checks (timeout): the template's job carries the same limit"
+    else
+        fail "agent-checks (timeout): the template's job carries the same limit"
     fi
 
     # ── Re-run: nothing left to do ──

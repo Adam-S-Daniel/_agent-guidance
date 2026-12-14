@@ -17,8 +17,6 @@ const EXEMPT = new Map([
   // A kill in the middle of the fleet fan-out needs an owner ruling first
   // (issue 754, row 11), and any change to sync.yml starts a fleet sync.
   ["sync.yml:sync", "needs a ruling on a mid-fan-out kill"],
-  // Delivered from templates/; the limit goes in at the template (issue 757, H8).
-  ["agent-checks.yml:agent-checks", "delivered from templates/agent-checks"],
 ]);
 
 function jobs() {
