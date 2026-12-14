@@ -12,6 +12,9 @@
 # Usage:
 #   prompt-audit-run.sh --out <dir> <checkout>...
 #
+# <dir> must be outside every checkout: the audit is read-only, and this
+# script writes nowhere else.
+#
 # PROMPT_AUDIT_JOBS   audits running at once, 1 to 99 (default 3).
 #
 # Under <dir>, named by repo (the last segment of the checkout's origin URL,
@@ -174,7 +177,7 @@ one() {
 }
 
 main() {
-  local out jobs=${PROMPT_AUDIT_JOBS:-3} dir slug missing=0 seen=$'\n'
+  local out jobs=${PROMPT_AUDIT_JOBS:-3} dir slug root missing=0 seen=$'\n'
   local -a slugs=() pairs=()
 
   [[ ${1:-} == --out && $# -ge 3 ]] \
@@ -184,8 +187,7 @@ main() {
   [[ $jobs =~ ^[1-9][0-9]?$ ]] \
     || usage_error "PROMPT_AUDIT_JOBS must be 1 to 99, got: $jobs"
   command -v jq > /dev/null || usage_error 'jq is not on PATH'
-  mkdir -p -- "$out"
-  out=$(cd "$out" && pwd -P)
+  out=$(realpath -m -- "$out")
 
   for dir in "$@"; do
     slug=$(repo_name "$dir")
@@ -193,11 +195,17 @@ main() {
     [[ $seen != *$'\n'"$slug"$'\n'* ]] \
       || usage_error "two checkouts are both named $slug"
     seen+=$slug$'\n'
+    # The audit is read-only: nothing this script writes may land in a checkout.
+    root=$(cd "$dir" 2> /dev/null && pwd -P) || root=""
+    if [[ -n $root && ($out == "$root" || $out == "$root"/*) ]]; then
+      usage_error "--out must be outside every checkout: $out is inside $dir"
+    fi
     slugs+=("$slug")
     pairs+=("$slug" "$dir")
     rm -f -- "$out/$slug.row"
   done
 
+  mkdir -p -- "$out"
   # A failed audit is a row, not a failed run: the rows are checked below.
   printf '%s\0' "${pairs[@]}" \
     | xargs -0 -n 2 -P "$jobs" bash "$self" --one "$out" || true

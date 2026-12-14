@@ -271,13 +271,15 @@ hand only for a repo the script did not produce a row for.
 `_agent-guidance` checkout, naming every reached checkout:
 
 ```
-scripts/prompt-audit-run.sh --out <a new empty directory> <checkout> <checkout> ...
+scripts/prompt-audit-run.sh --out <a new empty directory under /tmp> <checkout> <checkout> ...
 ```
 
 The script does step 1's inventory for each checkout and runs the nested
 audit command below from each checkout root, three at a time
 (`PROMPT_AUDIT_JOBS`, default 3), so the audits no longer wait on one
-another. It prints one tab-separated row per repo under a header row
+another. Do not raise that number, and keep the `--out` directory outside
+every checkout: the script refuses one inside, because nothing may be
+written into an audited repo. It prints one tab-separated row per repo under a header row
 (`repo`, `sha`, `exit`, `unshare`, `model`, `turns`, `cost_usd`, `paths`,
 `uncovered`) and writes, in the directory named by `--out`, each nested
 run's JSON to `<repo>.json`, the inventory to `<repo>.paths`, and the

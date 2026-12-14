@@ -689,11 +689,11 @@ const fixtureFiles = {
 };
 const alphaPaths = ['.claude/agents/helper.md', '.claude/commands/group/run.md', '.claude/rules/style.md',
   '.claude/skills/demo/SKILL.md', 'AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE.md'];
-function runDriver(names, { env = {}, args } = {}) {
+function runDriver(names, { env = {}, args, outIn } = {}) {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-driver-test-')));
   try {
     const bin = path.join(temp, 'bin');
-    const out = path.join(temp, 'out');
+    const out = outIn ? path.join(temp, 'repos', outIn, 'audit-out') : path.join(temp, 'out');
     const log = path.join(temp, 'calls.jsonl');
     fs.mkdirSync(bin);
     const gitEnv = { PATH: process.env.PATH, HOME: temp, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
@@ -753,7 +753,7 @@ process.exit(child.status === null ? 1 : child.status);
     const rows = lines.slice(1).map(cells => Object.fromEntries(header.map((h, i) => [h, cells[i]])));
     const file = name => (fs.existsSync(path.join(out, name)) ? fs.readFileSync(path.join(out, name), 'utf8') : null);
     const kept = Object.fromEntries(names.flatMap(n => ['json', 'paths', 'uncovered', 'stderr'].map(ext => [`${n}.${ext}`, file(`${n}.${ext}`)])));
-    return { result, calls, header, rows, kept, dirs, audits: calls.filter(c => c.tool === 'claude') };
+    return { result, calls, header, rows, kept, dirs, audits: calls.filter(c => c.tool === 'claude'), outMade: fs.existsSync(out) };
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 const driverHeader = ['repo', 'sha', 'exit', 'unshare', 'model', 'turns', 'cost_usd', 'paths', 'uncovered'];
@@ -832,6 +832,12 @@ test('the sweep driver runs three audits at a time by default and rejects argume
     assert.equal(refused.audits.length, 0);
     assert.equal(refused.result.stdout, '');
   }
+  // Nothing may be written into an audited repo: an --out inside a checkout is refused.
+  const inside = runDriver(['alpha'], { outIn: 'alpha' });
+  assert.equal(inside.result.status, 2, inside.result.stderr);
+  assert.match(inside.result.stderr, /--out must be outside every checkout/);
+  assert.equal(inside.audits.length, 0);
+  assert.equal(inside.outMade, false, 'the refused --out directory was created inside the checkout');
   // The script sends no signal and starts no background job (a lexical check
   // of its own text: comments aside, neither word appears as a command).
   const code = fs.readFileSync(driver, 'utf8').split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
@@ -840,7 +846,7 @@ test('the sweep driver runs three audits at a time by default and rejects argume
 
 test('the sweep spec starts the driver and copies coverage from the rows', () => {
   const audit = prose(section(spec, '2. Audit, read-only'));
-  includes(audit, ['**Run every reached repo\'s audit with one command,**', 'three at a time', '(`PROMPT_AUDIT_JOBS`, default 3)', 'is rerun **once, alone**', 'Never run a third.', 'never prints `<repo>.stderr`', 'run the command below for that repo yourself', 'copy both, do not recount from memory of the report']);
+  includes(audit, ['**Run every reached repo\'s audit with one command,**', 'three at a time', '(`PROMPT_AUDIT_JOBS`, default 3)', 'Do not raise that number', 'nothing may be written into an audited repo', 'is rerun **once, alone**', 'Never run a third.', 'never prints `<repo>.stderr`', 'run the command below for that repo yourself', 'copy both, do not recount from memory of the report']);
   assert.ok(section(spec, '2. Audit, read-only').some(t => t.type === 'fence' && t.content.startsWith('scripts/prompt-audit-run.sh --out ')), 'step 2 has no fenced driver command');
   assert.ok(fs.existsSync(driver), 'the driver the spec names is missing');
   includes(prose(section(spec, '1. Inventory each reached repo')), ['`scripts/prompt-audit-run.sh` (step 2) makes this list']);
