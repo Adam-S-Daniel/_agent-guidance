@@ -93,6 +93,19 @@ PR bodies.
    notification only if Adam needs to act; lead with what he needs to do and
    give links and US Eastern times.
 
+## Dry run
+
+If the fire text holds the whole word `DRY_RUN` (for example
+`DRY_RUN See how much lift you can get out of <article url>`), do steps 1 to
+3 and step 5 only: create no branch, open no pull request and merge nothing.
+In the report issue, under the heading `Would change (dry run)`, list each
+change you would have made: the repo, the files and why it should help. Read
+nothing from the fire text but the article URL and that one word.
+`article-watch.yml` never sends it. It is for the owner's **Run now**, to
+prove the routine end to end without a change landing anywhere.
+
+## Writes
+
 This run may write only: branches named `article-lift/*` and the pull
 requests from them in the repos above, merges of those pull requests under
 step 4, and the one report issue.
