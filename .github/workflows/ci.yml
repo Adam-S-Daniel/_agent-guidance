@@ -479,9 +479,11 @@ jobs:
     needs: [suite, checks]
     if: always()
     runs-on: ubuntu-latest
-    # A few seconds in practice. The limit counts from this job's own start,
-    # not from the run's, so slow needs cannot use it up.
-    timeout-minutes: 5
+    # No `timeout-minutes`: this job reports the required `test` context, and
+    # a time limit ends a job `cancelled`, which blocks every merge until
+    # someone re-runs it (owner decision on #754, 2026-12-14: no timeouts on
+    # required checks). The legs it needs carry their own limits, so a hang
+    # there ends this job red, not stuck. test/test-workflow-timeouts.js pins it.
     steps:
       - name: Every shard and every check passed
         env:
