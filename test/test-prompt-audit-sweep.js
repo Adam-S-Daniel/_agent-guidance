@@ -562,7 +562,7 @@ test('eval-protected subjects get correctness findings and fixes only (ADR 0033)
   includes(route, ['On a protected subject, keep a finding only if it is one of these', '`node scripts/eval-protected.js list --explorer <that file>`', '`wrong-command`', '`broken-path`', '`contradiction`', '`safety-gap`', 'files no issue', '`<n> held (eval-protected)`', 'treat every skill and section as protected for this run']);
   // The 2026-12-09 sweep ran the script with no packages installed: it exited
   // non-zero, every subject was held, and the run still logged `done`.
-  includes(route, ['**Run `npm ci` in that checkout first:**', 'every subject is held as protected (the 2026-12-09 sweep)']);
+  includes(route, ['**Install the script\'s packages first, outside the checkout:**', 'run `npm ci` there', '`NODE_PATH=<that directory>/node_modules`', 'Nothing is written into the checkout', 'every subject is held as protected (the 2026-12-09 sweep)']);
   includes(prose(section(spec, '4. Render one issue per repo')), ['`Correctness fix: <skill name or section id> — <class>: <one line>`']);
   const merge = prose(section(worker, '2. Review and merge a narrow instruction fix'));
   includes(merge, ['**The eval-protection gate exits 0**', '`node scripts/eval-protected.js pr', 'Exit 2 is a refusal', 'do not merge, leave the PR as it is, and retry next run', 'all seven items', 'the finding really is of the class it names', 'close the PR without merging', 'gets no `needs-owner` label']);
@@ -864,4 +864,23 @@ test('article lift has a dry run that writes only its report issue, and the watc
   for (const sender of ['scripts/article_watch.py', '.github/workflows/article-watch.yml']) {
     assert.ok(!fs.readFileSync(path.join(root, sender), 'utf8').includes('DRY_RUN'), `${sender} names DRY_RUN`);
   }
+});
+
+test('the eval-protected script runs from a tree with no packages once NODE_PATH names them (sweep step 3)', () => {
+  // The sweep may write nothing into an audited checkout, _agent-guidance
+  // included, so it installs the packages elsewhere and points NODE_PATH at them.
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-protected-test-')));
+  try {
+    const script = path.join(temp, 'eval-protected.js');
+    fs.copyFileSync(path.join(root, 'scripts/eval-protected.js'), script);
+    const explorer = path.join(temp, 'latest.json');
+    fs.writeFileSync(explorer, JSON.stringify({ skills: [], guidance: { sections: [] } }));
+    const run = nodePath => spawnSync(process.execPath, [script, 'list', '--explorer', explorer], { encoding: 'utf8', cwd: temp, env: { PATH: process.env.PATH, NODE_PATH: nodePath } });
+    const bare = run('');
+    assert.notEqual(bare.status, 0, 'the script ran with no packages in reach: this test proves nothing');
+    assert.match(bare.stderr, /Cannot find module/);
+    const installed = run(path.join(root, 'node_modules'));
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.deepEqual(JSON.parse(installed.stdout), { skills: [], sections: [] });
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 });

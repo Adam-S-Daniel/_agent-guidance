@@ -372,10 +372,15 @@ Then apply the standing rules:
   from `Adam-S-Daniel/skills-evals` on its branch `persistent/eval-results`
   (`git fetch` that branch, then `git show`), and in the `_agent-guidance`
   checkout run
-  `node scripts/eval-protected.js list --explorer <that file>`. **Run
-  `npm ci` in that checkout first:** the script needs the repo's two
-  development packages, and without them it exits non-zero and every
-  subject is held as protected (the 2026-12-09 sweep). A skill or
+  `node scripts/eval-protected.js list --explorer <that file>`. **Install
+  the script's packages first, outside the checkout:** copy that checkout's
+  `package.json` and `package-lock.json` to a new directory under `/tmp`,
+  run `npm ci` there, and run the script with
+  `NODE_PATH=<that directory>/node_modules`. Nothing is written into the
+  checkout, which is itself an audited repo. Without the packages the
+  script exits non-zero and every subject is held as protected (the
+  2026-12-09 sweep); the 2026-12-12 sweep installed them this way and the
+  script ran. A skill or
   section it lists is **protected**: its verdict is `keep`, or it has eval
   runs on its current text, and it is not being removed (`retire` or
   `shorten-or-merge`). A finding maps to a subject by its file: anything
