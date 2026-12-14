@@ -220,12 +220,14 @@ log moved to a persistent branch creates `persistent/prompt-audit-runs`.
    scripts/persistent-log.sh --branch persistent/prompt-audit-runs \
      --file docs/reference/prompt-audit-runs.md --key "<start time>" \
      --line "<this run's in progress line>" --create-if-absent \
-     --sync-main merge --precheck '<the item 2 check>'
+     --sync-main merge --live-hours 6 \
+     --abandon 'abandoned (no result after 6 hours)' --now "<start time>"
    ```
 
-   `--precheck` runs inside the worktree on each try, after the fetch and
-   the merge: it is item 2's check, and exits non-zero for a live
-   `in progress` line. Exit 3 from the script is that stop: print the
+   `--live-hours` and `--abandon` are item 2's check, run on each try after
+   the fetch and the merge, with this run's start time as the clock. Exit 3
+   from the script is that stop: it prints `in progress since <time>`, and
+   the run prints the
    `BLOCKED: another sweep is in progress (started <time>)` line below. Exit
    1 is the 3 rejected tries below. Exit 0 prints the pushed sha, already
    verified with `git merge-base --is-ancestor`.

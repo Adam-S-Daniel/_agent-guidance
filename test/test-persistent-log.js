@@ -223,3 +223,35 @@ test("the script never invokes a forced push", () => {
   assert.ok(pushes.length > 0);
   for (const l of pushes) assert.doesNotMatch(l, /--force|-f\b|--force-with-lease|\+HEAD/);
 });
+
+test("--live-hours stops on a live in-progress line and abandons a dead one", () => {
+  const f = fixture();
+  const seedLine = (k, l) => assert.equal(run(f, base(["--key", k, "--line", l, "--create-if-absent"])).status, 0);
+  seedLine("old", "- 2026-12-12 02:10Z | trigger: manual | in progress");
+  seedLine("new", "- 2026-12-14 (run started 2026-12-14T09:00Z): in progress");
+  const live = ["--live-hours", "6", "--abandon", "abandoned (no result after 6 hours)"];
+  const before = git(f.remote, "rev-parse", BRANCH);
+  // 11:00Z: the 09:00Z line is 2 hours old, so this run stops and pushes nothing.
+  let r = run(f, base(["--key", "mine", "--line", "- 2026-12-14 11:00Z | in progress", ...live, "--now", "2026-12-14T11:00:00Z"]));
+  assert.equal(r.status, 3, r.stderr);
+  assert.equal(r.stdout.trim(), "in progress since 2026-12-14 09:00Z");
+  assert.equal(git(f.remote, "rev-parse", BRANCH), before);
+  // 16:00Z: both are older than 6 hours, so both become abandoned and this run's line is appended.
+  r = run(f, base(["--key", "mine", "--line", "- 2026-12-14 16:00Z | in progress", ...live, "--now", "2026-12-14T16:00:00Z"]));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(remoteFile(f), [
+    "- 2026-12-12 02:10Z | trigger: manual | abandoned (no result after 6 hours)",
+    "- 2026-12-14 (run started 2026-12-14T09:00Z): abandoned (no result after 6 hours)",
+    "- 2026-12-14 16:00Z | in progress",
+  ].join("\n"));
+  // This run's own line (it holds the key) is never treated as another run.
+  r = run(f, base(["--key", "2026-12-14 16:00Z", "--line", "- 2026-12-14 16:00Z | done", ...live, "--now", "2026-12-14T16:30:00Z"]));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(remoteFile(f), /16:00Z \| done$/);
+});
+
+test("--live-hours without --abandon, or a bad --now, is a usage error", () => {
+  const f = fixture();
+  assert.equal(run(f, base(["--key", "k", "--line", "l", "--live-hours", "6"])).status, 2);
+  assert.equal(run(f, base(["--key", "k", "--line", "l", "--live-hours", "6", "--abandon", "x", "--now", "not a time"])).status, 2);
+});

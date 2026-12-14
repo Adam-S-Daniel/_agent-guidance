@@ -9,7 +9,8 @@
 # Usage:
 #   persistent-log.sh --branch persistent/<name> --file <path> --key <text> \
 #       --line <text> [--create-if-absent] [--remote origin] [--base main] \
-#       [--sync-main none|merge|ff] [--precheck <shell command>]
+#       [--sync-main none|merge|ff] [--precheck <shell command>] \
+#       [--live-hours <h> --abandon <text> [--now <ISO time>]]
 #
 #   --key   fixed text identifying this run's line. A line containing it is
 #           replaced (the first one); with none, --line is appended.
@@ -33,6 +34,15 @@
 #           run `abandoned`); its edit goes in this try's commit. A non-zero
 #           exit stops the script with exit 3 and pushes nothing (for
 #           example, "another run is in progress").
+#   --live-hours, --abandon
+#           the routines' "another run is still going" rule, on each try
+#           before the line is applied: any other line that says
+#           `in progress` and carries a start time (the first
+#           `YYYY-MM-DD HH:MMZ` or `YYYY-MM-DDTHH:MMZ` in it) less than
+#           <h> hours before --now (default: the current UTC time) stops the
+#           script with exit 3, printing `in progress since <that time>` on
+#           stdout. An older one has its last `in progress` replaced with
+#           <text>, in this try's commit. The line holding --key is skipped.
 #
 # The caller's working tree, index and current branch are never touched: all
 # work is in a temporary detached worktree, removed on exit. Only <file> is
@@ -53,6 +63,7 @@ usage() {
 }
 
 branch="" file="" key="" line="" remote="origin" base="main" sync="none" precheck="" create=0
+live_hours="" abandon="" now=""
 have_key=0 have_line=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -64,6 +75,9 @@ while [[ $# -gt 0 ]]; do
         --base) [[ $# -ge 2 ]] || usage; base=$2; shift 2 ;;
         --sync-main) [[ $# -ge 2 ]] || usage; sync=$2; shift 2 ;;
         --precheck) [[ $# -ge 2 ]] || usage; precheck=$2; shift 2 ;;
+        --live-hours) [[ $# -ge 2 ]] || usage; live_hours=$2; shift 2 ;;
+        --abandon) [[ $# -ge 2 ]] || usage; abandon=$2; shift 2 ;;
+        --now) [[ $# -ge 2 ]] || usage; now=$2; shift 2 ;;
         --create-if-absent) create=1; shift ;;
         *) usage ;;
     esac
@@ -82,6 +96,10 @@ fi
 if [[ "$line" == *$'\n'* || "$key" == *$'\n'* ]]; then
     echo "refused: --key and --line must be one line" >&2
     exit 2
+fi
+if [[ -n "$live_hours" || -n "$abandon" ]]; then
+    [[ "$live_hours" =~ ^[1-9][0-9]?$ && -n "$abandon" && "$abandon" != *$'\n'* ]] || usage
+    now_s=$(date -u -d "${now:-now}" +%s 2> /dev/null) || { echo "refused: --now is not a time" >&2; exit 2; }
 fi
 git rev-parse --git-dir > /dev/null 2>&1 || { echo "not inside a git repository" >&2; exit 2; }
 
@@ -113,6 +131,29 @@ fetch_all() {
     else
         echo error
     fi
+}
+
+# The "another run is still going" rule (--live-hours, --abandon).
+check_live() {
+    local path="$wt/$file" out="$tmp/live" l t
+    [[ -n "$live_hours" && -f "$path" ]] || return 0
+    : > "$out"
+    while IFS= read -r l || [[ -n "$l" ]]; do
+        if [[ "$l" == *"in progress"* && "$l" != *"$key"* \
+              && "$l" =~ ([0-9]{4}-[0-9]{2}-[0-9]{2})[\ T]([0-9]{2}:[0-9]{2})Z ]]; then
+            t=$(date -u -d "${BASH_REMATCH[1]} ${BASH_REMATCH[2]} UTC" +%s 2> /dev/null) || t=""
+            if [[ -n "$t" ]]; then
+                if (( now_s - t < live_hours * 3600 )); then
+                    echo "in progress since ${BASH_REMATCH[1]} ${BASH_REMATCH[2]}Z"
+                    echo "refused: another run is in progress" >&2
+                    exit 3
+                fi
+                l="${l%in progress*}${abandon}${l##*in progress}"
+            fi
+        fi
+        printf '%s\n' "$l" >> "$out"
+    done < "$path"
+    cat "$out" > "$path"
 }
 
 apply_line() {
@@ -168,6 +209,7 @@ for try in 1 2 3; do
         fi
     fi
 
+    check_live
     apply_line
     git -C "$wt" add -- "$file" > /dev/null 2>&1
     if ! git -C "$wt" diff --cached --quiet -- "$file"; then

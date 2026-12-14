@@ -308,12 +308,15 @@ reason in its final message and its push notification.
    scripts/persistent-log.sh --branch persistent/vendor-changelog \
      --file docs/reference/agent-changelog-runs.md --key "<run start time>" \
      --line "<this run's in progress line>" --create-if-absent \
-     --sync-main ff --precheck '<item 3 in-progress check>'
+     --sync-main ff --live-hours 3 \
+     --abandon "abandoned (no final result by <this run's start>)" \
+     --now "<this run's start>"
    ```
 
-   `--sync-main ff` is item 3's fast-forward to `origin/main`; `--precheck`
-   is item 3's "Another run still going" check (exit 3 from the script is
-   that `BLOCKED` stop). If the script exits 1, use item 3's `push_files`
+   `--sync-main ff` is item 3's fast-forward to `origin/main`; `--live-hours`
+   and `--abandon` are item 3's "Another run still going" check (exit 3 from
+   the script is that `BLOCKED` stop, and it prints
+   `in progress since <time>`). If the script exits 1, use item 3's `push_files`
    route for the same file, which the script does not have.
    Do not open a PR here;
    step 7 opens one only on a substantive change. If a PR from the branch
