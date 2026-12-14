@@ -49,8 +49,8 @@ function setup(files, { repos = "exclude:\n  - alpha\n  - beta\n  - gamma\n" } =
   return dir;
 }
 
-function run(dir, extra = {}) {
-  const r = spawnSync("bash", [SCRIPT], {
+function run(dir, extra = {}, args = []) {
+  const r = spawnSync("bash", [SCRIPT, ...args], {
     encoding: "utf8",
     env: {
       PATH: process.env.PATH,
@@ -158,8 +158,23 @@ test("no API body text leaks to stdout or stderr", () => {
   assert.match(r.stdout, /ERR\(502\)/);
 });
 
+test("an extra name on the command line is scanned like a repos.yml name", () => {
+  const f = baseFiles();
+  delete f[lockUrl("gamma")];
+  f[lockUrl("delta")] = lockText("adam-s-daniel/verify-actions-lock@v1.3.0");
+  f[pulls("delta")] = [];
+  const dir = setup(f);
+  const without = run(dir);
+  assert.ok(!without.stdout.includes(`${OWNER}/delta\t`), "delta is not in repos.yml");
+  const r = run(dir, {}, ["delta"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes(`${OWNER}/delta\t`), r.stdout);
+  assert.equal(r.stdout.trim().split("\n").pop(), "Lockfile repos: 3; NOT REACHED: none");
+});
+
 test("usage errors exit 1", () => {
   const dir = setup(baseFiles());
+  assert.equal(run(dir, {}, ["../evil"]).status, 1);
   assert.equal(run(dir, { SYNC_OWNERS: "" }).status, 1);
   assert.equal(run(dir, { SCAN_JOBS: "0" }).status, 1);
 });

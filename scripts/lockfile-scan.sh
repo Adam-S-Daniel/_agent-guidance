@@ -5,7 +5,8 @@
 # github-actions pull requests, and each such head's check-run conclusions AND
 # legacy combined status, and prints one tab-separated row per repo.
 #
-# Usage: SYNC_OWNERS="owner-a owner-b" scripts/lockfile-scan.sh
+# Usage: SYNC_OWNERS="owner-a owner-b" scripts/lockfile-scan.sh [extra-repo-name ...]
+#        (extra names: lockfile repos repos.yml does not name; tried like the rest)
 # Env:   SYNC_OWNERS  space-separated owners (required)
 #        GH           the gh command (default: gh), so tests can stub it
 #        SCAN_JOBS    parallelism (default 4)
@@ -149,10 +150,15 @@ if [[ ${1:-} == --probe || ${1:-} == --worker ]]; then
 fi
 
 # ── main ────────────────────────────────────────────────────────────────────
-if [[ $# -gt 0 ]]; then
-    echo "usage: SYNC_OWNERS=\"owner ...\" $0" >&2
-    exit 1
-fi
+# Extra bare repo names: lockfile repos that repos.yml does not name.
+EXTRA=()
+for a in "$@"; do
+    if ! [[ $a =~ ^[A-Za-z0-9._-]+$ ]]; then
+        echo "usage: SYNC_OWNERS=\"owner ...\" $0 [extra-repo-name ...]" >&2
+        exit 1
+    fi
+    EXTRA+=("$a")
+done
 if [[ -z ${SYNC_OWNERS:-} ]]; then
     echo "usage: SYNC_OWNERS is required (space-separated owners)" >&2
     exit 1
@@ -178,7 +184,8 @@ export WORK GH SCAN_JOBS
 names=$(yq -r '[.exclude[]?, .skills_bootstrap.repos[]?, .skills_bootstrap.out_of_scope[]?.repo,
     .cron_coverage.fleet[]?, .cron_coverage.out_of_scope[]?, .kit_resync.repo?] | .[]' "$REPOS_YML") \
     || { echo "lockfile-scan: yq could not read $REPOS_YML" >&2; exit 1; }
-names=$(printf '%s\n%s\n' "$names" "$VAL" | grep -E '^[A-Za-z0-9._-]+$' | grep -vx 'null' | sort -u)
+names=$(printf '%s\n%s\n' "$names" "$VAL"; printf '%s\n' "${EXTRA[@]}")
+names=$(printf '%s\n' "$names" | grep -E '^[A-Za-z0-9._-]+$' | grep -vx 'null' | sort -u)
 
 partial=0
 pairs=""
