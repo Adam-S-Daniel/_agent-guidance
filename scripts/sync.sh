@@ -109,12 +109,12 @@ AC_WF_REL_PATH=".github/workflows/agent-checks.yml"
 AC_GUARD_REL_PATH=".claude/hooks/agent-checks-guard.sh"
 AC_GUARD_MATCHER="Bash|Edit|Write|MultiEdit|NotebookEdit"
 # The runner's sidecar files: the dated-phrasing warning pass (its script and
-# the fleet allowlist), the action-release-age check's script, the package
-# files that pin both scripts' dependencies (markdown-it, yaml), and the
+# the fleet allowlist), the action-release-age and workflow-rules checks'
+# scripts, the package files that pin their dependencies (markdown-it, yaml), and the
 # privacy check's Python denylist matcher. MANAGED like the runner,
 # delivered at the same relative path under .githooks/ as under the template
 # directory, so the runner finds them beside itself in both places.
-AC_DATED_FILES=(dated-phrasing.js dated-phrasing-allowlist.txt action-release-age.js
+AC_DATED_FILES=(dated-phrasing.js dated-phrasing-allowlist.txt action-release-age.js workflow-rules.js
                 dated-phrasing/package.json dated-phrasing/package-lock.json
                 privacy-denylist.py)
 # ── privacy-comment-alert lane (issue #636) ──
@@ -2058,7 +2058,7 @@ for repo_name in "${REPOS[@]}"; do
             [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" ]] \
                 && log "[DRY RUN] Would write $AC_RUNNER_REL_PATH (runner $ac_runner_state) $delivery_note"
             [[ "$ac_dated_state" == "missing" || "$ac_dated_state" == "drifted" ]] \
-                && log "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing $ac_dated_state) $delivery_note"
+                && log "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js, workflow-rules.js and privacy-denylist.py (dated-phrasing $ac_dated_state) $delivery_note"
             [[ "$ac_wf_state" == "missing" ]] \
                 && log "[DRY RUN] Would add $AC_WF_REL_PATH (the agent-checks CI check) $wf_delivery_note"
             [[ "$ac_trigger_state" == "missing-edited" ]] \

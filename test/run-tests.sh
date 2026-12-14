@@ -27348,7 +27348,7 @@ test_sync_agent_checks() {
         "agent-checks (dry run): the runner is reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would add $wf" \
         "agent-checks (dry run): the workflow is reported"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing missing)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js, workflow-rules.js and privacy-denylist.py (dated-phrasing missing)" \
         "agent-checks (dry run): the dated-phrasing files are reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would register the agent-checks guard on PreToolUse" \
         "agent-checks (dry run): the guard registration is reported"
@@ -27390,7 +27390,7 @@ test_sync_agent_checks() {
         fail "agent-checks (sync): runner, workflow and guard arrive byte for byte"
     fi
     local dated_file dated_ok=true
-    for dated_file in dated-phrasing.js dated-phrasing-allowlist.txt dated-phrasing/package.json dated-phrasing/package-lock.json privacy-denylist.py; do
+    for dated_file in dated-phrasing.js dated-phrasing-allowlist.txt dated-phrasing/package.json dated-phrasing/package-lock.json privacy-denylist.py workflow-rules.js; do
         cmp -s <(ac_show ac-none ".githooks/$dated_file") "$tmpl/$dated_file" || dated_ok=false
     done
     if $dated_ok; then
@@ -29444,6 +29444,214 @@ test_agent_checks_dated_phrasing() {
     fi
 }
 
+# workflow-rules (issue 754, decision 7): five rules on the workflow files a
+# pull request adds or edits. Hermetic: required checks come from a fixture
+# (AGENT_CHECKS_WORKFLOW_RULES_API) or a committed ruleset, yaml from this
+# repo's node_modules.
+# wr_run <repo> <base> <head> [event json] [env...] — sets wr_got to the
+# workflow-rules lines and wr_rc to the runner's exit status.
+wr_run() {
+    local repo=$1 base=$2 head=$3 ev=${4:-'{"repository":{"default_branch":"main"},"pull_request":{"body":"## TLDR\nA change.","user":{"login":"someone"}}}'}
+    shift 3; [[ $# -gt 0 ]] && shift
+    printf '%s' "$ev" > "$TEST_DIR/wr-event.json"
+    wr_rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS -u RUNNER_TEMP -u GH_TOKEN -u GITHUB_TOKEN GIT_CONFIG_GLOBAL=/dev/null \
+        GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH="$TEST_DIR/wr-event.json" GITHUB_REPOSITORY=example-org/wr \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$REPO_ROOT/node_modules" \
+        AGENT_CHECKS_RELEASE_AGE_API="$TEST_DIR/wr-empty.json" \
+        AGENT_CHECKS_WORKFLOW_RULES_API="$TEST_DIR/wr-api.json" "$@" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" ci "$base" "$head") > "$TEST_DIR/wr.out" 2> "$TEST_DIR/wr.err" || wr_rc=$?
+    wr_got=$(grep -F 'workflow-rules' "$TEST_DIR/wr.err" || true)
+}
+
+# wr_case <label> <want: pass|refuse:<rule>|note:<text>> <workflow file body>
+# — a pull request that adds .github/workflows/w.yml with that body.
+wr_case() {
+    local label=$1 want=$2 body=$3 repo="$TEST_DIR/wr-repo" head
+    git -C "$repo" checkout -q -B case "$WR_BASE"
+    printf '%s' "$body" > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "$label"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head"
+    case "$want" in
+        pass)
+            if [[ $wr_rc -eq 0 && "$wr_got" != *"(workflow-rules: "* ]]; then
+                pass "workflow-rules: $label passes"
+            else
+                fail "workflow-rules: $label passes — exit $wr_rc: $(head -2 <<< "$wr_got")"
+            fi ;;
+        refuse:*)
+            if [[ $wr_rc -ne 0 && "$wr_got" == *"(workflow-rules: ${want#refuse:})"* ]]; then
+                pass "workflow-rules: $label is refused (${want#refuse:})"
+            else
+                fail "workflow-rules: $label is refused (${want#refuse:}) — exit $wr_rc: $(head -2 <<< "$wr_got")"
+            fi ;;
+        note:*)
+            if [[ $wr_rc -eq 0 && "$wr_got" == *"${want#note:}"* ]]; then
+                pass "workflow-rules: $label is reported, not refused"
+            else
+                fail "workflow-rules: $label is reported, not refused — exit $wr_rc: $(head -2 <<< "$wr_got")"
+            fi ;;
+    esac
+}
+
+# wr_wf [<variant>] — a workflow that keeps every rule, or that breaks one.
+# The SHA pin names the fleet's own owner, which action-release-age exempts.
+wr_wf() {
+    local v=${1:-} push='  push:
+    branches: [main]
+' perms='permissions:
+  contents: read
+' conc='' job='  test:
+' jobconc='' timeout='' paths='' pin='actions/checkout@v7.0.1' run='echo "$SHA"'
+    case "$v" in
+        push-any) push='  push:
+' ;;
+        push-wild) push="  push:
+    branches: [main, 'feature/**']
+" ;;
+        no-perms) perms='' ;;
+        tag-unlocked) pin='actions/setup-node@v7.2.0' ;;
+        run-expr) run='echo "${{ github.sha }}"' ;;
+        job-conc) jobconc='    concurrency: ci-${{ github.ref }}
+' ;;
+        pr-paths) paths='    paths: [src/**]
+' ;;
+        lint-conc) job='  lint:
+'; jobconc='    concurrency: lint
+'; timeout='    timeout-minutes: 5
+' ;;
+        no-timeout) ;;
+        limited) timeout='    timeout-minutes: 5
+' ;;
+        lint-no-timeout) job='  lint:
+' ;;
+        call-tag|call-cms|matrix-conc)
+            local ref='example-org/shared/.github/workflows/x.yml@v1' extra=''
+            [[ "$v" == call-cms ]] && ref='Adam-S-Daniel/cms-platform/.github/workflows/x.yml@v0.1.221'
+            [[ "$v" == matrix-conc ]] && extra='concurrency: x
+'
+            printf 'name: w\non:\n  pull_request:\n%s%s%sjobs:\n' "$push" "$perms" "$extra"
+            if [[ "$v" == matrix-conc ]]; then
+                printf '  build:\n    runs-on: ubuntu-latest\n    strategy: {matrix: {os: [linux]}}\n    steps:\n      - run: echo hi\n'
+            else
+                printf '  call:\n    uses: %s\n' "$ref"
+            fi
+            return ;;
+    esac
+    printf 'name: w\non:\n  pull_request:\n%s%s%s%sjobs:\n%s%s    runs-on: ubuntu-latest\n%s    steps:\n      - uses: %s\n      - uses: Adam-S-Daniel/act@0123456789abcdef0123456789abcdef01234567\n      - uses: ./local-action\n      - name: Read the sha\n        env:\n          SHA: ${{ github.sha }}\n        run: %s\n' \
+        "$paths" "$push" "$perms" "$conc" "$job" "$jobconc" "$timeout" "$pin" "$run"
+}
+
+test_agent_checks_workflow_rules() {
+    echo ""
+    echo "=== Test: agent-checks workflow-rules refuses the five workflow-rule breaks ==="
+    local repo="$TEST_DIR/wr-repo" head
+    if [[ ! -f "$REPO_ROOT/node_modules/yaml/package.json" ]]; then
+        fail "workflow-rules: yaml is installed in $REPO_ROOT/node_modules (run npm ci at the repo root)"
+        return
+    fi
+    echo '{}' > "$TEST_DIR/wr-empty.json"
+    cat > "$TEST_DIR/wr-api.json" <<'JSON'
+{"/repos/example-org/wr/rules/branches/main": {"status": 200, "body": [
+  {"type": "pull_request"},
+  {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}, {"context": "build (linux)"}]}}
+]}}
+JSON
+    rm -rf "$repo"; mkdir -p "$repo/.github/workflows"
+    git -C "$repo" init -q --initial-branch=main
+    printf "version: 'v0.0.3'\nworkflows:\n    '.github/workflows/w.yml':\n        - 'actions/checkout@v7.0.1'\n" > "$repo/.github/workflows/actions.lock"
+    # A workflow the change does not touch breaks every rule; it is never read.
+    printf 'on: [push, pull_request]\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo ${{ github.sha }}\n' \
+        > "$repo/.github/workflows/old.yml"
+    echo base > "$repo/README.md"
+    ra_commit "$repo" base
+    WR_BASE=$(git -C "$repo" rev-parse HEAD)
+
+    wr_case "a workflow that keeps every rule" pass "$(wr_wf)"
+    wr_case "push with no branch filter beside pull_request" refuse:double-run "$(wr_wf push-any)"
+    wr_case "push on a wildcard branch beside pull_request" refuse:double-run "$(wr_wf push-wild)"
+    wr_case "no top-level permissions" refuse:permissions "$(wr_wf no-perms)"
+    wr_case "a tag the lockfile does not list" refuse:pin "$(wr_wf tag-unlocked)"
+    wr_case "a cross-repo reusable workflow on a tag" refuse:pin "$(wr_wf call-tag)"
+    wr_case "a cms-platform reusable workflow on its release tag" pass "$(wr_wf call-cms)"
+    wr_case "an expression inside run:" refuse:run-expression "$(wr_wf run-expr)"
+    wr_case "a required check behind a concurrency group" refuse:required-check "$(wr_wf job-conc)"
+    wr_case "a required check behind pull_request paths" refuse:required-check "$(wr_wf pr-paths)"
+    wr_case "a required matrix context behind a workflow concurrency group" refuse:required-check "$(wr_wf matrix-conc)"
+    wr_case "a concurrency group on a job no rule requires" pass "$(wr_wf lint-conc)"
+    wr_case "a job with no timeout" "note:job lint has no timeout-minutes" "$(wr_wf lint-no-timeout)"
+
+    wr_case "a required check with a time limit" refuse:required-check "$(wr_wf limited)"
+    wr_case "a required check with no timeout" pass "$(wr_wf no-timeout)"
+    if [[ "$wr_got" != *"job test has no timeout-minutes"* ]]; then
+        pass "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
+    else
+        fail "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
+    fi
+
+    # No branch rules answer: a committed ruleset names the required checks.
+    echo '{}' > "$TEST_DIR/wr-api.json"
+    git -C "$repo" checkout -q -B case "$WR_BASE"
+    mkdir -p "$repo/.github/rulesets"
+    printf '{"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"test"}]}}]}\n' \
+        > "$repo/.github/rulesets/main.json"
+    wr_wf job-conc > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "ruleset"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head"
+    if [[ $wr_rc -ne 0 && "$wr_got" == *"(workflow-rules: required-check)"* ]]; then
+        pass "workflow-rules: with no rules API, .github/rulesets/ names the required checks"
+    else
+        fail "workflow-rules: with no rules API, .github/rulesets/ names the required checks — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+
+    # Neither answers: the required-check rule is skipped, and a note says so.
+    git -C "$repo" rm -q -r .github/rulesets
+    ra_commit "$repo" "no ruleset"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head"
+    if [[ $wr_rc -eq 0 && "$wr_got" == *"the required checks could not be read"* ]]; then
+        pass "workflow-rules: with no source of required checks, that rule is skipped and named"
+    else
+        fail "workflow-rules: with no source of required checks, that rule is skipped and named — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+
+    # A default branch name GitHub would not write never reaches the API: the
+    # fixture answers for it, and still nothing is read.
+    printf '{"/repos/example-org/wr/rules/branches/a%%3Fb": {"status": 200, "body": [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}]}}]}}\n' \
+        > "$TEST_DIR/wr-api.json"
+    wr_run "$repo" "$WR_BASE" "$head" '{"repository":{"default_branch":"a?b"},"pull_request":{"body":"## TLDR\nA change.","user":{"login":"someone"}}}'
+    if [[ $wr_rc -eq 0 && "$wr_got" == *"the required checks could not be read"* ]]; then
+        pass "workflow-rules: a default branch name that is not a branch name is not sent to the API"
+    else
+        fail "workflow-rules: a default branch name that is not a branch name is not sent to the API — exit $wr_rc: $(head -2 <<< "$wr_got")"
+    fi
+    echo '{}' > "$TEST_DIR/wr-api.json"
+
+    # A push event (the default branch after a merge) does not run it.
+    wr_wf no-perms > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "push"
+    head=$(git -C "$repo" rev-parse HEAD)
+    wr_run "$repo" "$WR_BASE" "$head" '{}' GITHUB_EVENT_NAME=push
+    if [[ $wr_rc -eq 0 && -z "$wr_got" ]]; then
+        pass "workflow-rules: a push event does not run it"
+    else
+        fail "workflow-rules: a push event does not run it — exit $wr_rc"
+    fi
+
+    # The repo's own workflows pass it, read in full.
+    wr_run "$REPO_ROOT" "" HEAD
+    if [[ "$wr_got" != *"(workflow-rules: "* ]]; then
+        pass "workflow-rules: every workflow in this repo keeps the five rules"
+    else
+        fail "workflow-rules: every workflow in this repo keeps the five rules — $(grep -F '(workflow-rules: ' <<< "$wr_got" | head -3)"
+    fi
+    cmp -s "$REPO_ROOT/templates/agent-checks/workflow-rules.js" "$REPO_ROOT/.githooks/workflow-rules.js" \
+        && pass "workflow-rules: .githooks/ carries the template's script" \
+        || fail "workflow-rules: .githooks/ carries the template's script"
+}
+
 # action-release-age (issue 712): a pull request may not pin a third-party
 # action to a release under 7 days old. Hermetic: the API is a fixture file
 # (AGENT_CHECKS_RELEASE_AGE_API), the clock is fixed (AGENT_CHECKS_NOW), and
@@ -30876,6 +31084,7 @@ GROUP_agent_checks=(
     test_agent_checks_british_spelling
     test_agent_checks_dated_phrasing_lock
     test_agent_checks_release_age
+    test_agent_checks_workflow_rules
     test_self_agent_checks
     test_agent_check_lane_cases
     test_agent_check_lane_module
