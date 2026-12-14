@@ -45,10 +45,23 @@ report.
   Take the list from `repos.yml` on `main` (read it with `gh api`) and from a
   live listing of each owner (`gh api --paginate users/<owner>/repos`, one
   call per owner). Never use a search scoped to one owner. Skip forks and
-  archived repos, and record that you skipped them.
+  archived repos, and record that you skipped them. A cloud session is bound
+  to the repos attached to it, so the owner listings usually answer 403
+  ("sessions are bound to their configured repositories"): then `repos.yml`
+  is the list, and the summary says the live listings were not available.
+- **Attach each repo before you read it.** The task's session starts with
+  only `_agent-guidance`, and `gh api` answers "GitHub access to this
+  repository is not enabled for this session" for every other repo. Call
+  `add_repo` with `access: "push"` (the audit files and closes issues there)
+  for each repo on the list, this session only: never pass
+  `save_to_project`. Agents may attach repos to a scheduled task's session
+  (ADR 0053). An `add_repo` refusal is that repo's result: record it as not
+  read, with the refusal's reason, and go on. The 2026-12-07 and 2026-12-14
+  runs skipped this step and read 3 of 17 and 1 of 23 repos
+  ([#774](https://github.com/Adam-S-Daniel/_agent-guidance/issues/774)).
 - **Read every repo with `gh api` REST** (`repos/<o>/<r>/contents/<path>`,
   `.../git/trees/<branch>?recursive=1`, `.../issues`, `.../actions/runs`).
-  Do not attach repos with `add_repo`. A 404 or 403 means "not visible to this
+  A 404 or 403 on an attached repo means "not visible to this
   credential", not "gone": probe `repos/<o>/<r>/pulls` before you report it,
   and say which credential could not read it. A seed or carried-over finding
   in a repo you can read is re-verified this run, never carried again.
