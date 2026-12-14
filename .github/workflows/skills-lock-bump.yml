@@ -37,8 +37,8 @@ on:
     # Placed away from this repo's other crons (the drift report, the
     # Dependabot sweep, the scheduled-run health audit and the rest) by
     # preference, not as a non-overlap guarantee: scheduled-run-health.yml
-    # records measured GitHub cron lag of 4-5h on daily crons, which swamps 41
-    # minutes of nominal separation. Nothing breaks if two of these do overlap;
+    # records measured GitHub cron lag of 8 h median (p90 15 h) on daily
+    # crons, which swamps 41 minutes of nominal separation. Nothing breaks if two of these do overlap;
     # they are separate workflows on separate runners.
     #
     # EVERY SIX HOURS, not daily. A registry skill edit re-pins the registry's

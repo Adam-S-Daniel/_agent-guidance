@@ -46,6 +46,8 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    # Runs finish in seconds; without this a hung run could last 360 minutes.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:

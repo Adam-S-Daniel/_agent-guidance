@@ -238,7 +238,10 @@ log moved to a persistent branch creates `persistent/prompt-audit-runs`.
       `BLOCKED: nested claude is not on the subscription (loggedIn=<loggedIn>, apiProvider=<apiProvider>, authMethod=<authMethod>)`.
       `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` must be unset.
    3. A nested `/doctor prompt-audit` (step 2's command) against the
-      smallest reached repo exits 0 with a report.
+      smallest reached repo exits 0 with a report. Run it with step 2's
+      script on that one checkout. A row whose `exit` is `0` is also that
+      repo's step 2 audit: keep its `--out` directory and do not audit
+      that repo a second time.
    4. Whether that report also read the user-level files (`~/.claude/*`).
 
    If 1 to 3 do not all pass, stop:
@@ -261,8 +264,46 @@ path, from the checkout:
 For a consumer's `AGENTS.md`, note the line where `## Repo-specific
 additions` starts: everything above it is the managed block (step 3).
 
+`scripts/prompt-audit-run.sh` (step 2) makes this list for each checkout
+from `git ls-files` and writes it to `<out>/<repo>.paths`. List the files by
+hand only for a repo the script did not produce a row for.
+
 ### 2. Audit, read-only
 
+**Run every reached repo's audit with one command,** from the
+`_agent-guidance` checkout, naming every reached checkout except the one
+step 0's probe already audited:
+
+```
+scripts/prompt-audit-run.sh --out <a new empty directory under /tmp> <checkout> <checkout> ...
+```
+
+The script does step 1's inventory for each checkout and runs the nested
+audit command below from each checkout root, three at a time
+(`PROMPT_AUDIT_JOBS`, default 3), so the audits no longer wait on one
+another. Do not raise that number, and keep the `--out` directory outside
+every checkout: the script refuses one inside, because nothing may be
+written into an audited repo. It prints one tab-separated row per repo under a header row
+(`repo`, `sha`, `exit`, `unshare`, `model`, `turns`, `cost_usd`, `paths`,
+`uncovered`) and writes, in the directory named by `--out`, each nested
+run's JSON to `<repo>.json`, the inventory to `<repo>.paths`, and the
+inventory paths the report never cites to `<repo>.uncovered`. Read the rows
+first, then each `<repo>.json`'s `result` for the findings. The script
+never prints a report, and never prints `<repo>.stderr`, which can name
+the account: do not print it either.
+
+- A row whose `exit` is `skipped` had no instruction files and no nested
+  run: the repo is `reached <sha>` with 0 findings.
+- A row whose `exit` is anything but `0` or `skipped` is rerun **once,
+  alone**: the same script, that one checkout, a second new directory. If
+  the rerun fails too, every path in that repo's `<repo>.paths` is
+  `not audited`, with the `exit` value as the reason. Never run a third.
+- `unshare` is `no` when the sandbox refused the PID namespace and the
+  script ran the audit without it: log that.
+- If the script is missing, exits non-zero or prints no row for a repo, run
+  the command below for that repo yourself, as before the script existed.
+
+The command the script runs, and the one to run by hand when it cannot.
 Per repo, from its checkout root, with the explicit file list from step 1:
 
 ```
@@ -284,13 +325,24 @@ basis is unverified (step 0, item 3), and the log says which value it ran on.
 
 Coverage: every step 1 path the report neither cites nor lists as read is
 `not audited` in the run log. Never call a repo clean when a path went
-unaudited.
+unaudited. The row's `uncovered` column counts those paths and
+`<repo>.uncovered` lists them: copy both, do not recount from memory of the
+report. The script counts a path as cited only when the report names it as
+a whole path (bare, after `./`, or under the checkout root), so a path the
+report names another way can appear in the list: keep it listed and say
+how the report named it.
 
 In `adam-agentskills`, also run
 `python3 scripts/check_skills.py --registry adam-agentskills=. --json` from
 its checkout root and take every `advisories` entry whose `rule` is
 `british-spelling` as a finding at its `path:line`. Its exit code does not
-matter here (a missing private sibling registry makes it 1). These are
+matter here (a missing private sibling registry makes it 1), except 2,
+which means its packages are missing. **Install them first, outside the
+checkout:** `python3 -m pip install --target <a new directory under /tmp>
+-r requirements-dev.txt` from that checkout root, then run the script with
+`PYTHONPATH` set to that directory. If the install fails or the script
+exits 2, log `check_skills not run (<reason>)` and never guess its
+findings (on 2026-12-09 it did not run, and the run logged `done`). These are
 wording, so step 3's eval-protected rule holds them while their skill is
 protected and routes them once it is not: the cheapest time to fix a
 spelling in a skill is when its eval evidence is not at stake.
@@ -326,7 +378,15 @@ Then apply the standing rules:
   from `Adam-S-Daniel/skills-evals` on its branch `persistent/eval-results`
   (`git fetch` that branch, then `git show`), and in the `_agent-guidance`
   checkout run
-  `node scripts/eval-protected.js list --explorer <that file>`. A skill or
+  `node scripts/eval-protected.js list --explorer <that file>`. **Install
+  the script's packages first, outside the checkout:** copy that checkout's
+  `package.json` and `package-lock.json` to a new directory under `/tmp`,
+  run `npm ci` there, and run the script with
+  `NODE_PATH=<that directory>/node_modules`. Nothing is written into the
+  checkout, which is itself an audited repo. Without the packages the
+  script exits non-zero and every subject is held as protected (the
+  2026-12-09 sweep); the 2026-12-12 sweep installed them this way and the
+  script ran. A skill or
   section it lists is **protected**: its verdict is `keep`, or it has eval
   runs on its current text, and it is not being removed (`retire` or
   `shorten-or-merge`). A finding maps to a subject by its file: anything
@@ -441,6 +501,10 @@ redo the edit, up to 3 times. It records:
   `NOT REACHED (<reason>)`. A private repo gets `private, reached` and its
   finding count, or `private, NOT REACHED`, and nothing more (**Private
   repos**);
+- for each audited repo, the `exit`, `unshare` and `uncovered` values from
+  its step 2 row, and whether it took the rerun. The `not audited` paths
+  are copied from `<repo>.uncovered`. A private repo gets its `uncovered`
+  count only, never a path;
 - the issues filed, `updated: <link>`, `still open: <link>, no new findings`,
   or `none (DRY_RUN)`;
 - any `Declined` instruction-shaped text, as one short phrase with no quote;

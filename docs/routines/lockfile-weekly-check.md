@@ -20,7 +20,7 @@ routine does the work that issue asks for, up to a pull request.
   America/New_York. Model: Opus 5.5, set explicitly on the task, never left
   to a default: the run reviews an upstream release diff for changes that
   could fail a lockfile. Push notifications on. Connectors: the GitHub
-  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 18
+  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 20
   lockfile repos listed in [Scope](#scope).
 - **Prompt, exactly:**
 
@@ -31,9 +31,12 @@ routine does the work that issue asks for, up to a pull request.
 
 The lockfile repos are every fleet repo, under both owners, whose
 `.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
-plus verify-actions-lock itself. On 2026-12-12 there were 18:
+plus verify-actions-lock itself. On 2026-12-14 there were 20 (the run of
+that day found two the list of 2026-12-12 lacked, `4A` and
+`scratch-claude-001`):
 
 - `Adam-S-Daniel/verify-actions-lock`
+- `Adam-S-Daniel/4A`
 - `Adam-S-Daniel/_agent-guidance`
 - `Adam-S-Daniel/acsi-kit`
 - `Adam-S-Daniel/adam-agentskills`
@@ -44,6 +47,7 @@ plus verify-actions-lock itself. On 2026-12-12 there were 18:
 - `Adam-S-Daniel/jc`
 - `Adam-S-Daniel/repo-settings`
 - `Adam-S-Daniel/rss-inator`
+- `Adam-S-Daniel/scratch-claude-001`
 - `Adam-S-Daniel/scratch-jules-001`
 - `Adam-S-Daniel/security-alerts`
 - `Adam-S-Daniel/skills-evals`
@@ -57,6 +61,13 @@ owners for a repo that gained or lost a lockfile since, and reports it so
 this list can be updated. Attach each repo with `add_repo` before reading
 it; when that fails, read it anonymously (`git ls-remote`, a shallow clone)
 and say which repos you could not read. Never treat a 404 as "gone".
+
+**A listing that was refused is a finding, not a pass.** If the session
+cannot list an owner's repos (a cloud session may be refused anything
+outside its attached repos), say so in the report, name the owner, and say
+that a repo which gained a lockfile since this list was written would not
+have been seen. Never report "no new lockfile repos" from a listing that
+did not run.
 
 Repos without an `actions.lock` are out of scope: `cms-platform`,
 `adamdaniel.ai` and `jodidaniel/jodidaniel.com` stay on full SHA pins by

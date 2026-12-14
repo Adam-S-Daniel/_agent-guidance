@@ -14590,10 +14590,10 @@ test_prompt_audit_sweep() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "30" && "$fail_n" == "0" ]]; then
-        pass "prompt-audit sweep policy: 30 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "37" && "$fail_n" == "0" ]]; then
+        pass "prompt-audit sweep policy: 37 passed"
     else
-        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=30, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=37, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -14609,10 +14609,10 @@ test_fleet_worker_fire() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "35" && "$fail_n" == "0" ]]; then
-        pass "fleet worker fire workflow: 35 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "38" && "$fail_n" == "0" ]]; then
+        pass "fleet worker fire workflow: 38 passed"
     else
-        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=35, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "fleet worker fire workflow: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=38, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -21110,6 +21110,26 @@ test_workflow_timeouts() {
         pass "workflow timeouts: node:test suite is green ($pass_n passed)"
     else
         fail "workflow timeouts: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=4): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+test_workflow_run_expressions() {
+    echo ""
+    echo "=== Test: no expression inside a workflow run block (node:test suite) ==="
+
+    local out="$TEST_DIR/workflow-run-expressions-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-workflow-run-expressions.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 3 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 3 ]]; then
+        pass "workflow run expressions: node:test suite is green ($pass_n passed)"
+    else
+        fail "workflow run expressions: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=3): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 
@@ -30073,6 +30093,7 @@ GROUP_self_hosted=(
     test_live_work
     test_guidance_overlap
     test_language_fit
+    test_workflow_run_expressions
     test_eval_protected
     test_fleet_guidance_mirror
     test_check_agent_markdown
