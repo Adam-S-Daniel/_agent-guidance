@@ -3405,6 +3405,15 @@ case "$1" in
                 fi
                 echo "https://github.com/mock/pr/1"
                 ;;
+            edit)
+                # gh pr edit <number> --title ... --body ... — logged, and the
+                # new title kept beside the body files.
+                echo "pr-edited $3" >> "${MOCK_PR_LOG:-/dev/null}"
+                if [[ -n "${MOCK_PR_BODY_DIR:-}" ]]; then
+                    mkdir -p "$MOCK_PR_BODY_DIR"
+                    parse_flag_value --title "$@" > "$MOCK_PR_BODY_DIR/$(basename "$PWD").edited-title"
+                fi
+                ;;
             close)
                 # gh pr close <number> --comment ... — log the closed number.
                 echo "pr-closed $3" >> "${MOCK_PR_LOG:-/dev/null}"
@@ -26701,8 +26710,16 @@ setup_am_repos() {
 }
 
 # am_show <repo> <path> — the file's bytes on main, or nothing if absent.
+# A file under .github/workflows/ is read from the sync's workflow pull
+# request branch when one exists (ADR 0056: the sync proposes workflow files
+# there instead of pushing them to main), else from main: what the repo holds
+# once that pull request merges.
 am_show() {
-    gattr_git -C "$TEST_DIR/am-bare/amorg_$1" show "main:$2" 2>/dev/null
+    local ref=main
+    [[ "$2" == .github/workflows/* ]] \
+        && gattr_git -C "$TEST_DIR/am-bare/amorg_$1" rev-parse -q --verify refs/heads/agents-md-sync/workflows >/dev/null \
+        && ref=agents-md-sync/workflows
+    gattr_git -C "$TEST_DIR/am-bare/amorg_$1" show "$ref:$2" 2>/dev/null
 }
 
 # The actions-lock-entry.sh helper on fixtures in gh actions-lock's own shape.
@@ -26959,15 +26976,22 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge (sync): no workflow-overlap.sh is written to any repo — $got"
     fi
 
-    # The switch-off run already delivered AGENTS.md, so this run's commit is
-    # the workflow alone, under its own subject rather than another lane's.
-    got=$(gattr_git -C "$bare/amorg_am-none" show --name-only --format= main | sed '/^$/d' | sort | tr '\n' ' ')
+    # The switch-off run already delivered AGENTS.md, so this run's only
+    # commit is the workflow, under its own subject rather than another
+    # lane's, on the workflow pull request branch and not on main (ADR 0056).
+    if ! gattr_git -C "$bare/amorg_am-none" cat-file -e "main:$wf" 2>/dev/null \
+       && gattr_git -C "$bare/amorg_am-none" cat-file -e "agents-md-sync/workflows:$wf" 2>/dev/null; then
+        pass "auto-merge (sync): the workflow is proposed on agents-md-sync/workflows, not pushed to main"
+    else
+        fail "auto-merge (sync): the workflow is proposed on agents-md-sync/workflows, not pushed to main"
+    fi
+    got=$(gattr_git -C "$bare/amorg_am-none" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
     if [[ "$got" == "$wf " ]]; then
         pass "auto-merge (sync): the commit carries exactly the workflow"
     else
         fail "auto-merge (sync): the commit carries exactly the workflow — files: $got"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-none" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/amorg_am-none" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: add the Dependabot auto-merge workflow"* \
           && "$got" == *"Adds .github/workflows/dependabot-auto-merge.yml"* \
           && "$got" == *"overwritten on the next sync"* ]]; then
@@ -26975,7 +26999,7 @@ test_sync_dependabot_auto_merge() {
     else
         fail "auto-merge (sync): a new file's commit says it was added and is managed — got: $(head -1 <<< "$got")"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-drift" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/amorg_am-drift" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: update the Dependabot auto-merge workflow"* \
           && "$got" == *"Updates .github/workflows/dependabot-auto-merge.yml"* ]]; then
         pass "auto-merge (sync): a drifted file's commit says it was updated"
@@ -27075,22 +27099,22 @@ test_sync_dependabot_auto_merge() {
     else
         fail "auto-merge lockfile: with no action left in any workflow the dependencies section is dropped"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-lk-missing" show --name-only --format= main | sed '/^$/d' | sort | tr '\n' ' ')
+    got=$(gattr_git -C "$bare/amorg_am-lk-missing" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
     if [[ "$got" == "$lk_lock_rel $wf " ]]; then
         pass "auto-merge lockfile: the commit carries the workflow and the lockfile"
     else
         fail "auto-merge lockfile: the commit carries the workflow and the lockfile — files: $got"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-lk-missing" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/amorg_am-lk-missing" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: add the Dependabot auto-merge workflow and its actions.lock entry"* \
           && "$got" == *"edits .github/workflows/actions.lock"* ]]; then
         pass "auto-merge lockfile: the commit message names the lockfile"
     else
         fail "auto-merge lockfile: the commit message names the lockfile — got: $(head -1 <<< "$got")"
     fi
-    got=$(gattr_git -C "$bare/amorg_am-lk-only" show --name-only --format= main | sed '/^$/d' | sort | tr '\n' ' ')
+    got=$(gattr_git -C "$bare/amorg_am-lk-only" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
     if [[ "$got" == "$lk_lock_rel " \
-          && "$(gattr_git -C "$bare/amorg_am-lk-only" log -1 --format=%s main)" == "chore: make actions.lock list the Dependabot auto-merge workflow" ]]; then
+          && "$(gattr_git -C "$bare/amorg_am-lk-only" log -1 --format=%s agents-md-sync/workflows)" == "chore: make actions.lock list the Dependabot auto-merge workflow" ]]; then
         pass "auto-merge lockfile: a current workflow with an inconsistent lockfile gets a lockfile-only commit"
     else
         fail "auto-merge lockfile: a current workflow with an inconsistent lockfile gets a lockfile-only commit — files: $got"
@@ -27141,16 +27165,20 @@ test_sync_dependabot_auto_merge() {
 
     # ── Delivery mode is stated: dry run and real run ──
     am_section "$out-dry.log" am-lk-missing > "$out-dry-lk"
-    assert_contains "$out-dry-none" "(direct push to main; PR fallback if rejected)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, missing) (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run workflow line says how it is delivered"
-    assert_contains "$out-dry-lk" "[DRY RUN] Would edit $lk_lock_rel to list $wf with no actions and drop dependencies no workflow uses (direct push to main; PR fallback if rejected)" \
+    assert_contains "$out-dry-lk" "[DRY RUN] Would edit $lk_lock_rel to list $wf with no actions and drop dependencies no workflow uses (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run lockfile line says what it edits and how it is delivered"
     am_section "$out-dry.log" am-lk-only > "$out-dry-lk-only"
     assert_not_contains "$out-dry-lk-only" "Would write $wf" "delivery: a current workflow is not reported as a write"
     assert_contains "$out-dry-lk-only" "Would edit $lk_lock_rel" "delivery: the lockfile-only fix is reported in the dry run"
     am_section "$out-1.log" am-lk-missing > "$out-lk-missing"
-    assert_contains "$out-lk-missing" "Pushed directly to main (App ruleset bypass); the commit wrote: .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
-        "delivery: the real run names the direct push and the files it wrote"
+    assert_contains "$out-lk-missing" "Only workflow files changed; nothing is pushed to main." \
+        "delivery: a run that changes only workflow files pushes nothing to main"
+    assert_contains "$out-lk-missing" "Pushed the workflow-file change to agents-md-sync/workflows: .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
+        "delivery: the real run names the workflow branch and the files it proposes"
+    assert_contains "$out-lk-missing" "Opened PR https://github.com/mock/pr/1 for the workflow-file change." \
+        "delivery: the real run opens a pull request for the workflow files"
 
     # ── Re-run: nothing left to do ──
     before=$(bare_fleet_fingerprint "$bare")
@@ -27248,8 +27276,16 @@ setup_ac_repos() {
 }
 
 # ac_show <repo> <path> — the file's bytes on main, or nothing if absent.
+# A file under .github/workflows/ is read from the sync's workflow pull
+# request branch when one exists (ADR 0056: the sync proposes workflow files
+# there instead of pushing them to main), else from main: what the repo holds
+# once that pull request merges.
 ac_show() {
-    gattr_git -C "$TEST_DIR/ac-bare/acorg_$1" show "main:$2" 2>/dev/null
+    local ref=main
+    [[ "$2" == .github/workflows/* ]] \
+        && gattr_git -C "$TEST_DIR/ac-bare/acorg_$1" rev-parse -q --verify refs/heads/agents-md-sync/workflows >/dev/null \
+        && ref=agents-md-sync/workflows
+    gattr_git -C "$TEST_DIR/ac-bare/acorg_$1" show "$ref:$2" 2>/dev/null
 }
 
 test_sync_agent_checks() {
@@ -27388,7 +27424,11 @@ for g in doc["hooks"]["PreToolUse"]:
         fail "agent-checks (sync): .gitattributes pins the runner to LF beside the hook-script line"
     fi
     got=$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%B main)
-    if [[ "$got" == "chore: deliver the agent-checks git hooks and CI check"* ]]; then
+    # The workflows went to their own pull request (ADR 0056), so main's
+    # commit names neither the CI check nor the privacy workflow as delivered.
+    if [[ "$(head -1 <<< "$got")" == "chore: deliver the agent-checks git hooks" \
+          && "$got" != *"privacy-comment-alert.yml and"* \
+          && "$got" == *"is proposed"*"in its own pull request"* ]]; then
         pass "agent-checks (sync): the commit says what it delivers"
     else
         fail "agent-checks (sync): the commit says what it delivers — got: $(head -1 <<< "$got")"
@@ -27483,7 +27523,7 @@ for g in doc["hooks"]["PreToolUse"]:
     ac_section "$out-1.log" ac-trig-current > "$out-trig-current"
     assert_contains "$out-trig-current" "trigger=current" \
         "agent-checks (trigger): the classify line reports a current trigger"
-    got=$(gattr_git -C "$bare/acorg_ac-trig-bare" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/acorg_ac-trig-bare" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == *"Adds edited to the pull_request types of $wf"* ]]; then
         pass "agent-checks (trigger): the commit says why the workflow was edited"
     else
@@ -27550,7 +27590,7 @@ $sec_line
     ac_section "$out-1.log" ac-sec-current > "$out-sec-current"
     assert_contains "$out-sec-current" "secret=current" \
         "agent-checks (secret): the classify line reports a current secret"
-    got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B main)
+    got=$(gattr_git -C "$bare/acorg_ac-sec-bare" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == *"Adds the PRIVACY_DENYLIST secret to the env of the step in $wf"* \
           && "$got" == *"Adds GH_TOKEN: \${{ github.token }} to the env of the step in $wf"* ]]; then
         pass "agent-checks (secret): the commit says why the workflow was edited"
@@ -27607,6 +27647,106 @@ $sec_line
     else
         fail "agent-checks (re-run): a second run moves no ref — exit $rc"
     fi
+
+    # ── Workflow files go by pull request (ADR 0056) ──
+    # ac-none got hooks AND workflows in the real run: the hooks were pushed to
+    # main, and the two workflows sit on agents-md-sync/workflows, one commit
+    # on top of that main, with a pull request opened for them.
+    local wfb="agents-md-sync/workflows" pca_wf=".github/workflows/privacy-comment-alert.yml"
+    if gattr_git -C "$bare/acorg_ac-none" cat-file -e "main:$runner" 2>/dev/null \
+       && ! gattr_git -C "$bare/acorg_ac-none" cat-file -e "main:$wf" 2>/dev/null \
+       && ! gattr_git -C "$bare/acorg_ac-none" cat-file -e "main:$pca_wf" 2>/dev/null; then
+        pass "workflow PR: the hooks reach main directly and no workflow file does"
+    else
+        fail "workflow PR: the hooks reach main directly and no workflow file does"
+    fi
+    got=$(gattr_git -C "$bare/acorg_ac-none" show --name-only --format= "$wfb" 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
+    if [[ "$got" == "$wf $pca_wf " \
+          && "$(gattr_git -C "$bare/acorg_ac-none" rev-parse "$wfb^")" == "$(gattr_git -C "$bare/acorg_ac-none" rev-parse main)" ]]; then
+        pass "workflow PR: the branch is one commit on top of main holding exactly the workflow files"
+    else
+        fail "workflow PR: the branch is one commit on top of main holding exactly the workflow files — files: $got"
+    fi
+    got=$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%B "$wfb" 2>/dev/null) || got=""
+    if [[ "$got" == "chore: update the fleet-managed workflow files"* \
+          && "$got" == *"Files: $wf, $pca_wf"* && "$got" == *"docs/decisions/0056"* ]]; then
+        pass "workflow PR: the commit names its files and the ADR"
+    else
+        fail "workflow PR: the commit names its files and the ADR — got: $(head -1 <<< "$got")"
+    fi
+    if [[ "$(head -1 "$TEST_DIR/ac-pr-bodies/acorg_ac-none.body")" == "## TLDR" ]] \
+       && grep -qF "**Files:** $wf, $pca_wf" "$TEST_DIR/ac-pr-bodies/acorg_ac-none.body" \
+       && [[ "$(cat "$TEST_DIR/ac-pr-bodies/acorg_ac-none.title")" == "chore: update the fleet-managed workflow files" ]]; then
+        pass "workflow PR: the pull request opens with a TLDR and names its files"
+    else
+        fail "workflow PR: the pull request opens with a TLDR and names its files"
+    fi
+    ac_section "$out-1.log" ac-none > "$out-wfpr"
+    assert_contains "$out-wfpr" "Opened PR https://github.com/mock/pr/1 for the workflow-file change." \
+        "workflow PR: the log names the pull request it opened"
+    ac_section "$out-2.log" ac-none > "$out-wfpr-2"
+    assert_contains "$out-wfpr-2" "$wfb already proposes this workflow-file change — branch left as it is." \
+        "workflow PR: a re-run while the pull request waits leaves the branch alone"
+
+    # A re-push while the pull request is open updates that pull request's
+    # title and description, so they name what the branch now holds.
+    local seed0="$TEST_DIR/ac-seed-refresh" pr_log="$TEST_DIR/ac-pr-refresh.log"
+    rm -rf "$seed0" "$pr_log"; gattr_git clone -q "$bare/acorg_ac-none" "$seed0"
+    echo "x" > "$seed0/other.txt"; gattr_git -C "$seed0" add other.txt
+    gattr_git -C "$seed0" commit -q -m "main moves on"; gattr_git -C "$seed0" push -q origin HEAD:main
+    rc=0; MOCK_OPEN_PR_REPOS="acorg_ac-none" MOCK_PR_LOG="$pr_log" \
+        run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-refresh.log" || rc=$?
+    if [[ $rc -eq 0 ]] && grep -qxF "pr-edited 42" "$pr_log" 2>/dev/null \
+       && [[ "$(cat "$TEST_DIR/ac-pr-bodies/acorg_ac-none.edited-title" 2>/dev/null)" == "chore: update the fleet-managed workflow files" ]]; then
+        pass "workflow PR: a re-push updates the open pull request's title and description"
+    else
+        fail "workflow PR: a re-push updates the open pull request's title and description — exit $rc, log: $(tr '\n' '|' < "$pr_log" 2>/dev/null)"
+    fi
+
+    # A person's commit on the branch is never forced over: the repo FAILS,
+    # named, and the branch keeps the commit.
+    local human_tip tree
+    tree=$(gattr_git -C "$bare/acorg_ac-none" rev-parse "$wfb^{tree}")
+    human_tip=$(GIT_AUTHOR_NAME="A Human" GIT_AUTHOR_EMAIL="human@example.com" \
+                GIT_COMMITTER_NAME="A Human" GIT_COMMITTER_EMAIL="human@example.com" \
+                gattr_git -C "$bare/acorg_ac-none" commit-tree "$tree" -p "$wfb" -m "a review fix")
+    gattr_git -C "$bare/acorg_ac-none" update-ref "refs/heads/$wfb" "$human_tip"
+    # A new main commit makes the proposed tree stale, so the run must push.
+    local seed="$TEST_DIR/ac-seed-human"
+    rm -rf "$seed"; gattr_git clone -q "$bare/acorg_ac-none" "$seed"
+    echo "more" > "$seed/notes.txt"; gattr_git -C "$seed" add notes.txt
+    gattr_git -C "$seed" commit -q -m "a later main commit"; gattr_git -C "$seed" push -q origin HEAD:main
+    rc=0; run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-3.log" || rc=$?
+    ac_section "$out-3.log" ac-none > "$out-wfpr-3"
+    if [[ $rc -ne 0 && "$(gattr_git -C "$bare/acorg_ac-none" rev-parse "$wfb")" == "$human_tip" ]]; then
+        pass "workflow PR: a person's commit on the branch stops the run and stays"
+    else
+        fail "workflow PR: a person's commit on the branch stops the run and stays — exit $rc"
+    fi
+    assert_contains "$out-wfpr-3" "$wfb carries a commit this sync did not write (committer human@example.com)" \
+        "workflow PR: the refusal names the branch and the committer"
+
+    # Where the direct push is rejected (a protected default branch), the
+    # fallback pull request already exists for the rest, so the workflow files
+    # ride it as a second commit and no separate workflow branch is pushed.
+    gattr_git -C "$bare/acorg_ac-none" update-ref -d "refs/heads/$wfb"
+    gattr_git -C "$seed" pull -q origin main
+    gattr_git -C "$seed" rm -q "$runner"
+    gattr_git -C "$seed" commit -q -m "drop the runner"; gattr_git -C "$seed" push -q origin HEAD:main
+    install_reject_main_hook "$bare/acorg_ac-none"
+    rc=0; run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-4.log" || rc=$?
+    ac_section "$out-4.log" ac-none > "$out-wfpr-4"
+    assert_contains "$out-wfpr-4" "The workflow-file change rides the same pull request: $wf, $pca_wf." \
+        "workflow PR (protected): the log says the workflow files ride the fallback pull request"
+    if [[ $rc -eq 0 ]] \
+       && ! gattr_git -C "$bare/acorg_ac-none" rev-parse -q --verify "refs/heads/$wfb" >/dev/null \
+       && [[ "$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%s agents-md-sync/update 2>/dev/null)" == "chore: update the fleet-managed workflow files" ]] \
+       && gattr_git -C "$bare/acorg_ac-none" show --name-only --format= agents-md-sync/update~1 2>/dev/null | grep -qxF "$runner"; then
+        pass "workflow PR (protected): one fallback branch carries the rest, then the workflow files"
+    else
+        fail "workflow PR (protected): one fallback branch carries the rest, then the workflow files — exit $rc"
+    fi
+    rm -f "$bare/acorg_ac-none/hooks/pre-receive"
 }
 
 # The PreToolUse guard against skipping the hooks, over the cases in
