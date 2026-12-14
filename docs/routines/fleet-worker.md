@@ -1158,6 +1158,15 @@ in the summary and the pass goes on. Before this, a run threw on the first
 unreadable repo and handed back nothing; 21 stranded claims were found on
 Dec 9, 2026.
 
+Then list this run's candidates with one command from the same checkout:
+`SYNC_OWNERS="<the owners above>" node scripts/worker-preflight.js --role <role>`
+(a run with no role runs it for `loop` and then `maintenance`). It resolves the
+fleet as "Constraints" says and prints the role's candidates, oldest first,
+then the `Repos:` line this run's summary copies. Exit 2 means the repos it
+names after `NOT REACHED` were not read: attach them with `add_repo` and rerun
+it once. Only if it exits 1 or is missing, list the candidates by hand as
+below, and say so in the summary.
+
 Follow [`agent-issue-worker.md`](../reference/agent-issue-worker.md), "Each
 run", with the cloud notes in its "Where it runs" section. Take only the issues
 your role owns ("Three tasks": the loop role the loop issues, the memory role

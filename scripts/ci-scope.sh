@@ -63,7 +63,7 @@ DATA_FILES=(
     # purpose: repos.yml and a delivered template name it, so it stays full
     # scope.
     "docs/routines/prompt-audit-sweep.md|.github/workflows/prompt-audit-fire.yml scripts/prompt-audit-run.sh test/test-prompt-audit-sweep.js scripts/persistent-log.sh scripts/ci-scope.sh test/run-tests.sh|self_hosted"
-    "docs/routines/memory-promotion.md|README.md test/test-fleet-worker-fire.js test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/routines/memory-promotion.md|README.md scripts/worker-preflight.js test/test-fleet-worker-fire.js test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/routines/memory-curation.md|README.md scripts/memory_audit.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|memory_audit self_hosted"
     "docs/routines/fleet-health-audit.md|README.md scripts/guidance-overlap.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/routines/article-lift.md|.github/workflows/article-watch.yml scripts/article_watch.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|article_watch self_hosted"

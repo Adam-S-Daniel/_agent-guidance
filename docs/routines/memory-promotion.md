@@ -13,11 +13,20 @@ section and ends.
 
 ## Start check
 
-Do this before reading anything else.
+Do this before reading anything else. It is one command, from this repo's
+checkout on `origin/main`, after `npm ci`:
 
-Resolve the repos exactly as `fleet-worker.md`, "Constraints", says: the
-names under `cron_coverage.fleet` in `repos.yml` on `origin/main`, under both
-owners, each through REST `GET /repos/<owner>/<name>`, deduped on `full_name`.
+`SYNC_OWNERS="Adam-S-Daniel jodidaniel" node scripts/worker-preflight.js --role memory`
+
+It applies the rules below and prints what is waiting, or the one
+nothing-waiting line below. Exit 2 means the repos it names after
+`NOT REACHED` were not read: attach them with `add_repo` and rerun it once.
+Only if it exits 1 or is missing, do the check by hand, and say so.
+
+By hand: resolve the repos exactly as `fleet-worker.md`, "Constraints", says:
+the names under `cron_coverage.fleet` in `repos.yml` on `origin/main`, under
+both owners, each through REST `GET /repos/<owner>/<name>`, deduped on
+`full_name`.
 
 Work is waiting when any of those repos has:
 
