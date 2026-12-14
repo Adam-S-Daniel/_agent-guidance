@@ -141,6 +141,10 @@ MARKER="## Repo-specific additions"
 # check-agents-md.sh and drift-report.sh; the three gates must not drift apart.
 CODEX_PROJECT_DOC_MAX_BYTES=32768
 BRANCH_NAME="agents-md-sync/update"
+# Changes to files under .github/workflows/ are proposed from this branch in
+# their own pull request, so the consumer's required checks run on them
+# before they land (ADR 0056). Everything else is pushed directly.
+WF_BRANCH_NAME="agents-md-sync/workflows"
 # The committer identity every commit this sync makes is written under (set on
 # each clone below) AND the identity the PR-fallback force-push guard
 # recognises as its own work. One constant because those two must never drift:
@@ -848,6 +852,122 @@ ensure_bootstrap_blob() {
 
     BOOTSTRAP_BLOB="$dest"
     log "skills-bootstrap: pinned hook fetched from $BOOTSTRAP_REGISTRY@${BOOTSTRAP_REF:0:7} (digest OK)."
+    return 0
+}
+
+# guard_sync_branch <branch> — may this run force-push <branch>? Run inside
+# the clone, after $default_branch is set. 0: the branch does not exist, or
+# every commit it carries beyond the default branch was written by this sync.
+# 1: refuse; $guard_reason says why. Both PR paths use it: the protected-
+# branch fallback ($BRANCH_NAME) and the workflow-file pull request
+# ($WF_BRANCH_NAME, ADR 0056).
+#
+# Force only over commits this sync itself wrote.
+guard_sync_branch() {
+    local guard_branch="$1" branch_foreign_commits="" ls_remote_status=0
+    local deepen_ok clone_is_shallow branch_commit_emails
+    guard_reason=""
+    # The force-push keeps the one case it exists for: a stale
+    # agents-md-sync/update from the old PR-era, built on a
+    # since-superseded default branch, has diverged from this run's HEAD,
+    # so a plain push is rejected (fetch first) and without force the repo
+    # would never receive another update. What is NOT true is the
+    # justification this comment used to carry — "the branch is bot-owned,
+    # this sync is its only writer". On the cms-platform-managed repos this
+    # fallback opens a PR and arms auto-merge, so a maintainer can push a
+    # conflict resolution or a reviewer-requested fix onto that branch; the
+    # next run then overwrote it and logged only "PR #N already exists —
+    # branch updated". agentskills' AGENTS.md still asserts the invariant
+    # this restores: the sync must not discard reviewer commits on an open
+    # PR.
+    #
+    # So the invariant is now the narrower, true one. Every commit the
+    # remote branch carries that the default branch does not already
+    # contain must have been written under $SYNC_BOT_EMAIL; one foreign
+    # committer and this repo is refused and NAMED, so the run goes red
+    # rather than silently overwriting a human's work. "Could not ask" is
+    # never read as "nothing is there": an existing branch whose commits
+    # cannot be listed refuses too.
+    git ls-remote --exit-code --heads origin "$guard_branch" >/dev/null 2>&1 \
+        || ls_remote_status=$?
+    if [[ $ls_remote_status -eq 0 ]]; then
+        # The range below needs a real merge base, which a --depth 1 clone
+        # cannot supply, so the clone is DEEPENED before it is asked.
+        #
+        # The graft is the trap, and the reading that looks reassuring gets
+        # it backwards: in the shallow clone `origin/$default_branch` has NO
+        # PARENTS, and that truncates the side of the range that is
+        # EXCLUDED, not the side that is included. The exclusion therefore
+        # collapses to one commit and `origin/<default>..FETCH_HEAD`
+        # degenerates into "the branch's whole history". Any stale
+        # agents-md-sync/update whose base is an ANCESTOR of — rather than
+        # equal to — the current default tip then yields the repo's OWN
+        # mainline commits, whose committers are humans; the guard below
+        # reads them as foreign, refuses, and counts the repo FAILED, so it
+        # never receives another update. That is exactly the case the
+        # force-push exists for, which the paragraph above says in as many
+        # words. Measured on git 2.43, one repo and two branches: forked
+        # from the current tip the range is 1 commit and is allowed; forked
+        # from `main~2` it is the bot's commit plus `human commit 1` and is
+        # refused on human@example.com. Nothing else differs between the two
+        # runs.
+        #
+        # The suite reproduces it, and only recently: for as long as the
+        # git mock cloned by LOCAL PATH, git took its hardlink optimisation
+        # and ignored `--depth` silently, so every fixture handed these
+        # scripts full history and no test in the suite had ever exercised a
+        # shallow clone — this guard shipped green while refusing the one
+        # case it exists for. The mock now clones over `file://`, which
+        # forces upload-pack and honours `--depth`, and
+        # ancorg/repo-stale-ancestor is the fixture built to be read through
+        # the graft: its branch forks from an ANCESTOR of main, so
+        # `origin/main..FETCH_HEAD` is [bot "stale sync", human "H0 init"]
+        # shallow and [bot "stale sync"] deepened. Delete the deepening and
+        # that fixture goes red on the human committer.
+        #
+        # `--unshallow` is fatal on a repository that is already complete
+        # ("--unshallow on a complete repository does not make sense", exit
+        # 128), so it is asked for only when the clone really is shallow —
+        # and whether it is, is read rather than assumed. A clone that
+        # cannot answer either question has not established the range, and
+        # an unestablished range REFUSES: never a force-push over commits
+        # nobody looked at, and never a refusal blamed on a committer this
+        # run never actually read.
+        deepen_ok=true
+        if ! clone_is_shallow=$(git rev-parse --is-shallow-repository 2>/dev/null); then
+            deepen_ok=false
+        elif [[ "$clone_is_shallow" == "true" ]] \
+             && ! git fetch --unshallow origin >/dev/null 2>&1; then
+            deepen_ok=false
+        fi
+        if ! $deepen_ok; then
+            guard_reason="$repo_name: could not deepen the shallow clone, so the range that says whose commits $guard_branch carries could not be established — refusing to force-push."
+            return 1
+        fi
+
+        # No refspec is given, so this fetch writes FETCH_HEAD and cannot
+        # collide with the local branch of the same name that was just
+        # checked out.
+        if ! git fetch origin "$guard_branch" >/dev/null 2>&1 \
+           || ! branch_commit_emails=$(git log --format='%ce' \
+                "origin/$default_branch..FETCH_HEAD" 2>/dev/null); then
+            guard_reason="$repo_name: could not read $guard_branch to see whose commits it carries — refusing to force-push."
+            return 1
+        fi
+        branch_foreign_commits=$(grep -v -x -F "$SYNC_BOT_EMAIL" <<< "$branch_commit_emails" || true)
+    elif [[ $ls_remote_status -ne 2 ]]; then
+        # 2 is ls-remote's own "no matching ref" — the branch does not
+        # exist, so there is nothing on the remote to protect and the push
+        # below simply creates it. Any other status is a transport or auth
+        # failure, which is not an answer to the question that was asked.
+        guard_reason="$repo_name: could not tell whether $guard_branch exists — refusing to force-push."
+        return 1
+    fi
+
+    if [[ -n "$branch_foreign_commits" ]]; then
+        guard_reason="$repo_name: $guard_branch carries a commit this sync did not write (committer $(head -1 <<< "$branch_foreign_commits")) — refusing to force-push over it. Merge or close its PR, or delete the branch, then re-run."
+        return 1
+    fi
     return 0
 }
 
@@ -1853,6 +1973,7 @@ for repo_name in "${REPOS[@]}"; do
     # How every write below is delivered, said once and reused by each lane's
     # dry-run line: the real run logs what happened after the push step.
     delivery_note="(direct push to $default_branch; PR fallback if rejected)"
+    wf_delivery_note="(pull request from $WF_BRANCH_NAME, so this repo's checks run first; ADR 0056)"
 
     if $DRY_RUN; then
         if ! $agents_up_to_date; then
@@ -1915,10 +2036,10 @@ for repo_name in "${REPOS[@]}"; do
 
         if ! $automerge_up_to_date; then
             if [[ "$automerge_state" != "lockfile" ]]; then
-                log "[DRY RUN] Would write $AUTOMERGE_WF_REL_PATH (Dependabot auto-merge sweep, $automerge_state) $delivery_note"
+                log "[DRY RUN] Would write $AUTOMERGE_WF_REL_PATH (Dependabot auto-merge sweep, $automerge_state) $wf_delivery_note"
             fi
             if [[ "$automerge_lock_state" == "fix" ]]; then
-                log "[DRY RUN] Would edit $ACTIONS_LOCK_REL_PATH to list $AUTOMERGE_WF_REL_PATH with no actions and drop dependencies no workflow uses $delivery_note"
+                log "[DRY RUN] Would edit $ACTIONS_LOCK_REL_PATH to list $AUTOMERGE_WF_REL_PATH with no actions and drop dependencies no workflow uses $wf_delivery_note"
             fi
         fi
 
@@ -1930,7 +2051,7 @@ for repo_name in "${REPOS[@]}"; do
             [[ "$pca_scan_state" == "missing" || "$pca_scan_state" == "drifted" ]] \
                 && log "[DRY RUN] Would write $PCA_SCAN_REL_PATH (privacy-comment-alert scan $pca_scan_state) $delivery_note"
             [[ "$pca_wf_state" == "missing" ]] \
-                && log "[DRY RUN] Would add $PCA_WF_REL_PATH (the privacy-comment-alert workflow) $delivery_note"
+                && log "[DRY RUN] Would add $PCA_WF_REL_PATH (the privacy-comment-alert workflow) $wf_delivery_note"
         fi
 
         if ! $ac_up_to_date; then
@@ -1939,13 +2060,13 @@ for repo_name in "${REPOS[@]}"; do
             [[ "$ac_dated_state" == "missing" || "$ac_dated_state" == "drifted" ]] \
                 && log "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js and privacy-denylist.py (dated-phrasing $ac_dated_state) $delivery_note"
             [[ "$ac_wf_state" == "missing" ]] \
-                && log "[DRY RUN] Would add $AC_WF_REL_PATH (the agent-checks CI check) $delivery_note"
+                && log "[DRY RUN] Would add $AC_WF_REL_PATH (the agent-checks CI check) $wf_delivery_note"
             [[ "$ac_trigger_state" == "missing-edited" ]] \
-                && log "[DRY RUN] Would add edited to the pull_request types in $AC_WF_REL_PATH (a description edit must re-run the pr-tldr check) $delivery_note"
+                && log "[DRY RUN] Would add edited to the pull_request types in $AC_WF_REL_PATH (a description edit must re-run the pr-tldr check) $wf_delivery_note"
             [[ "$ac_secret_state" == "missing-secret" ]] \
-                && log "[DRY RUN] Would add $AC_SECRET_LINE to the env of the runner step in $AC_WF_REL_PATH (the CI privacy scan reads that secret) $delivery_note"
+                && log "[DRY RUN] Would add $AC_SECRET_LINE to the env of the runner step in $AC_WF_REL_PATH (the CI privacy scan reads that secret) $wf_delivery_note"
             [[ "$ac_token_state" == "missing-secret" ]] \
-                && log "[DRY RUN] Would add $AC_TOKEN_LINE to the env of the runner step in $AC_WF_REL_PATH (the action-release-age check reads release dates with it) $delivery_note"
+                && log "[DRY RUN] Would add $AC_TOKEN_LINE to the env of the runner step in $AC_WF_REL_PATH (the action-release-age check reads release dates with it) $wf_delivery_note"
             [[ "$ac_eol_state" == "missing" ]] \
                 && log "[DRY RUN] Would append the agent-checks LF line to $GITATTR_REL_PATH $delivery_note"
             if $ac_guard_deliver; then
@@ -2317,6 +2438,90 @@ for repo_name in "${REPOS[@]}"; do
         cd "$REPO_ROOT"; continue
     fi
 
+    # ── Split off the workflow files (ADR 0056) ────────────────────────
+    # A change to any file under .github/workflows/ is proposed in its own
+    # pull request from $WF_BRANCH_NAME, so the consumer's required checks
+    # run on it before it reaches the default branch. A direct push skipped
+    # them, and one such patch left a consumer's default branch red for
+    # 5.7 days. Everything else is still pushed directly below, and still
+    # runs the consumer's push CI there. The flags the commit message reads
+    # are cleared for the moved files, so that message describes only what
+    # its own commit holds.
+    wf_note=""
+    if $ac_wf_written; then
+        wf_note="${wf_note}
+
+Adds $AC_WF_REL_PATH, the CI check that runs the agent-checks runner over
+every change (templates/agent-checks/, docs/decisions/0021)."
+    fi
+    if $pca_wf_written; then
+        wf_note="${wf_note}
+
+Adds $PCA_WF_REL_PATH, which runs .githooks/privacy-comment-scan.py on
+issue, comment and review events (templates/privacy-comment-alert/)."
+    fi
+    if $automerge_written && [[ "$automerge_state" != "lockfile" ]]; then
+        wf_note="${wf_note}
+
+$([[ "$automerge_state" == "drifted" ]] && echo Updates || echo Adds) .github/workflows/dependabot-auto-merge.yml: its daily sweep
+merges each Dependabot PR once every check on the PR's head is green. The file
+is managed by _agent-guidance's templates/dependabot-auto-merge/ and is
+overwritten on the next sync if it drifts, so change the template, not this
+copy."
+    fi
+    if $automerge_lock_written; then
+        wf_note="${wf_note}
+
+Also edits $ACTIONS_LOCK_REL_PATH so \`gh actions-lock --no-fix\` stays green: the
+workflows map lists .github/workflows/dependabot-auto-merge.yml with no actions
+(the workflow has no uses: lines), and any dependency no workflow lists any
+more is removed. Nothing else in the lockfile changes."
+    fi
+    if $ac_trigger_written; then
+        wf_note="${wf_note}
+
+Adds edited to the pull_request types of $AC_WF_REL_PATH, so editing a pull
+request's description re-runs the check: its pr-tldr rule requires every
+description to begin with a TLDR. The sync otherwise never edits that
+workflow; see the 2026-11-02 addendum to docs/decisions/0021."
+    fi
+    if $ac_secret_written; then
+        wf_note="${wf_note}
+
+Adds the PRIVACY_DENYLIST secret to the env of the step in $AC_WF_REL_PATH
+that runs the runner, so its CI privacy scan can read the denylist. A run
+with no secret only warns and skips the scan; the sync otherwise never edits
+that workflow."
+    fi
+    if $ac_token_written; then
+        wf_note="${wf_note}
+
+Adds GH_TOKEN: \${{ github.token }} to the env of the step in $AC_WF_REL_PATH
+that runs the runner, so its action-release-age check can read release dates with the job's own
+read-only token; without it the check asks the API unauthenticated."
+    fi
+    wf_title="chore: update the fleet-managed workflow files"
+    if $automerge_written && ! $ac_wf_written && ! $pca_wf_written && ! $ac_trigger_written \
+       && ! $ac_secret_written && ! $ac_token_written; then
+        if [[ "$automerge_state" == "lockfile" ]]; then
+            wf_title="chore: make actions.lock list the Dependabot auto-merge workflow"
+        else
+            wf_title="chore: $([[ "$automerge_state" == "drifted" ]] && echo update || echo add) the Dependabot auto-merge workflow"
+            $automerge_lock_written && wf_title="$wf_title and its actions.lock entry"
+        fi
+    fi
+    mapfile -t wf_paths < <(git diff --cached --name-only -- .github/workflows/)
+    if (( ${#wf_paths[@]} > 0 )); then
+        git reset -q -- "${wf_paths[@]}"
+        ac_wf_written=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false
+        pca_wf_written=false; automerge_written=false; automerge_lock_written=false
+        ac_any_written=false
+        if $pca_scan_written; then ac_any_written=true; fi
+        if $ac_runner_written || $ac_dated_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
+            ac_any_written=true
+        fi
+    fi
+
     bootstrap_note=""
     if $contributor_written; then
         bootstrap_note="
@@ -2363,23 +2568,6 @@ linguist-vendored so GitHub's language bar shows this repo's own code
 (docs/decisions/0048)."
     fi
 
-    if $automerge_written && [[ "$automerge_state" != "lockfile" ]]; then
-        bootstrap_note="${bootstrap_note}
-
-$([[ "$automerge_state" == "drifted" ]] && echo Updates || echo Adds) .github/workflows/dependabot-auto-merge.yml: its daily sweep
-merges each Dependabot PR once every check on the PR's head is green. The file
-is managed by _agent-guidance's templates/dependabot-auto-merge/ and is
-overwritten on the next sync if it drifts, so change the template, not this
-copy."
-    fi
-    if $automerge_lock_written; then
-        bootstrap_note="${bootstrap_note}
-
-Also edits $ACTIONS_LOCK_REL_PATH so \`gh actions-lock --no-fix\` stays green: the
-workflows map lists .github/workflows/dependabot-auto-merge.yml with no actions
-(the workflow has no uses: lines), and any dependency no workflow lists any
-more is removed. Nothing else in the lockfile changes."
-    fi
 
     if $depcfg_written; then
         bootstrap_note="${bootstrap_note}
@@ -2422,29 +2610,6 @@ runs it over every change, and a Claude Code PreToolUse guard against
 --no-verify. Owner machines run the runner from config-based git hooks; CI is
 the enforcement. Managed by _agent-guidance's templates/agent-checks/; see its
 docs/decisions/0021."
-        if $ac_trigger_written; then
-            bootstrap_note="${bootstrap_note}
-
-Adds edited to the pull_request types of $AC_WF_REL_PATH, so editing a pull
-request's description re-runs the check: its pr-tldr rule requires every
-description to begin with a TLDR. The sync otherwise never edits that
-workflow; see the 2026-11-02 addendum to docs/decisions/0021."
-        fi
-        if $ac_secret_written; then
-            bootstrap_note="${bootstrap_note}
-
-Adds the PRIVACY_DENYLIST secret to the env of the step in $AC_WF_REL_PATH
-that runs the runner, so its CI privacy scan can read the denylist. A run
-with no secret only warns and skips the scan; the sync otherwise never edits
-that workflow."
-        fi
-        if $ac_token_written; then
-            bootstrap_note="${bootstrap_note}
-
-Adds GH_TOKEN: \${{ github.token }} to the env of the step in $AC_WF_REL_PATH
-that runs the runner, so its action-release-age check can read release dates with the job's own
-read-only token; without it the check asks the API unauthenticated."
-        fi
     fi
 
     if $agents_up_to_date && $claude_md_present && ! $claude_md_fixed \
@@ -2465,17 +2630,6 @@ AGENTS.md, the CLAUDE.md bridge and the hooks were already up to date.${bootstra
         commit_message="chore: deliver the agent-checks git hooks and CI check
 
 AGENTS.md, the CLAUDE.md bridge and the other hooks were already up to date.${bootstrap_note}"
-    elif $agents_up_to_date && $claude_md_present && ! $claude_md_fixed \
-       && $automerge_written && ! $gitattr_written && ! $bootstrap_hook_written && ! $bootstrap_registered_now && ! $retired_any; then
-        if [[ "$automerge_state" == "lockfile" ]]; then
-            automerge_title="chore: make actions.lock list the Dependabot auto-merge workflow"
-        else
-            automerge_title="chore: $([[ "$automerge_state" == "drifted" ]] && echo update || echo add) the Dependabot auto-merge workflow"
-            $automerge_lock_written && automerge_title="$automerge_title and its actions.lock entry"
-        fi
-        commit_message="$automerge_title
-
-AGENTS.md, the CLAUDE.md bridge and the hooks were already up to date.${bootstrap_note}"
     elif $agents_up_to_date && $claude_md_present && ! $claude_md_fixed \
        && $depcfg_written && ! $gitattr_written && ! $bootstrap_hook_written && ! $bootstrap_registered_now && ! $retired_any; then
         commit_message="chore: $([[ "$depcfg_state" == "drifted" ]] && echo update || echo add) the managed Dependabot config
@@ -2525,29 +2679,44 @@ Managed content updated by the central _agent-guidance repository.${bootstrap_no
     # "=== Sync complete: 0 synced, 20 skipped, 0 failed ===" and exited 0
     # having pushed nothing anywhere — a whole fleet silently unsynced by a
     # green run. A refused commit is a per-repo FAILURE that names the reason.
-    if git diff --cached --quiet; then
+    rest_staged=true
+    git diff --cached --quiet && rest_staged=false
+    if ! $rest_staged && (( ${#wf_paths[@]} == 0 )); then
         log "Nothing to commit."
         ((SKIP_COUNT++)) || true
         cd "$REPO_ROOT"; continue
     fi
 
-    if ! commit_out=$(git commit -m "$commit_message" 2>&1); then
+    if $rest_staged && ! commit_out=$(git commit -m "$commit_message" 2>&1); then
         fail "$repo_name: commit refused — $(head -1 <<< "$commit_out")"
         ((FAIL_COUNT++)) || true
         cd "$REPO_ROOT"; continue
     fi
+
+    wf_files=$(printf '%s\n' "${wf_paths[@]}" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g')
+    wf_commit_message="$wf_title
+
+Files: $wf_files
+
+Proposed in a pull request rather than pushed to $default_branch, so this
+repo's required checks run on the change before it lands (_agent-guidance's
+docs/decisions/0056).${wf_note}"
 
     # ── Deliver: push directly, fall back to a PR ──────────────────────
     # The sync App has a ruleset bypass on fleet-managed repos (declared in
     # repo-settings; see its ADR 0001), so push straight to the default
     # branch. Repos whose branch protection still rejects the push (the
     # cms-platform-managed repos) fall back to a PR with auto-merge.
+    # Workflow files were split off above and go by their own pull request
+    # after this (ADR 0056).
 
     # What the commit wrote, for the delivery line below (names only; paths
     # in a repo's own tree, nothing from file contents).
     committed_files=$(git diff-tree --no-commit-id --name-only -r HEAD | paste -sd, - | sed 's/,/, /g')
 
-    if git push origin HEAD:"$default_branch"; then
+    if ! $rest_staged; then
+        log "Only workflow files changed; nothing is pushed to $default_branch."
+    elif git push origin HEAD:"$default_branch"; then
         log "Pushed directly to $default_branch (App ruleset bypass); the commit wrote: $committed_files."
 
         # Stale-PR/branch cleanup from the pre-direct-push era: an earlier
@@ -2565,8 +2734,6 @@ Managed content updated by the central _agent-guidance repository.${bootstrap_no
                 log "WARN: could not delete stale branch $BRANCH_NAME."
             fi
         fi
-
-        ((OK_COUNT++)) || true
     else
         log "WARN: direct push to $default_branch rejected — falling back to PR (the commit writes: $committed_files)."
 
@@ -2576,111 +2743,22 @@ Managed content updated by the central _agent-guidance repository.${bootstrap_no
             cd "$REPO_ROOT"; continue
         }
 
-        # ── Force only over commits this sync itself wrote ─────────────
-        # The force-push keeps the one case it exists for: a stale
-        # agents-md-sync/update from the old PR-era, built on a
-        # since-superseded default branch, has diverged from this run's HEAD,
-        # so a plain push is rejected (fetch first) and without force the repo
-        # would never receive another update. What is NOT true is the
-        # justification this comment used to carry — "the branch is bot-owned,
-        # this sync is its only writer". On the cms-platform-managed repos this
-        # fallback opens a PR and arms auto-merge, so a maintainer can push a
-        # conflict resolution or a reviewer-requested fix onto that branch; the
-        # next run then overwrote it and logged only "PR #N already exists —
-        # branch updated". agentskills' AGENTS.md still asserts the invariant
-        # this restores: the sync must not discard reviewer commits on an open
-        # PR.
-        #
-        # So the invariant is now the narrower, true one. Every commit the
-        # remote branch carries that the default branch does not already
-        # contain must have been written under $SYNC_BOT_EMAIL; one foreign
-        # committer and this repo is refused and NAMED, so the run goes red
-        # rather than silently overwriting a human's work. "Could not ask" is
-        # never read as "nothing is there": an existing branch whose commits
-        # cannot be listed refuses too.
-        branch_foreign_commits=""
-        ls_remote_status=0
-        git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1 \
-            || ls_remote_status=$?
-        if [[ $ls_remote_status -eq 0 ]]; then
-            # The range below needs a real merge base, which a --depth 1 clone
-            # cannot supply, so the clone is DEEPENED before it is asked.
-            #
-            # The graft is the trap, and the reading that looks reassuring gets
-            # it backwards: in the shallow clone `origin/$default_branch` has NO
-            # PARENTS, and that truncates the side of the range that is
-            # EXCLUDED, not the side that is included. The exclusion therefore
-            # collapses to one commit and `origin/<default>..FETCH_HEAD`
-            # degenerates into "the branch's whole history". Any stale
-            # agents-md-sync/update whose base is an ANCESTOR of — rather than
-            # equal to — the current default tip then yields the repo's OWN
-            # mainline commits, whose committers are humans; the guard below
-            # reads them as foreign, refuses, and counts the repo FAILED, so it
-            # never receives another update. That is exactly the case the
-            # force-push exists for, which the paragraph above says in as many
-            # words. Measured on git 2.43, one repo and two branches: forked
-            # from the current tip the range is 1 commit and is allowed; forked
-            # from `main~2` it is the bot's commit plus `human commit 1` and is
-            # refused on human@example.com. Nothing else differs between the two
-            # runs.
-            #
-            # The suite reproduces it, and only recently: for as long as the
-            # git mock cloned by LOCAL PATH, git took its hardlink optimisation
-            # and ignored `--depth` silently, so every fixture handed these
-            # scripts full history and no test in the suite had ever exercised a
-            # shallow clone — this guard shipped green while refusing the one
-            # case it exists for. The mock now clones over `file://`, which
-            # forces upload-pack and honours `--depth`, and
-            # ancorg/repo-stale-ancestor is the fixture built to be read through
-            # the graft: its branch forks from an ANCESTOR of main, so
-            # `origin/main..FETCH_HEAD` is [bot "stale sync", human "H0 init"]
-            # shallow and [bot "stale sync"] deepened. Delete the deepening and
-            # that fixture goes red on the human committer.
-            #
-            # `--unshallow` is fatal on a repository that is already complete
-            # ("--unshallow on a complete repository does not make sense", exit
-            # 128), so it is asked for only when the clone really is shallow —
-            # and whether it is, is read rather than assumed. A clone that
-            # cannot answer either question has not established the range, and
-            # an unestablished range REFUSES: never a force-push over commits
-            # nobody looked at, and never a refusal blamed on a committer this
-            # run never actually read.
-            deepen_ok=true
-            if ! clone_is_shallow=$(git rev-parse --is-shallow-repository 2>/dev/null); then
-                deepen_ok=false
-            elif [[ "$clone_is_shallow" == "true" ]] \
-                 && ! git fetch --unshallow origin >/dev/null 2>&1; then
-                deepen_ok=false
-            fi
-            if ! $deepen_ok; then
-                fail "$repo_name: could not deepen the shallow clone, so the range that says whose commits $BRANCH_NAME carries could not be established — refusing to force-push."
+        # The protected-branch fallback is already a pull request, so the
+        # workflow files ride it as a second commit instead of opening another.
+        if (( ${#wf_paths[@]} > 0 )); then
+            git add -- "${wf_paths[@]}"
+            if ! commit_out=$(git commit -m "$wf_commit_message" 2>&1); then
+                fail "$repo_name: workflow commit refused — $(head -1 <<< "$commit_out")"
                 ((FAIL_COUNT++)) || true
                 cd "$REPO_ROOT"; continue
             fi
-
-            # No refspec is given, so this fetch writes FETCH_HEAD and cannot
-            # collide with the local branch of the same name that was just
-            # checked out.
-            if ! git fetch origin "$BRANCH_NAME" >/dev/null 2>&1 \
-               || ! branch_commit_emails=$(git log --format='%ce' \
-                    "origin/$default_branch..FETCH_HEAD" 2>/dev/null); then
-                fail "$repo_name: could not read $BRANCH_NAME to see whose commits it carries — refusing to force-push."
-                ((FAIL_COUNT++)) || true
-                cd "$REPO_ROOT"; continue
-            fi
-            branch_foreign_commits=$(grep -v -x -F "$SYNC_BOT_EMAIL" <<< "$branch_commit_emails" || true)
-        elif [[ $ls_remote_status -ne 2 ]]; then
-            # 2 is ls-remote's own "no matching ref" — the branch does not
-            # exist, so there is nothing on the remote to protect and the push
-            # below simply creates it. Any other status is a transport or auth
-            # failure, which is not an answer to the question that was asked.
-            fail "$repo_name: could not tell whether $BRANCH_NAME exists — refusing to force-push."
-            ((FAIL_COUNT++)) || true
-            cd "$REPO_ROOT"; continue
+            log "The workflow-file change rides the same pull request: $wf_files."
+            wf_paths=()
         fi
 
-        if [[ -n "$branch_foreign_commits" ]]; then
-            fail "$repo_name: $BRANCH_NAME carries a commit this sync did not write (committer $(head -1 <<< "$branch_foreign_commits")) — refusing to force-push over it. Merge or close its PR, or delete the branch, then re-run."
+        # ── Force only over commits this sync itself wrote (guard_sync_branch) ──
+        if ! guard_sync_branch "$BRANCH_NAME"; then
+            fail "$guard_reason"
             ((FAIL_COUNT++)) || true
             cd "$REPO_ROOT"; continue
         fi
@@ -2818,10 +2896,82 @@ EOF
         else
             log "WARN: could not enable auto-merge — left open for manual merge."
         fi
-
-        ((OK_COUNT++)) || true
     fi
 
+    # ── Deliver the workflow files by pull request (ADR 0056) ──────────
+    # On top of whatever was just pushed, from $WF_BRANCH_NAME, which only
+    # this sync writes (guard_sync_branch refuses to force over anyone
+    # else's commit). A branch whose tree already equals this one is left
+    # alone, so a run while the pull request waits on review moves no ref.
+    if (( ${#wf_paths[@]} > 0 )); then
+        git add -- "${wf_paths[@]}"
+        if ! commit_out=$(git commit -m "$wf_commit_message" 2>&1); then
+            fail "$repo_name: workflow commit refused — $(head -1 <<< "$commit_out")"
+            ((FAIL_COUNT++)) || true
+            cd "$REPO_ROOT"; continue
+        fi
+        if ! guard_sync_branch "$WF_BRANCH_NAME"; then
+            fail "$guard_reason"
+            ((FAIL_COUNT++)) || true
+            cd "$REPO_ROOT"; continue
+        fi
+        wf_remote_tree=""
+        if git ls-remote --exit-code --heads origin "$WF_BRANCH_NAME" >/dev/null 2>&1 \
+           && git fetch -q origin "$WF_BRANCH_NAME" 2>/dev/null; then
+            wf_remote_tree=$(git rev-parse 'FETCH_HEAD^{tree}' 2>/dev/null || true)
+        fi
+        if [[ -n "$wf_remote_tree" && "$wf_remote_tree" == "$(git rev-parse 'HEAD^{tree}')" ]]; then
+            log "$WF_BRANCH_NAME already proposes this workflow-file change — branch left as it is."
+        elif git push -q --force origin "HEAD:refs/heads/$WF_BRANCH_NAME"; then
+            log "Pushed the workflow-file change to $WF_BRANCH_NAME: $wf_files."
+        else
+            fail "push of $WF_BRANCH_NAME failed for $repo_name"
+            ((FAIL_COUNT++)) || true
+            cd "$REPO_ROOT"; continue
+        fi
+
+        wf_pr=$(gh pr list --head "$WF_BRANCH_NAME" --json number \
+            --jq '.[0].number // empty' 2>/dev/null || true)
+        if [[ -n "$wf_pr" ]]; then
+            log "Workflow-file change: PR #$wf_pr is already open."
+        elif wf_pr_url=$(gh pr create \
+                --head "$WF_BRANCH_NAME" \
+                --base "$default_branch" \
+                --title "$wf_title" \
+                --body "$(cat <<EOF
+## TLDR
+
+The [\`_agent-guidance\`](https://github.com/Adam-S-Daniel/_agent-guidance) sync updates
+fleet-managed workflow files here. It proposes them in this pull request
+instead of pushing them to \`$default_branch\`, so this repository's required
+checks run on the change before it lands.
+
+**Files:** $wf_files
+
+The rest of the sync, if any, was pushed to \`$default_branch\` directly. Change
+the template in \`_agent-guidance\`, not this copy.
+Why workflow files go by pull request:
+[ADR 0056](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0056-the-sync-proposes-workflow-file-changes-by-pull-request.md).
+${wf_note}
+EOF
+)"); then
+            wf_pr="${wf_pr_url##*/}"
+            log "Opened PR $wf_pr_url for the workflow-file change."
+        else
+            fail "PR creation failed for $repo_name (workflow files)"
+            ((FAIL_COUNT++)) || true
+            cd "$REPO_ROOT"; continue
+        fi
+        # Auto-merge waits for this repo's required checks; where a repo
+        # requires none, gh merges at once, which is no worse than the direct
+        # push it replaces. Merge commit first, squash as the fallback, as above.
+        if ! gh pr merge "$wf_pr" --auto --merge 2>/dev/null \
+            && ! gh pr merge "$wf_pr" --auto --squash 2>/dev/null; then
+            log "WARN: could not enable auto-merge on PR #$wf_pr — left open for manual merge."
+        fi
+    fi
+
+    ((OK_COUNT++)) || true
     cd "$REPO_ROOT"
 done
 
