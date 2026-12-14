@@ -2448,6 +2448,7 @@ for repo_name in "${REPOS[@]}"; do
     # are cleared for the moved files, so that message describes only what
     # its own commit holds.
     wf_note=""
+    wf_held_note=""
     if $ac_wf_written; then
         wf_note="${wf_note}
 
@@ -2513,6 +2514,11 @@ read-only token; without it the check asks the API unauthenticated."
     mapfile -t wf_paths < <(git diff --cached --name-only -- .github/workflows/)
     if (( ${#wf_paths[@]} > 0 )); then
         git reset -q -- "${wf_paths[@]}"
+        wf_held_note="
+
+Its workflow-file part ($(printf '%s\n' "${wf_paths[@]}" | paste -sd, - | sed 's/,/, /g')) is proposed
+in its own pull request, so this repo's required checks run on it first
+(_agent-guidance's docs/decisions/0056)."
         ac_wf_written=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false
         pca_wf_written=false; automerge_written=false; automerge_lock_written=false
         ac_any_written=false
@@ -2590,11 +2596,15 @@ into the owner's sessions; this repo's AGENTS.md stub and
 $CONTRIBUTOR_REL_PATH carry what any contributor needs."
     fi
 
+    if $pca_wf_written; then
+        pca_parts="$PCA_WF_REL_PATH and $PCA_SCAN_REL_PATH"
+    else
+        pca_parts="$PCA_SCAN_REL_PATH, the scan its workflow runs"
+    fi
     if $pca_scan_written || $pca_wf_written; then
         bootstrap_note="${bootstrap_note}
 
-Delivers the privacy-comment-alert check ($PCA_WF_REL_PATH and
-$PCA_SCAN_REL_PATH): on an issue, comment or review event it scans the text for
+Delivers the privacy-comment-alert check ($pca_parts): on an issue, comment or review event it scans the text for
 a denylisted term and, on a match, dispatches the fleet's self-alert email
 (naming only this repository and the scanning run). It never edits or deletes
 the text, and it is not a required check. Managed by _agent-guidance's
@@ -2605,12 +2615,13 @@ templates/privacy-comment-alert/."
         bootstrap_note="${bootstrap_note}
 
 Delivers the agent-checks git hook runner (.githooks/agent-checks) with its
-warn-only dated-phrasing pass (.githooks/dated-phrasing*), the CI check that
-runs it over every change, and a Claude Code PreToolUse guard against
---no-verify. Owner machines run the runner from config-based git hooks; CI is
+warn-only dated-phrasing pass (.githooks/dated-phrasing*)$($ac_wf_written && printf ', the CI check that\nruns it over every change,' || printf ',')
+and a Claude Code PreToolUse guard against --no-verify. Owner machines run the runner from config-based git hooks; CI is
 the enforcement. Managed by _agent-guidance's templates/agent-checks/; see its
 docs/decisions/0021."
     fi
+
+    bootstrap_note="${bootstrap_note}${wf_held_note}"
 
     if $agents_up_to_date && $claude_md_present && ! $claude_md_fixed \
        && $contributor_written && ! $skillshell_written && ! $ac_any_written && ! $automerge_written && ! $depcfg_written && ! $gitattr_written && ! $retired_any \
@@ -2627,7 +2638,7 @@ AGENTS.md, the CLAUDE.md bridge and the hooks were already up to date.${bootstra
     elif $agents_up_to_date && $claude_md_present && ! $claude_md_fixed \
        && $ac_any_written && ! $automerge_written && ! $depcfg_written && ! $gitattr_written && ! $retired_any \
        && ! $bootstrap_hook_written && ! $bootstrap_registered_now; then
-        commit_message="chore: deliver the agent-checks git hooks and CI check
+        commit_message="chore: deliver the agent-checks git hooks$($ac_wf_written && echo ' and CI check' || true)
 
 AGENTS.md, the CLAUDE.md bridge and the other hooks were already up to date.${bootstrap_note}"
     elif $agents_up_to_date && $claude_md_present && ! $claude_md_fixed \
@@ -2920,9 +2931,11 @@ EOF
            && git fetch -q origin "$WF_BRANCH_NAME" 2>/dev/null; then
             wf_remote_tree=$(git rev-parse 'FETCH_HEAD^{tree}' 2>/dev/null || true)
         fi
+        wf_pushed=false
         if [[ -n "$wf_remote_tree" && "$wf_remote_tree" == "$(git rev-parse 'HEAD^{tree}')" ]]; then
             log "$WF_BRANCH_NAME already proposes this workflow-file change — branch left as it is."
         elif git push -q --force origin "HEAD:refs/heads/$WF_BRANCH_NAME"; then
+            wf_pushed=true
             log "Pushed the workflow-file change to $WF_BRANCH_NAME: $wf_files."
         else
             fail "push of $WF_BRANCH_NAME failed for $repo_name"
@@ -2930,15 +2943,7 @@ EOF
             cd "$REPO_ROOT"; continue
         fi
 
-        wf_pr=$(gh pr list --head "$WF_BRANCH_NAME" --json number \
-            --jq '.[0].number // empty' 2>/dev/null || true)
-        if [[ -n "$wf_pr" ]]; then
-            log "Workflow-file change: PR #$wf_pr is already open."
-        elif wf_pr_url=$(gh pr create \
-                --head "$WF_BRANCH_NAME" \
-                --base "$default_branch" \
-                --title "$wf_title" \
-                --body "$(cat <<EOF
+        wf_pr_body=$(cat <<EOF
 ## TLDR
 
 The [\`_agent-guidance\`](https://github.com/Adam-S-Daniel/_agent-guidance) sync updates
@@ -2954,7 +2959,21 @@ Why workflow files go by pull request:
 [ADR 0056](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0056-the-sync-proposes-workflow-file-changes-by-pull-request.md).
 ${wf_note}
 EOF
-)"); then
+)
+        wf_pr=$(gh pr list --head "$WF_BRANCH_NAME" --json number \
+            --jq '.[0].number // empty' 2>/dev/null || true)
+        if [[ -n "$wf_pr" ]]; then
+            log "Workflow-file change: PR #$wf_pr is already open."
+            # A re-push can change which files it holds; the title and body
+            # must say what the branch now proposes.
+            if $wf_pushed && ! gh pr edit "$wf_pr" --title "$wf_title" --body "$wf_pr_body" >/dev/null 2>&1; then
+                log "WARN: could not update the title and description of PR #$wf_pr to match the re-pushed branch."
+            fi
+        elif wf_pr_url=$(gh pr create \
+                --head "$WF_BRANCH_NAME" \
+                --base "$default_branch" \
+                --title "$wf_title" \
+                --body "$wf_pr_body"); then
             wf_pr="${wf_pr_url##*/}"
             log "Opened PR $wf_pr_url for the workflow-file change."
         else

@@ -3405,6 +3405,15 @@ case "$1" in
                 fi
                 echo "https://github.com/mock/pr/1"
                 ;;
+            edit)
+                # gh pr edit <number> --title ... --body ... — logged, and the
+                # new title kept beside the body files.
+                echo "pr-edited $3" >> "${MOCK_PR_LOG:-/dev/null}"
+                if [[ -n "${MOCK_PR_BODY_DIR:-}" ]]; then
+                    mkdir -p "$MOCK_PR_BODY_DIR"
+                    parse_flag_value --title "$@" > "$MOCK_PR_BODY_DIR/$(basename "$PWD").edited-title"
+                fi
+                ;;
             close)
                 # gh pr close <number> --comment ... — log the closed number.
                 echo "pr-closed $3" >> "${MOCK_PR_LOG:-/dev/null}"
@@ -27415,7 +27424,11 @@ for g in doc["hooks"]["PreToolUse"]:
         fail "agent-checks (sync): .gitattributes pins the runner to LF beside the hook-script line"
     fi
     got=$(gattr_git -C "$bare/acorg_ac-none" log -1 --format=%B main)
-    if [[ "$got" == "chore: deliver the agent-checks git hooks and CI check"* ]]; then
+    # The workflows went to their own pull request (ADR 0056), so main's
+    # commit names neither the CI check nor the privacy workflow as delivered.
+    if [[ "$(head -1 <<< "$got")" == "chore: deliver the agent-checks git hooks" \
+          && "$got" != *"privacy-comment-alert.yml and"* \
+          && "$got" == *"is proposed"*"in its own pull request"* ]]; then
         pass "agent-checks (sync): the commit says what it delivers"
     else
         fail "agent-checks (sync): the commit says what it delivers — got: $(head -1 <<< "$got")"
@@ -27674,6 +27687,21 @@ $sec_line
     ac_section "$out-2.log" ac-none > "$out-wfpr-2"
     assert_contains "$out-wfpr-2" "$wfb already proposes this workflow-file change — branch left as it is." \
         "workflow PR: a re-run while the pull request waits leaves the branch alone"
+
+    # A re-push while the pull request is open updates that pull request's
+    # title and description, so they name what the branch now holds.
+    local seed0="$TEST_DIR/ac-seed-refresh" pr_log="$TEST_DIR/ac-pr-refresh.log"
+    rm -rf "$seed0" "$pr_log"; gattr_git clone -q "$bare/acorg_ac-none" "$seed0"
+    echo "x" > "$seed0/other.txt"; gattr_git -C "$seed0" add other.txt
+    gattr_git -C "$seed0" commit -q -m "main moves on"; gattr_git -C "$seed0" push -q origin HEAD:main
+    rc=0; MOCK_OPEN_PR_REPOS="acorg_ac-none" MOCK_PR_LOG="$pr_log" \
+        run_ac_sync "$TEST_DIR/ac-repos-on.yml" "$out-refresh.log" || rc=$?
+    if [[ $rc -eq 0 ]] && grep -qxF "pr-edited 42" "$pr_log" 2>/dev/null \
+       && [[ "$(cat "$TEST_DIR/ac-pr-bodies/acorg_ac-none.edited-title" 2>/dev/null)" == "chore: update the fleet-managed workflow files" ]]; then
+        pass "workflow PR: a re-push updates the open pull request's title and description"
+    else
+        fail "workflow PR: a re-push updates the open pull request's title and description — exit $rc, log: $(tr '\n' '|' < "$pr_log" 2>/dev/null)"
+    fi
 
     # A person's commit on the branch is never forced over: the repo FAILS,
     # named, and the branch keeps the commit.
