@@ -68,7 +68,8 @@ Memory promotion run, and its review and merge come on the run after that. A
 PR that changes the fleet guidance merges only inside the weekly window
 (`fleet-worker.md`, step 2b), which the Monday run falls in.
 
-The summary has the `Issues:` line and no `Lessons:` line.
+The summary has the `Repos:` line and the `Issues:` line, and no `Lessons:`
+line.
 
 ## Cost and measurement
 

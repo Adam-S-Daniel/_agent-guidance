@@ -674,6 +674,7 @@ test('every summary carries a Repos: line counted against repos.yml, never again
   for (const phrase of [
     '`Memory promotion: nothing waiting (<n> of <m> repos read)`',
     "`<m>` is the count of names under `cron_coverage.fleet`, never the count of the session's attached repos",
+    'The summary has the `Repos:` line and the `Issues:` line, and no `Lessons:` line.',
   ]) assert.ok(promotion.includes(phrase), `memory-promotion.md is missing: ${phrase}`);
   // The line's <m> is a real count today, so the rule cannot rot into an empty list.
   const fleet = YAML.parse(fs.readFileSync(path.join(root, 'repos.yml'), 'utf8')).cron_coverage.fleet;
