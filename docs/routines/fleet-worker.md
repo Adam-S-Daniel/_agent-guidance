@@ -236,6 +236,10 @@ no merge.
   as the prompt-audit sweep does. Never guess the owner. Attach any repo the
   session lacks with `add_repo`; a repo that cannot be read is `NOT REACHED`
   in the summary, never treated as clean.
+  **The list is `repos.yml`'s, never the session's attached repos.** The
+  2026-12-14 14:33 UTC maintenance run worked from the 17 repos its session
+  had attached, so three fleet repos went unread and its summary did not say
+  so; the summary's `Repos:` line (below) shows it on every run.
 - **Merge only what the merge rule (below) allows.** Step 2d's
   agent-change rule and step 2e's removal rule are part of it. Never merge anything
   else, never enable auto-merge except on the lesson-check pass's own PRs
@@ -1342,7 +1346,19 @@ The run's final message has, in this order:
    or withdrawn, PRs parked (eval-protected), stale claims, conflicts, `NOT REACHED` repos, and
    `on hold` items.
 3. If nothing else happened: `Nothing to do.`
-4. **Always, every role, even when both numbers are zero:**
+4. **Always, every role, on its own line:** `Repos: reached <n> of <m>`,
+   where `<m>` is the count of names under `cron_coverage.fleet` in
+   `repos.yml` on `origin/main` and `<n>` is how many of those this run read.
+   When `<n>` is lower, add `; NOT REACHED: <names>`. `<m>` never comes from
+   the session's attached repos: a count taken from them hides every fleet
+   repo the task does not attach, and is a defect in the run. So is a summary
+   without this line. The 2026-12-14 14:33 UTC maintenance run listed the 17
+   repos its session had attached, one of them outside the list, left three
+   of the 19 fleet repos unread, and printed no `NOT REACHED` line. The one
+   exception is the memory role's nothing-waiting line
+   ([`memory-promotion.md`](memory-promotion.md), "Start check"), which is
+   that run's whole output and carries its own count.
+5. **Always, every role, even when both numbers are zero:**
    `Issues: candidates <n>, taken <k>`, where **candidates** counts the
    run's candidates as "The issue pass" defines them, and **taken** counts
    the ones this run claimed, including any it then blocked. When `<n>` is
@@ -1352,7 +1368,7 @@ The run's final message has, in this order:
    skip reason, means the issue pass did not run, which is a defect in the
    run. So does `<k>` below 3 with a candidate left that the summary does not
    name with a skip reason: the pass ended early.
-5. **Always, as the last line, even when all three numbers are zero:**
+6. **Always, as the last line, even when all three numbers are zero:**
    (a loop run or a run with no role; a maintenance run has none)
    `Lessons: read <n>, new <k>, handled <m>`, with the counts defined under the
    lesson-check pass's inputs. When the `persistent/lessons` branch could not

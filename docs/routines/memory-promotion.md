@@ -34,9 +34,11 @@ An issue or PR labeled `on-hold` is not waiting.
 
 When nothing is waiting, the run's whole output is one line:
 
-`Memory promotion: nothing waiting (<n> repos read)`
+`Memory promotion: nothing waiting (<n> of <m> repos read)`
 
-If a repo could not be read, append `; NOT REACHED: <repos>`. An unread repo
+`<m>` is the count of names under `cron_coverage.fleet`, never the count of
+the session's attached repos: a fleet repo the task does not attach is unread,
+not absent. If a repo could not be read, append `; NOT REACHED: <repos>`. An unread repo
 is never clean. The run then ends: it reads no other file and makes no write.
 
 ## When work is waiting

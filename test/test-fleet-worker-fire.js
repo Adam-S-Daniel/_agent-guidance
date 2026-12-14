@@ -659,3 +659,23 @@ test('the reading order names every ## section of the spec, in file order, and n
   for (const n of named) assert.ok(headings.includes(n), `the reading order names "${n}", which is not a ## heading of ${SPEC}`);
   assert.deepEqual([...new Set(named)], headings, 'first mentions follow the file order');
 });
+
+test('every summary carries a Repos: line counted against repos.yml, never against the attached repos', () => {
+  const summary = specSection('Summary');
+  for (const phrase of [
+    '**Always, every role, on its own line:** `Repos: reached <n> of <m>`',
+    'the count of names under `cron_coverage.fleet`', '`; NOT REACHED: <names>`',
+    "never comes from the session's attached repos", 'is a defect in the run',
+  ]) assert.ok(summary.includes(phrase), `Summary is missing: ${phrase}`);
+  assert.ok(specSection('Constraints').includes("**The list is `repos.yml`'s, never the session's attached repos.**"),
+    'Constraints says where the repo list comes from');
+  // The memory role's nothing-waiting run reads only its entry file, so the same count is stated there.
+  const promotion = flat(fs.readFileSync(path.join(root, 'docs/routines/memory-promotion.md'), 'utf8'));
+  for (const phrase of [
+    '`Memory promotion: nothing waiting (<n> of <m> repos read)`',
+    "`<m>` is the count of names under `cron_coverage.fleet`, never the count of the session's attached repos",
+  ]) assert.ok(promotion.includes(phrase), `memory-promotion.md is missing: ${phrase}`);
+  // The line's <m> is a real count today, so the rule cannot rot into an empty list.
+  const fleet = YAML.parse(fs.readFileSync(path.join(root, 'repos.yml'), 'utf8')).cron_coverage.fleet;
+  assert.ok(Array.isArray(fleet) && fleet.length >= 10 && new Set(fleet).size === fleet.length);
+});
