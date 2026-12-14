@@ -51,7 +51,7 @@ DATA_FILES=(
     "docs/reference/agent-changelog-runs.md|scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-changelog-issue-map.txt|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-changelog-issues.md|test/test-on-hold-label.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
-    "docs/reference/agent-changelog-routine.md|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-changelog-routine.md|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-routine-merge-gate.js scripts/persistent-log.sh scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-claude-code.DISCREPANCIES.md|scripts/routine-merge-gate.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-codex.DISCREPANCIES.md|scripts/routine-merge-gate.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-discrepancy-process.md|.github/workflows/vendor-discrepancy-alert.yml scripts/discrepancy-alert.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
@@ -62,7 +62,7 @@ DATA_FILES=(
     # (both tested in self_hosted); README.md only links them. fleet-worker.md is left out on
     # purpose: repos.yml and a delivered template name it, so it stays full
     # scope.
-    "docs/routines/prompt-audit-sweep.md|.github/workflows/prompt-audit-fire.yml scripts/prompt-audit-run.sh test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/routines/prompt-audit-sweep.md|.github/workflows/prompt-audit-fire.yml scripts/prompt-audit-run.sh test/test-prompt-audit-sweep.js scripts/persistent-log.sh scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/routines/memory-promotion.md|README.md test/test-fleet-worker-fire.js test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/routines/memory-curation.md|README.md scripts/memory_audit.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/run-tests.sh|memory_audit self_hosted"
     "docs/routines/fleet-health-audit.md|README.md scripts/guidance-overlap.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
