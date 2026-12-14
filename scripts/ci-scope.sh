@@ -51,11 +51,11 @@ DATA_FILES=(
     "docs/reference/agent-changelog-runs.md|scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-changelog-issue-map.txt|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-routine-merge-gate.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-changelog-issues.md|test/test-on-hold-label.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
-    "docs/reference/agent-changelog-routine.md|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-routine-merge-gate.js scripts/persistent-log.sh scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-changelog-routine.md|.github/workflows/vendor-changelog-merge.yml scripts/routine-merge-gate.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-routine-merge-gate.js scripts/persistent-log.sh test/test-spec-reading-order.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-claude-code.DISCREPANCIES.md|scripts/routine-merge-gate.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-codex.DISCREPANCIES.md|scripts/routine-merge-gate.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
     "docs/reference/agent-discrepancy-process.md|.github/workflows/vendor-discrepancy-alert.yml scripts/discrepancy-alert.js test/test-discrepancy-alert.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
-    "docs/reference/agent-issue-worker.md|scripts/live-work.js scripts/stale-claims.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-stale-claims.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
+    "docs/reference/agent-issue-worker.md|scripts/live-work.js scripts/stale-claims.js test/test-on-hold-label.js test/test-prompt-audit-sweep.js test/test-stale-claims.js test/test-spec-reading-order.js scripts/ci-scope.sh test/run-tests.sh|self_hosted"
 
     # Routine specs. test-prompt-audit-sweep.js reads them as data
     # (self_hosted), as do prompt-audit-run.sh and test-fleet-worker-fire.js

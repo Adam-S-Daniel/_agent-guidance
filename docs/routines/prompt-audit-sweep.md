@@ -1,5 +1,15 @@
 # Routine: prompt-audit sweep
 
+**Read this first.** This file is over 17 KB, so printing it whole may show
+only a 2 KB preview. Save it
+(`git show origin/main:docs/routines/prompt-audit-sweep.md > /tmp/pa.md`), list
+its sections with `grep -n '^##' /tmp/pa.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/pa.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before acting, read in full, in file
+order: the opening above the first `##` heading, then "Constraints", "The
+trigger", "Repos considered", "Switches", "First run" and "Each run". **A
+section not read has not been followed.**
+
 **Fires:** only when started. The vendor changelog routine files a trigger
 issue when a Claude Code release changes something this audit measures
 against
