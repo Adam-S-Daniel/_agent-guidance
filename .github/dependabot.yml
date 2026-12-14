@@ -66,10 +66,17 @@ updates:
         patterns: ["*"]
 
   # The dated-phrasing pass the sync delivers to every repo pins one npm
-  # dependency here; without this entry that pin has no bump path. npm, unlike
+  # dependency here. Its version bumps are made BY HAND (owner decision,
+  # 2026-12-14, issue 757 decision 2): the suite pins the exact version and
+  # requires .githooks/dated-phrasing/package*.json to equal this directory's
+  # copy, and Dependabot edits only this copy, so every version PR it opened
+  # was red by construction (PR 753). `open-pull-requests-limit: 0` stops
+  # version updates; security updates ignore that limit, so an advisory still
+  # opens a PR, to be finished by hand in both copies. npm, unlike
   # github-actions, supports semver-major-days, so majors wait 30 days.
   - package-ecosystem: npm
     directory: "/templates/agent-checks/dated-phrasing"
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
