@@ -897,3 +897,10 @@ test('a sweep that finished with a failed helper or uncounted coverage logs done
     'never contains the words `in progress`',
   ]);
 });
+
+test('Run now sends no fire text, so both specs send their switches by API fire', () => {
+  // 2026-12-14: a Run now meant as a DRY_RUN started a live, unscoped sweep.
+  includes(prose(section(spec, 'Switches')), ['**Run now** sends no fire text, so it can carry neither switch', 'with an API fire to this task\'s `/fire` endpoint']);
+  includes(prose(section('docs/routines/article-lift.md', 'Dry run')), ['It is for an API fire by the owner', '**Run now** sends no text, so it cannot carry it']);
+  assert.ok(!/started by \*\*Run now\*\*/.test(fs.readFileSync(path.join(root, spec), 'utf8')), 'a spec step still says a switch run is started by Run now');
+});

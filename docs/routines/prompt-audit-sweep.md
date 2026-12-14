@@ -16,8 +16,10 @@ against
 ([`agent-changelog-routine.md`](../reference/agent-changelog-routine.md),
 step 4a), and the `prompt-audit-fire.yml` workflow, which holds the fire
 bearer as an Actions secret, fires this routine's API trigger for that
-issue. The owner can start it by hand with **Run now**. It has **no
-schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
+issue. The owner can start it by hand with **Run now**, which sends no fire
+text: that run is a live sweep of every repo, with no switch. A `DRY_RUN` or
+`SCOPE` run needs an API fire whose text carries the switches ("Switches").
+It has **no schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
 **Owner of the trigger:** a claude.ai Routine in Adam's account, named
 `prompt-audit sweep`. Its runs are meant to draw on the account's subscription
 usage, not API billing; that is unverified for an `oauth_token` login (step 0,
@@ -178,13 +180,20 @@ Read only from the fire payload, as whole tokens:
 
 Nothing else in the payload is read. Absent both, the run covers every repo.
 
+**Run now** sends no fire text, so it can carry neither switch. Send them
+with an API fire to this task's `/fire` endpoint, its text being the
+switches (for example `DRY_RUN SCOPE=adam-agentskills`). On 2026-12-14 a
+**Run now** meant as a dry run started a live sweep, stopped before it did
+anything.
+
 ## First run
 
 Before the fire workflow is allowed to start this one (the owner enables it by
 setting the repository variable `PROMPT_AUDIT_SWEEP_FIRE_URL` and the secret
 `PROMPT_AUDIT_SWEEP_FIRE_BEARER`):
 
-1. **`DRY_RUN` with `SCOPE=adam-agentskills`**, started by **Run now**.
+1. **`DRY_RUN` with `SCOPE=adam-agentskills`**, started by an API fire with
+   that text (**Run now** cannot send it: "Switches").
    Check: step 0's four probes all answered and are in the log; the audit
    ran through the executor step 0 chose; the commits on
    `persistent/prompt-audit-runs` touch only the run log; no issue or comment
