@@ -35,9 +35,21 @@ requests: on 2026-12-14 a handoff session had every check green and was refused
 until Adam approved in the chat. If merging without asking is wanted, the owner
 writes that in the handoff or in the prompt that starts the session: which pull
 requests, which merge method, and on what condition (every check green on the
-current head, say). An agent drafting the handoff cannot grant it on the owner's behalf.
-Without that line, the session leaves each pull request green and says in its
-handoff issue that it is ready to merge and waiting on the owner.
+current head, say). An agent drafting the handoff cannot grant it on the
+owner's behalf. Without that line, the session leaves each pull request green
+and says in its handoff issue that it is ready to merge and waiting on the
+owner.
+
+This rule lives here, not in the skills registry's
+`launch-top-level-claude-session` skill. A copy there was proposed and closed
+([adam-agentskills#236](https://github.com/Adam-S-Daniel/adam-agentskills/pull/236)):
+that skill covers starting a session, not what a handoff says, and it is
+eval-protected, so it takes correctness fixes only. Its `rejected` entry in
+that repo's `docs/skill-impact.md` keeps the reasoning. When another session
+stalls with green pull requests for want of merge authority, record the case
+here (date, repository, what the handoff said). Reopen the skill change only
+if a session launched through that skill stalled while this rule was in
+place, and bring a fixture that asserts the stall.
 
 ## Index
 
