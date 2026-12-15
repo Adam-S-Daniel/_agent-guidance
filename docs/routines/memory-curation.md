@@ -34,7 +34,8 @@ Each run, per memory directory:
    always-loaded claims against their evidence and corrects the wrong ones,
    drops or flags stale claims, repairs and slims the index;
 3. files each fact that belongs in a repo as an `agent-ready` issue in that
-   repo, or, when a git hook can check it, as a proposed agent-check in
+   repo, or, when a check in agent-checks could decide it from the change alone,
+   as a proposed check (item kind `agent-check`) in
    `_agent-guidance`, for the [fleet worker](fleet-worker.md) to turn into a
    PR (the Memory promotion task for text, the Loop worker's lesson-check
    pass for `agent-check` items). That includes every note that applies beyond the project or repo
