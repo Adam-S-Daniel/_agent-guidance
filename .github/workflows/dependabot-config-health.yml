@@ -20,10 +20,6 @@ run-name: >-
      || format('manual — @{0}', github.actor) }}
 
 on:
-  schedule:
-    # Before this repo's scheduled-run-health (47 8 * * *), whose 48h scan
-    # window covers this workflow's own runs too — no separate watcher needed.
-    - cron: '29 7 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

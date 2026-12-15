@@ -20,9 +20,6 @@ name: Anthropic article watch
 #   script is read at this run's own commit.
 
 on:
-  schedule:
-    # Hourly, 24 minutes after rss-inator rebuilds the feed at :17.
-    - cron: '41 * * * *'
   workflow_dispatch:
     inputs:
       reseed:

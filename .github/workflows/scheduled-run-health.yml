@@ -12,12 +12,6 @@ run-name: >-
      || format('manual — @{0}', github.actor) }}
 
 on:
-  schedule:
-    # Off-peak offset minute (house precedent). GitHub delivers this cron
-    # late: over the 60 scheduled runs before 2026-12-14, a median of 8 h
-    # after the slot, p90 15 h, max 21 h (the drift report's daily cron
-    # measured the same). The reusable's 48h scan window absorbs that.
-    - cron: '47 8 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
