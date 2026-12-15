@@ -30516,6 +30516,7 @@ TEST_GROUPS=(
     drift_testorg
     drift
     bump
+    bump_federated
     sweep_merge
     sweep_retry
     sweep_cleanup
@@ -30531,6 +30532,7 @@ TEST_GROUPS=(
     automerge
     agent_checks
     agent_checks_sync
+    agent_checks_tools
     guidance_record
 )
 
@@ -30668,6 +30670,11 @@ GROUP_bump=(
     test_bump_push_rejected
     test_bump_shrink_check_noisy_python
     test_bump_bundle_vanished
+)
+# Split from bump (#757 H2), the second-longest group (110 s median over
+# 21 runs on main). Each group gets its own fresh fixtures; these functions
+# read none of the state the earlier ones leave.
+GROUP_bump_federated=(
     test_bump_lost_skill_key
     test_bump_sweep_lost_skill_key
     test_bump_format_gate_empty_skills
@@ -31241,13 +31248,6 @@ GROUP_agent_checks=(
     test_agent_checks_agents_md_size
     test_agent_checks_claude_md_pointer
     test_agent_checks_ci_annotation
-    test_agent_checks_gha_injection
-    test_agent_checks_lint
-    test_agent_checks_dated_phrasing
-    test_agent_checks_british_spelling
-    test_agent_checks_dated_phrasing_lock
-    test_agent_checks_release_age
-    test_agent_checks_workflow_rules
     test_self_agent_checks
     test_agent_check_lane_cases
     test_agent_check_lane_module
@@ -31259,6 +31259,21 @@ GROUP_agent_checks=(
 GROUP_agent_checks_sync=(
     test_privacy_comment_alert
     test_sync_agent_checks
+)
+
+# Split from agent_checks again (#757 H2): it was back to the longest group
+# (113 s median over 21 runs on main). The runner's tool-driven passes move
+# here: lint, the zizmor and workflow-rules checks, dated phrasing and the
+# release-age check. The lane and core runner tests stay in agent_checks,
+# the group the fleet worker's lesson procedure runs on its own.
+GROUP_agent_checks_tools=(
+    test_agent_checks_gha_injection
+    test_agent_checks_lint
+    test_agent_checks_dated_phrasing
+    test_agent_checks_british_spelling
+    test_agent_checks_dated_phrasing_lock
+    test_agent_checks_release_age
+    test_agent_checks_workflow_rules
 )
 
 # The guidance-load-record lane: the hook's unit tests use temp HOMEs and a
