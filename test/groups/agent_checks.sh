@@ -701,6 +701,28 @@ CASES
     else
         fail "agent-checks captures-cause: pre-push of a new branch refuses the commit and names it — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
     fi
+    # A branch that merges main pushes main's commits too. Those are on the
+    # remote already, so an old trailer among them is not this push's to fix.
+    local main_sha work_sha merge_sha
+    git -C "$repo" checkout -q --detach "$base"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m "Old main commit" -m "Captures: skill fan-out"
+    main_sha=$(git -C "$repo" rev-parse HEAD)
+    git -C "$repo" update-ref refs/remotes/origin/main "$main_sha"
+    git -C "$repo" checkout -q --detach "$base"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com commit -q --allow-empty -m "Branch work"
+    work_sha=$(git -C "$repo" rev-parse HEAD)
+    git -C "$repo" update-ref refs/remotes/origin/work "$work_sha"
+    git -C "$repo" -c user.name=Example -c user.email=agent@example.com merge -q --no-edit "$main_sha"
+    merge_sha=$(git -C "$repo" rev-parse HEAD)
+    rc=0; (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-captures-no-modules" \
+        bash "$runner" pre-push origin https://example.com/r.git \
+        <<< "refs/heads/work $merge_sha refs/heads/work $work_sha") >/dev/null 2>"$TEST_DIR/ac-captures.err" || rc=$?
+    if [[ $rc -eq 0 ]]; then
+        pass "agent-checks captures-cause: pre-push of a merge of main does not re-check main's commits"
+    else
+        fail "agent-checks captures-cause: pre-push of a merge of main does not re-check main's commits — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
+    fi
 }
 
 test_agent_checks_agents_md_size() {
