@@ -297,12 +297,16 @@ or a file that only that project reads:
   or cost lesson, a procedure that recurs. It does not when it records the
   project's own state or decisions: a thread or task id, who asked what, a
   dated status, a figure. Those stay in memory.
-- **Pick its central home** in the owner's order: an `agent-check` item when
-  a commit or push can show the problem; else a skill in
-  `Adam-S-Daniel/adam-agentskills` (`adam-agentskills-private` when it
-  cannot be stated without private detail) for a multi-step procedure; else
-  a section of `agents-md/base.md` in `Adam-S-Daniel/_agent-guidance`. Read
-  the home first: a rule it already states needs only the pointer.
+- **Pick its central home** in the owner's order (`agents-md/base.md`,
+  "Turn lessons into checks, skills and guidance"): a hard check (an
+  `agent-check` item) when a commit or push can show the problem; else a
+  skill in `Adam-S-Daniel/adam-agentskills` (`adam-agentskills-private` when
+  it cannot be stated without private detail) for a multi-step procedure,
+  but only one that is not eval-protected (step 4); else a section of
+  `agents-md/base.md` in `Adam-S-Daniel/_agent-guidance`, the owner's
+  fleet-wide file, where a protected section takes correctness fixes only
+  (step 3b). Read the home first: a rule it already states needs only the
+  pointer.
 - **Set the note's `home`** to that file (`<owner>/<repo>:<path>`) and file
   the item through step 4, which applies its privacy check and filter.
 - **Hold during a guidance experiment.** While an `experiments/*/schedule.json`
@@ -343,6 +347,24 @@ a fact whose home file does not hold it yet. For each one:
   only, how the check limits itself to that repo's files, since the runner
   is delivered to every fleet repo. Only a rule no commit-time check can
   decide is promoted as text.
+- **No new guidance in an eval-protected skill.** Before filing a skill
+  item, run the test adam-agentskills' required `pytest` job runs:
+  `node scripts/eval-protected.js list --explorer <latest.json>` in this
+  repo after `npm ci`, with skills-evals' `persistent/eval-results`
+  `explorer/latest.json`.
+  A skill it lists takes correctness fixes only (`wrong-command`,
+  `broken-path`, `contradiction`, `safety-gap`), and a PR adding a new fact
+  to it fails that check. Unless the item is such a fix, give the fact the
+  next home in step 3c's order: a hard check, else another skill that is not
+  protected, else an `agents-md/base.md` section (held during a guidance
+  experiment, as step 3c says). When none of those can take it, hand it to
+  skills-evals' eval-backed improve lane: open an `agent-ready` issue in
+  `Adam-S-Daniel/skills-evals` titled `Improve-lane input: <skill>`, with
+  the fact and a fixture idea that would fail without it, so a fixture is
+  written and the improve lane can earn the edit. Say in the issue which home
+  was used and why the earlier ones did not fit. If the script cannot run or
+  the explorer cannot be fetched, file no skill item this run: the note
+  stays in memory.
 - **Lesson items** from step 3b take the same privacy check, filter and
   issue as the facts above. Each one's entry in the issue adds the line
   `Lesson: <id>` (the dedupe key in step 3b), and its quoted text is your own
