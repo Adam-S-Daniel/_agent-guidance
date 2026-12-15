@@ -21302,6 +21302,31 @@ test_base_md_merge_window() {
     fi
 }
 
+test_actions_minutes() {
+    echo ""
+    echo "=== Test: actions-minutes.js (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "actions minutes: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/actions-minutes-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-actions-minutes.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 16 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 16 ]]; then
+        pass "actions minutes: node:test suite is green ($pass_n passed)"
+    else
+        fail "actions minutes: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=16): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
 # ── drift-report.sh saves the overlap inputs only when asked ───────────────
 #
 # drift-report.yml sets DRIFT_GUIDANCE_DIR and then runs
@@ -30741,6 +30766,7 @@ GROUP_self_hosted=(
     test_health_reusable_parity
     test_routine_merge_gate
     test_base_md_merge_window
+    test_actions_minutes
     test_stale_claims
     test_lockfile_scan
     test_persistent_log

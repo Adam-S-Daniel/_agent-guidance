@@ -1,0 +1,128 @@
+name: Fleet Actions minutes
+# Daily check of the owner's standing cap on billed Actions minutes across
+# every fleet repo of both owners (docs/actions-minutes-cap.md; the cap and
+# warn line are written only in scripts/actions-minutes-cap.yml). Opens or
+# updates ONE issue when the month is near or over the cap, or could not be
+# measured, and closes it once back under the warn line. Not a required check.
+
+on:
+  schedule:
+    # An off-hour, off-minute slot; nothing depends on when a run starts.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    # One list call per repo and one jobs call per run, eight at a time.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.run.outputs.code }}
+      summary: ${{ steps.run.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --silent
+
+      # Per-owner read tokens from the agents-md-sync GitHub App, as in
+      # drift-report.yml. Listing private repos' runs needs the App's
+      # `actions: read`; without it the script exits 2 and names the owner.
+      - name: Mint installation token for Adam-S-Daniel
+        id: token_adam_s_daniel
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: Adam-S-Daniel
+
+      - name: Mint installation token for jodidaniel
+        id: token_jodidaniel
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: jodidaniel
+
+      - name: Measure billed minutes
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN_ADAM_S_DANIEL: ${{ steps.token_adam_s_daniel.outputs.token }}
+          GH_TOKEN_JODIDANIEL: ${{ steps.token_jodidaniel.outputs.token }}
+        run: |
+          set -uo pipefail
+          code=0
+          node scripts/actions-minutes.js > "$RUNNER_TEMP/summary.md" || code=$?
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "code=$code"
+            echo "summary<<ACTIONS_MINUTES_EOF"
+            cat "$RUNNER_TEMP/summary.md"
+            echo "ACTIONS_MINUTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "actions-minutes exit code: $code"
+
+      # Exit 1 (over the cap) and 2 (not measurable) fail the run; 3 (near)
+      # only raises the issue. 64 is a script error, which also fails.
+      - name: Fail on over cap or unreadable
+        env:
+          CODE: ${{ steps.run.outputs.code }}
+        run: |
+          case "$CODE" in
+            0|3) exit 0 ;;
+            *) echo "::error::Actions minutes check exited $CODE"; exit 1 ;;
+          esac
+
+  report:
+    needs: measure
+    if: always() && needs.measure.outputs.code != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CODE: ${{ needs.measure.outputs.code }}
+          SUMMARY: ${{ needs.measure.outputs.summary }}
+        run: |
+          set -euo pipefail
+          title="Fleet Actions minutes near or over the monthly cap"
+          existing=$(gh issue list --state open --label half-built-or-broken \
+            --search "\"$title\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          case "$CODE" in
+            0)
+              if [ -n "$existing" ]; then
+                gh issue close "$existing" --comment "Back under the warn line; closing. The month is measured again tomorrow."
+              fi
+              ;;
+            1|2|3)
+              printf '%s\n\nTotals only; the rule and what to do are in docs/actions-minutes-cap.md. Run: %s/%s/actions/runs/%s\n' \
+                "$SUMMARY" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/body.md"
+              if [ -n "$existing" ]; then
+                gh issue edit "$existing" --body-file "$RUNNER_TEMP/body.md"
+              else
+                gh issue create --title "$title" --label half-built-or-broken --body-file "$RUNNER_TEMP/body.md"
+              fi
+              ;;
+            *)
+              echo "::warning::script error (exit $CODE); the issue is left as it is"
+              ;;
+          esac

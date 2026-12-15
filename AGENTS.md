@@ -163,7 +163,7 @@ not run on a change, so they have no path filter. The required contexts on
 | `vendor-changelog-merge.yml` | `workflow_run` of `CI` and `agent-checks` | Gates on the completed run | No |
 | `prompt-audit-fire.yml` | `issues` opened | Not applicable | No |
 | `skills-lock-bump.yml` | schedule, `repository_dispatch` | Not applicable | No |
-| `article-watch.yml`, `dependabot-auto-merge.yml`, `dependabot-config-health.yml`, `drift-report.yml`, `fleet-worker-fire.yml`, `health-escalation.yml`, `impact-report.yml`, `scheduled-run-health.yml` | schedule (and manual) | Not applicable | No |
+| `actions-minutes.yml`, `article-watch.yml`, `dependabot-auto-merge.yml`, `dependabot-config-health.yml`, `drift-report.yml`, `fleet-worker-fire.yml`, `health-escalation.yml`, `impact-report.yml`, `scheduled-run-health.yml` | schedule (and manual) | Not applicable | No |
 | `scheduled-run-health-reusable.yml` | `workflow_call` | Not applicable | No |
 
 **Action pins.** This repo's own workflows name third-party actions by exact
