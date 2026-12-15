@@ -1073,7 +1073,7 @@ for name in literal:
         problems.append("built but not listed: " + name)
 if problems:
     sys.exit("; ".join(sorted(problems)))
-' "$REPO_ROOT/test/run-tests.sh" 2>"$TEST_DIR/stub-inventory.err"; then
+' <(cat "$REPO_ROOT/test/run-tests.sh" "$REPO_ROOT"/test/groups/*.sh) 2>"$TEST_DIR/stub-inventory.err"; then
         pass "stub inventory: it names every stand-in in this file, and only those, in the numbers it states"
     else
         fail "stub inventory: it names every stand-in in this file, and only those, in the numbers it states — $(cat "$TEST_DIR/stub-inventory.err")"

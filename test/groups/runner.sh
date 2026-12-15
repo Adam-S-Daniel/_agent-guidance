@@ -152,7 +152,7 @@ test_ci_scope() {
     local readers
     readers=$(git -C "$REPO_ROOT" grep -lF -e agent-checks-lessons.md -- . ':(exclude)docs/' \
         | sort | tr '\n' ' ')
-    [[ "$readers" == "scripts/agent_check_lane.py scripts/ci-scope.sh test/run-tests.sh test/test_agent_check_lane.py " ]] \
+    [[ "$readers" == "scripts/agent_check_lane.py scripts/ci-scope.sh test/groups/runner.sh test/test_agent_check_lane.py " ]] \
         && pass "ci-scope: the ledger's readers match DATA_FILES" \
         || fail "ci-scope: the ledger's readers match DATA_FILES — found '$readers'"
 
@@ -366,7 +366,9 @@ test_runner_group_selection() {
     fi
     local base="$TEST_DIR/runner-selection" log rc
     mkdir -p "$base"
-    local self="$SCRIPT_DIR/${BASH_SOURCE[0]##*/}"
+    # The runner itself, not this group file (BASH_SOURCE here names the
+    # file this function is defined in).
+    local self="$SCRIPT_DIR/run-tests.sh"
 
     # --list-groups, unset selection: exactly TEST_GROUPS, in order, nothing
     # else on stdout. Compared against the array, not against a copy of it.

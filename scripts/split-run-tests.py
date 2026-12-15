@@ -62,7 +62,7 @@ def defined(text, tmp):
     res = subprocess.run(
         ["bash", "-c", '. "$1" >/dev/null 2>&1; ' + DUMP, "_", src],
         cwd=tmp, env={**os.environ, "HOME": tmp, "TMPDIR": tmp},
-        capture_output=True, text=True,
+        capture_output=True, text=True, check=False,
     )
     names = re.findall(r"\x1e([A-Za-z_][A-Za-z0-9_]*)\n", res.stdout)
     texts = re.split(r"\x1e[A-Za-z_][A-Za-z0-9_]*\n", res.stdout)
@@ -102,7 +102,7 @@ if missing:
 
 # Write each group's file, functions in their run-tests.sh order.
 out = {}
-for start, end, name, group in moves:
+for start, end, _name, group in moves:
     out.setdefault(group, []).append("\n".join(lines[start:end]))
 gdir = os.path.join(root, "test", "groups")
 os.makedirs(gdir, exist_ok=True)
@@ -142,6 +142,11 @@ source = [
 ]
 kept[anchor:anchor] = source
 open(path, "w", encoding="utf-8").write("\n".join(kept))
+# declare -f cannot see this: BASH_SOURCE and LINENO name the file and line
+# a function is defined in, so after a move they mean the group file.
+for start, end, name, _group in moves:
+    if re.search(r"BASH_SOURCE|LINENO", "\n".join(lines[start:end])):
+        print(f"check by hand: {name} reads BASH_SOURCE or LINENO, which now name its group file")
 print(f"moved {len(moves)} functions into {len(out)} files; run-tests.sh: {len(lines)} -> {len(kept)} lines")
 
 import shutil
