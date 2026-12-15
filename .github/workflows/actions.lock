@@ -3,6 +3,10 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/actions-minutes.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/agent-checks.yml':
         - 'actions/checkout@v7.0.1'
         - 'adam-s-daniel/verify-actions-lock@v1.3.0'
