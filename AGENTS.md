@@ -125,7 +125,7 @@ groups in that order, four at a time, whatever order the list is written in.
 sources; the runner keeps the shared fixtures, helpers and globals, and each
 group's run order is its `GROUP_<group>` array there. A new `test_*` function
 goes in its group's file and in that array, or the coverage check at startup
-fails. `scripts/split-run-tests.py` made the split (#757 H9).
+fails. `scripts/split-run-tests.py` made the split.
 
 **Running the suite outside CI needs mikefarah `yq` v4 first on `PATH`**, at
 the `YQ_VERSION` `ci.yml` pins. Cloud images ship the Python `yq` at
