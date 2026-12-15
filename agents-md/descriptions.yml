@@ -11,7 +11,7 @@ sections:
   pasted-config-is-a-stub: Keep a routine prompt or setup script pasted into a settings page to a stub that only runs or reads a file in a repo.
   anything-you-name-gets-its-link: Give a link for everything you hand over, wait on or cite as done, pointing at the page that decides, with a few words saying what it is.
   finding-your-unknowns: Name what you don't know before you start, raise surprises while you work, explain what changed after, and record lasting findings in the repo.
-  turn-lessons-into-checks: Turn a mistake or correction that could recur into a check (agent-checks), else a skill, else a guidance section, and tag it with a Captures trailer.
+  turn-lessons-into-checks: Turn a mistake or correction that could recur into a hard check (agent-checks), else a skill, else a guidance section, and tag it with a Captures trailer.
   workstation-layout: Keep clones under D:\repos\<owner>\<repo> on Windows and ~/repos/<repo> in WSL.
   security: Validate data that crosses a trust boundary, escape it for each place it lands, never commit secrets or turn off TLS or auth, and run automation as a scoped GitHub App.
   data-exposure-in-ci: Keep personal and sensitive data out of CI logs, run commands and public repos, read workflow inputs safely, and grant workflows only the permissions they need.
