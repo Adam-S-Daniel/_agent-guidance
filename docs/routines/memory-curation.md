@@ -273,7 +273,7 @@ skip the proposal this run.
   eval-protection gate holds a protected section to correctness fixes. An
   unknown section id is flagged, not filed.
 - **`memory-note`**: a fact with no home yet. Apply step 4's filter and its
-  git hook first rule. A rule a commit can check becomes an `agent-check`
+  hard check first rule. A rule a commit can check becomes an `agent-check`
   item; a rule for one repo goes to that repo's `AGENTS.md` under
   `## Repo-specific additions`; a fleet-wide rule goes to `agents-md/base.md`
   as above. One that fits none of these, or holds for one session only, is
@@ -326,9 +326,9 @@ a fact whose home file does not hold it yet. For each one:
 - **Filter.** Skip a fact that holds only for a date or week, or that is
   about the project's coordination rather than the repo (who asked what,
   which thread does what). Those stay in memory.
-- **A git hook first.** Owner's rule (2026-10-26): a git hook is the first
-  choice whenever possible, ahead of a skill, guidance text or memory. When
-  an item states a rule that is mechanically checkable at commit or push
+- **A hard check first.** Owner's rule (2026-10-26): a hard check (run by
+  git hooks and by CI) is the first choice whenever possible, ahead of a
+  skill, guidance text or memory. When an item states a rule that is mechanically checkable at commit or push
   time (a path that must never be committed, a file that must change with
   another, a forbidden token in a commit message or an added line), it
   becomes an item of kind `agent-check` instead of text: a proposed new
