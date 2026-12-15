@@ -130,7 +130,7 @@ jobs:
           EVERY_VAR: ${{ matrix.every_var }}
           EVERY_REQUIRED: ${{ matrix.every_required }}
           EVALS_REPO: ${{ vars.EVALS_REPO }}
-          # The workflow scheduler (Adam-S-Daniel/aws-estate) starts the
+          # The fleet's workflow scheduler starts the
           # scheduled fires by dispatch, naming the cron line as an input; a
           # leftover GitHub schedule event names it in the payload.
           SCHEDULED: ${{ github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]' }}
