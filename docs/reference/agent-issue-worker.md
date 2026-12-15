@@ -7,8 +7,8 @@ list its sections with `grep -n '^##' /tmp/iw.md`, and read it in slices
 (`sed -n '<from>,<to>p' /tmp/iw.md`); a slice that comes back as a preview was
 too long, so read it again in halves. Before acting, read in full, in file
 order: the opening above the first `##` heading, then "Where it runs",
-"Constraints", "Each run", "Skill removal issues", "Diagnose issues", "Security alert fix issues"
-and "Stale claims". **A section not read has not been followed.**
+"Constraints", "Each run", "Skill removal issues", "Diagnose issues", "Trace issues", "Security alert fix
+issues" and "Stale claims". **A section not read has not been followed.**
 
 The issue pass of the cloud [fleet worker](../routines/fleet-worker.md). It
 takes the issues that the agent changelog routine
@@ -318,6 +318,45 @@ any other issue, with these differences:
 - **A subject that left the state** before the worker took the issue gets
   its comment and close from the script, not from the worker; an issue
   labeled `on-hold` is left alone.
+
+## Trace issues
+
+skills-evals' `scripts/trace_triggers.py` (daily, no model) files one when a
+part of the loop earned a second look: enough pull requests merged in its
+files, or one of its cross-checks failed again. An `agent-ready` issue in
+`Adam-S-Daniel/skills-evals` titled `Trace <part-id>: <trigger>`, with a
+`Finding-ID: skills-evals/trace-<part-id>` line. The loop role takes it like
+any other issue, with these differences:
+
+- **At most one Trace issue per run**, whatever the 3-item limit leaves. A
+  trace costs about a tenth of a point, and the script caps how many it
+  files per week.
+- **The issue's brief is the task, in four steps.**
+  1. Run **one tracer subagent**: model Opus, effort medium, read-only. Its
+     prompt is skills-evals' `docs/judgment/trace-brief.md` with the part's
+     name and paths (from `evals/trace-parts.yml`), the current issue and
+     pull request lists and the owner decisions on record filled in. It
+     clones what it needs itself.
+  2. When it has finished, run **one separate checker subagent**: model
+     Sonnet, effort medium, read-only, prompt `docs/judgment/check-brief.md`
+     with the tracer's report. Never the tracer's own session, and never a
+     second tracer.
+  3. Only findings the checker marks real and new go on. Fix each small one
+     in a PR whose body says `Refs` the issue (never a closing keyword);
+     file every other as its own issue with the evidence.
+  4. Comment the counts (findings, real and new, already on record, wrong,
+     and the PRs and issues made) and close the issue as completed.
+- **A run never edits a guidance section, or anything that changes what
+  sessions load**, on a trace's say-so. Such a finding becomes an issue, and
+  any change follows the existing eval and merge-window rules (the guidance
+  loop's weekly window, ADR 0039; the eval-protected rule). The same holds for
+  a threshold, a guard, a permission, a review step or a plugin's runtime.
+- **A trace does not argue for keep or remove** of a skill or section;
+  removal stays with the retire path (Skill removal issues, above).
+- **No script closes it.** A trace is a one-time audit, so an issue that is
+  still open when the part's numbers change stays open; an issue labeled
+  `on-hold` is left alone. The next trace of the part waits for this issue to
+  close and for the days the config sets.
 
 ## Security alert fix issues
 
