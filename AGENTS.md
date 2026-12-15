@@ -121,6 +121,12 @@ in `--list-groups` order (the same step fails otherwise) and keep a shard's
 long groups among its first four in that order: the runner starts a shard's
 groups in that order, four at a time, whatever order the list is written in.
 
+**A group's tests live in `test/groups/<group>.sh`**, which `test/run-tests.sh`
+sources; the runner keeps the shared fixtures, helpers and globals, and each
+group's run order is its `GROUP_<group>` array there. A new `test_*` function
+goes in its group's file and in that array, or the coverage check at startup
+fails. `scripts/split-run-tests.py` made the split.
+
 **Running the suite outside CI needs mikefarah `yq` v4 first on `PATH`**, at
 the `YQ_VERSION` `ci.yml` pins. Cloud images ship the Python `yq` at
 `/usr/bin/yq`, and with it several hundred sync and drift tests fail
@@ -163,7 +169,7 @@ not run on a change, so they have no path filter. The required contexts on
 | `vendor-changelog-merge.yml` | `workflow_run` of `CI` and `agent-checks` | Gates on the completed run | No |
 | `prompt-audit-fire.yml` | `issues` opened | Not applicable | No |
 | `skills-lock-bump.yml` | schedule, `repository_dispatch` | Not applicable | No |
-| `article-watch.yml`, `dependabot-auto-merge.yml`, `dependabot-config-health.yml`, `drift-report.yml`, `fleet-worker-fire.yml`, `health-escalation.yml`, `impact-report.yml`, `scheduled-run-health.yml` | schedule (and manual) | Not applicable | No |
+| `actions-minutes.yml`, `article-watch.yml`, `dependabot-auto-merge.yml`, `dependabot-config-health.yml`, `drift-report.yml`, `fleet-worker-fire.yml`, `health-escalation.yml`, `impact-report.yml`, `scheduled-run-health.yml` | schedule (and manual) | Not applicable | No |
 | `scheduled-run-health-reusable.yml` | `workflow_call` | Not applicable | No |
 
 **Action pins.** This repo's own workflows name third-party actions by exact

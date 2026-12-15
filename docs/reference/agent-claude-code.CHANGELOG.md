@@ -30,6 +30,38 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-15 — 2.1.347 through 2.1.347
+
+- **Checked:** 2026-12-15T02:25Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347), published 2026-12-14T19:55Z
+- **Window:** v2.1.347 (published 2026-12-14T19:55Z), the first stable release after v2.1.346: 1 release, 109 bullets (the 4 in groups 1 and 2 are indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.347` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200, not marked Pre-release) for its publish time.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` 8f15093, `acsi-kit` 178d06c, `adam-agentskills` fce4f5a, `adam-agentskills-private` 04c3f44, `adamdaniel.ai` cd5fd85, `ai-usage-dashboard` 38765b6, `aws-estate` c8fd74f, `claude-memory-map` 9bc676c, `claude-plan-usage-estimator` 0428328, `claude-platform` 38a7bd2, `cms-platform` ffe3caf, `fastmail-actions` daf5a2a, `jodidaniel.com` d627843 (owner `jodidaniel`), `repo-settings` 5d46c93, `rss-inator` e0393f0, `security-alerts` 613d1e6, `skills-evals` e158891, `verify-actions-lock` a28e9f0, `wsl-automation` a98f7f7; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+#### 1. enabledPlugins settings now load plugins that are not on the computer yet
+
+- [v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347), published 2026-12-14T19:55Z (bullet 2.1.347/28)
+  ```text
+  Fixed plugins in your own `enabledPlugins` settings not loading when they weren't on your computer yet (anthropics/claude-code#76759), and claude.ai plugins never loading in short `claude -p` runs
+  ```
+
+**Issues:** [adam-agentskills#251](https://github.com/Adam-S-Daniel/adam-agentskills/issues/251). `adam-agentskills`' `README.md` ("What works where") and ADR 0001's experiment evidence say repo-declared `enabledPlugins` install nothing in cloud sessions, as of 2026-07; the quoted fix is about a person's own settings, so whether it changes that is not measured.
+
+#### 2. Prompt-audit sweep trigger
+
+- [v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347), published 2026-12-14T19:55Z (bullet 2.1.347/20)
+  > Fixed `claude --continue` in a worktree opening an old copy of a Claude Desktop conversation, and `/resume` listing a stopped background conversation twice or giving Claude an old `CLAUDE.md`
+- [v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347), published 2026-12-14T19:55Z (bullet 2.1.347/22)
+  > Fixed Claude overwriting saved memories that it hadn't read, or lines that another session had added to `MEMORY.md`
+- [v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347), published 2026-12-14T19:55Z (bullet 2.1.347/61)
+  > Changed (breaking) `CLAUDE_CONFIG_DIR`: when it's set, `~/.claude` instructions stop loading. To keep them, add `@~/.claude/CLAUDE.md` to its `CLAUDE.md` and link its `rules` to `~/.claude/rules`
+
+**Issues:** [_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) (the open trigger issue, filed 2026-12-12; no new trigger filed, step 4a). The three bullets change what loads on surfaces the fleet uses (the `CLAUDE.md` a resumed session gets, memory files, and which instructions load when `CLAUDE_CONFIG_DIR` is set); the sweep that #742 asked for has not finished. Every fleet writer of a user-level instruction file already follows `${CLAUDE_CONFIG_DIR:-$HOME/.claude}` (the fleet-guidance hook, `cloud-env-setup.sh`, `register-memory-home-hook.sh`), so the breaking change may leave them as they are; the sweep should confirm it.
+
+**Prompt-audit sweep:** not requested ([_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) is still open).
+
+No other group met the name-the-surface bar. Considered and dropped: `SessionStart` hooks appending to `CLAUDE_ENV_FILE` once per resume (2.1.347/30; the only fleet writer, `setup-hooks.sh` in `cms-platform` and `adamdaniel.ai`, already skips the append when the line exists); `SessionStart` hook messages after `/clear` and plugin `InstructionsLoaded` hooks under `claude -p` (2.1.347/31; no fleet file documents either); the refusal to `rm` a home folder or top-level system folder (2.1.347/3; no fleet script removes one, the only matches are hostile-input fixtures in tests); Bash allow rules no longer covering `xargs rm` and `xargs sed` (2.1.347/63; no fleet settings file allows `Bash(rm *)` or `Bash(sed *)`); TLS refusing non-CA certificates (2.1.347/62; the fleet only forwards CA-bundle variables in `skills-evals` and documents no certificate rule); `$N` placeholders in skills (2.1.347/27 and /68; the one fleet skill with a price, `rename-pdfs`, shows `$42.15` in an example filename and relies on no argument syntax); `/code-review` findings and target changes (2.1.347/70 and /71; only `skills-evals`' `HANDOFF.md` mentions the command, as a review habit); `/remote-control <message>` (2.1.347/66; `wsl-automation` starts `claude rc` as a command, never the slash command); the owner setting for personal cloud environments and scheduled-task run states in cloud sessions (2.1.347/103 and /107; no fleet doc claims either); the self-hosted runner, VS Code, Bedrock, Vertex, Foundry, gateway, managed-settings, telemetry, Windows and macOS items, which name surfaces the fleet's files do not.
+
 ### 2026-12-12 — 2.1.346 through 2.1.346
 
 - **Checked:** 2026-12-12T02:06Z, [release log](https://github.com/anthropics/claude-code/releases)

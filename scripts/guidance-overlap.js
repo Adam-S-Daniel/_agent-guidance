@@ -8,8 +8,8 @@
  * is fleet-general or already in base.md, and it was disabled on 2026-11-03
  * (_agent-guidance#424). The mechanical half of that job, finding text that
  * repeats, is a check, so it runs here, nightly, inside drift-report.yml. The
- * judgment half (should a repeated paragraph move into base.md, a skill or an
- * agent-check, or simply be deleted) is the weekly Fleet health audit's, which
+ * judgment half (should a repeated paragraph move into base.md, a skill or a
+ * hard check, or simply be deleted) is the weekly Fleet health audit's, which
  * reads this section of the drift report (docs/routines/fleet-health-audit.md).
  *
  * WHAT IT FINDS.
@@ -220,7 +220,7 @@ function render(result, meta) {
   out.push('');
   out.push(`Compared ${result.units} blocks from the \`${MARKER}\` part of ${meta.repos} repos. ` +
     'Nothing here fails the run. Each entry is input for the weekly Fleet health audit, which decides ' +
-    'whether to promote it to base.md, a skill or an agent-check, or delete the local copy. ' +
+    'whether to promote it to base.md, a skill or a hard check, or delete the local copy. ' +
     'Repo text is not quoted because this report is public and some repos are private.');
   if (!meta.baseRead) out.push('', '**base.md could not be read, so local copies of shared guidance were not checked.**');
   out.push('');
