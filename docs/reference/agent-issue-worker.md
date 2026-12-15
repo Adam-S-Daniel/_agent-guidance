@@ -7,7 +7,7 @@ list its sections with `grep -n '^##' /tmp/iw.md`, and read it in slices
 (`sed -n '<from>,<to>p' /tmp/iw.md`); a slice that comes back as a preview was
 too long, so read it again in halves. Before acting, read in full, in file
 order: the opening above the first `##` heading, then "Where it runs",
-"Constraints", "Each run", "Skill removal issues", "Security alert fix issues"
+"Constraints", "Each run", "Skill removal issues", "Diagnose issues", "Security alert fix issues"
 and "Stale claims". **A section not read has not been followed.**
 
 The issue pass of the cloud [fleet worker](../routines/fleet-worker.md). It
@@ -290,6 +290,34 @@ registry repo the body names, and nowhere else.
   skill (revert the merge) and links the verdict.
 - The fleet worker's PR pass merges it under its step 2e after an
   independent review. Never arm auto-merge on it.
+
+## Diagnose issues
+
+skills-evals' `scripts/diagnose_triggers.py` (daily, no model) files one when
+a skill or guidance section is parked, `cannot-discriminate` or unused: an
+`agent-ready` issue in `Adam-S-Daniel/skills-evals` titled
+`Diagnose <subject>: <trigger>`, with a `Finding-ID:
+skills-evals/diagnose-<subject>-<trigger>` line. The loop role takes it like
+any other issue, with these differences:
+
+- **The issue's brief is the task.** Read the subject's runs, the scoring
+  code and the usage data it names, and name exactly one cause: broken task,
+  harness bug, skill never triggered, description cut, wrong number or no
+  real effect. Report the cause and the evidence in a comment before closing.
+- **The outcome is one of three.** A fix PR that fixes the task or rewrites
+  the description (its body says `Refs` the issue, never a closing keyword,
+  so the issue closes with the comment above); a new issue for a harness bug
+  or a wrong number, linked from a closing comment; or, for no real effect, a
+  comment saying so and the issue closed as completed.
+- **It never proposes keep or remove.** Removal stays with the existing retire
+  path (Skill removal issues, above); a diagnosis does not open, request or
+  argue for one.
+- **An eval-protected subject follows the existing eval-protected rule.** A
+  fix PR on one passes the eval-protection gate in step 7 of the fleet
+  worker's PR pass like any other.
+- **A subject that left the state** before the worker took the issue gets
+  its comment and close from the script, not from the worker; an issue
+  labeled `on-hold` is left alone.
 
 ## Security alert fix issues
 
