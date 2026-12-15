@@ -18,8 +18,14 @@ The cap counts **billed** GitHub Actions minutes:
   multiplier (Linux 1, Windows 2, macOS 10, from the same file).
 - Summed across both owners (`Adam-S-Daniel`, `jodidaniel`) for the calendar
   month in UTC.
-- Public-repo minutes are free. They are reported as an informational total
-  and a top-10 list of raw minutes, and never count against the cap.
+- Public-repo minutes are free and never count against the cap. Public repos
+  are reported as run counts only (a total and a top-10 list), one API call
+  each: reading every job of a public repo with thousands of runs a day would
+  spend the token's rate limit, so private repos are read first and public
+  jobs not at all.
+- Private runs are listed one UTC day at a time, because the runs list stops
+  at 1,000 per query; a private repo that passes that in one day makes the
+  result INCOMPLETE.
 - A job whose labels include `self-hosted` counts 0.
 - Larger runners bill at other rates and are not modeled; the check counts
   them by their OS label.

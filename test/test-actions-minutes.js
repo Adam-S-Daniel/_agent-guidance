@@ -112,7 +112,11 @@ function fakeApi(world) {
     if ((mt = /^\/repos\/([^/]+\/[^/]+)\/actions\/runs$/.exec(pathname))) {
       const r = world.repos[mt[1]];
       if (!r || r.status) return { status: (r && r.status) || 404, body: null };
-      return { status: 200, body: { workflow_runs: slice(r.runs) } };
+      const created = q.get("created") || "";
+      // A month query (>=) is the public run count; a plain date lists that day.
+      if (created.startsWith(">=")) return { status: 200, body: { total_count: r.runs.length, workflow_runs: r.runs.slice(0, 1) } };
+      const day = r.runs.filter((run) => (run.day || "2026-12-02") === created);
+      return { status: 200, body: { workflow_runs: slice(day) } };
     }
     if ((mt = /^\/repos\/([^/]+\/[^/]+)$/.exec(pathname))) {
       const r = world.repos[mt[1]];
@@ -130,7 +134,7 @@ const job = (mins, labels = ["ubuntu-latest"], secs = 0) => ({
 });
 const runs = (...ids) => ids.map((id) => ({ id }));
 
-test("measure: private billed with multipliers, public raw and sorted, forks/archived skipped", async () => {
+test("measure: private billed with multipliers, public run counts sorted, forks/archived skipped", async () => {
   const world = {
     tokens: {
       ta: { repos: [
@@ -162,11 +166,20 @@ test("measure: private billed with multipliers, public raw and sorted, forks/arc
   const r = await m.measure({ api, env: { GH_TOKEN_ADAM_S_DANIEL: "ta", GH_TOKEN_JODIDANIEL: "tj" }, now: NOW, cfg });
   assert.equal(r.privateRepos, 2);
   assert.equal(r.billed, 5 + 10 + 4);
-  assert.equal(r.publicRaw, 7 + 21);
-  assert.deepEqual(r.publicTop.map((p) => p.repo), ["jodidaniel/pub-j", "Adam-S-Daniel/pub-a"]);
+  assert.equal(r.publicRuns, 2);
+  assert.deepEqual(r.publicTop.map((p) => p.repo), ["Adam-S-Daniel/pub-a", "jodidaniel/pub-j"]);
   assert.equal(r.incomplete, false);
   assert.equal(r.verdict.code, 0);
-  assert.ok(calls.some((c) => c.includes("created=%3E%3D2026-12-01") && c.includes("per_page=100&page=1")));
+  // Private runs are listed one UTC day at a time; public repos get one count call and no job reads.
+  assert.ok(calls.some((c) => c.includes("priv-a/actions/runs?created=2026-12-01&per_page=100&page=1")));
+  assert.ok(calls.some((c) => c.includes("priv-a/actions/runs?created=2026-12-16&")));
+  assert.ok(!calls.some((c) => c.includes("created=2026-12-17")));
+  assert.ok(calls.some((c) => c.includes("pub-a/actions/runs?created=%3E%3D2026-12-01&per_page=1")));
+  assert.ok(!calls.some((c) => c.includes("/runs/3/jobs") || c.includes("/runs/5/jobs")));
+  // Every private read happens before any public one.
+  const lastPriv = Math.max(...calls.map((c, i) => (c.includes("/priv-") ? i : -1)));
+  const firstPub = calls.findIndex((c) => c.includes("/pub-"));
+  assert.ok(lastPriv < firstPub);
   assert.ok(calls.some((c) => c.includes("/jobs?filter=all&per_page=100")));
   assert.ok(!calls.some((c) => c.includes("forked") || c.includes("/old/")));
 });
@@ -182,6 +195,17 @@ test("measure: paginates runs and jobs past 100", async () => {
   const r = await m.measure({ api, env: { GH_TOKEN: "x" }, repos: ["o/r"], now: NOW, cfg });
   assert.equal(r.billed, 120);
   assert.equal(r.privateRepos, 1);
+});
+
+test("measure: runs are listed per day, so a month past the list limit is not truncated", async () => {
+  // 1,200 runs over two days: past the per-query limit for the month, under it per day.
+  const many = Array.from({ length: 1200 }, (_, i) => ({ id: 5000 + i, day: i < 600 ? "2026-12-03" : "2026-12-04" }));
+  const jobs = Object.fromEntries(many.map((r) => [r.id, [job(1)]]));
+  const { api } = fakeApi({ tokens: {}, repos: { "o/r": { private: true, runs: many } }, jobs });
+  const r = await m.measure({ api, env: { GH_TOKEN: "x" }, repos: ["o/r"], now: NOW, cfg });
+  assert.equal(r.billed, 1200);
+  assert.equal(r.truncated, false);
+  assert.equal(r.incomplete, false);
 });
 
 test("measure: an unreadable private repo is INCOMPLETE (exit 2), and the output names no repo", async () => {

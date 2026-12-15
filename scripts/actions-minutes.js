@@ -163,14 +163,35 @@ async function listAll(api, token, base, pick) {
  * Read one repo's runs and jobs. Returns {status, billed, raw, truncated}.
  * `billed` applies the OS multiplier; `raw` is rounded-up minutes at 1x.
  */
+/** Each UTC date of the month from its first day through `now`, as YYYY-MM-DD. */
+function monthDays(bounds, now) {
+  const out = [];
+  for (let t = bounds.start.getTime(); t <= now.getTime() && t < bounds.end.getTime(); t += MS_PER_DAY) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+/**
+ * Read one private repo's runs and jobs. Returns {status, billed, raw, truncated}.
+ * `billed` applies the OS multiplier; `raw` is rounded-up minutes at 1x.
+ * Runs are listed one UTC day at a time: the list API stops at RUNS_CAP per
+ * query, which a busy repo passes within a month but not within a day.
+ */
 async function readRepo(api, token, fullName, bounds, cfg, now) {
-  const runs = await listAll(api, token, `/repos/${fullName}/actions/runs?created=%3E%3D${bounds.firstDay}`, (b) => b && b.workflow_runs);
-  if (runs.status !== 200) return { status: runs.status, billed: 0, raw: 0, truncated: false };
+  const items = [];
+  let truncated = false;
+  for (const day of monthDays(bounds, now)) {
+    const runs = await listAll(api, token, `/repos/${fullName}/actions/runs?created=${day}`, (b) => b && b.workflow_runs);
+    if (runs.status !== 200) return { status: runs.status, billed: 0, raw: 0, truncated: false };
+    if (runs.items.length >= RUNS_CAP) truncated = true;
+    items.push(...runs.items);
+  }
   let billed = 0;
   let raw = 0;
-  for (let i = 0; i < runs.items.length; i += JOB_FETCH_BATCH) {
+  for (let i = 0; i < items.length; i += JOB_FETCH_BATCH) {
     const batch = await Promise.all(
-      runs.items.slice(i, i + JOB_FETCH_BATCH).map((run) =>
+      items.slice(i, i + JOB_FETCH_BATCH).map((run) =>
         listAll(api, token, `/repos/${fullName}/actions/runs/${run.id}/jobs?filter=all`, (b) => b && b.jobs)),
     );
     for (const jobs of batch) {
@@ -184,7 +205,18 @@ async function readRepo(api, token, fullName, bounds, cfg, now) {
       }
     }
   }
-  return { status: 200, billed, raw, truncated: runs.items.length >= RUNS_CAP };
+  return { status: 200, billed, raw, truncated };
+}
+
+/**
+ * A public repo's run count for the month: one call, from total_count. Its
+ * minutes are free, and reading every job of a repo with thousands of runs a
+ * day would spend the token's rate limit before the private repos are read.
+ */
+async function countRuns(api, token, fullName, bounds) {
+  const { status, body } = await api(token, `/repos/${fullName}/actions/runs?created=%3E%3D${bounds.firstDay}&per_page=1`);
+  if (status !== 200 || !body || typeof body.total_count !== "number") return { status: status === 200 ? 0 : status, runs: 0 };
+  return { status: 200, runs: body.total_count };
 }
 
 /** The repos to read: [{owner, full, private}], plus read failures per owner. */
@@ -227,25 +259,30 @@ async function enumerate({ api, env, repos }) {
 async function measure({ api, env, repos, now, cfg }) {
   const bounds = monthBounds(now);
   const { targets, failures } = await enumerate({ api, env, repos });
-  const result = { privateRepos: 0, billed: 0, publicRaw: 0, publicTop: [], publicUnread: 0, failures: [...failures], truncated: false };
+  const result = { privateRepos: 0, billed: 0, publicRuns: 0, publicTop: [], publicUnread: 0, failures: [...failures], truncated: false };
   const publicRepos = [];
-  for (const t of targets) {
-    const r = await readRepo(api, t.token, t.full, bounds, cfg, now);
-    if (r.status !== 200) {
-      if (t.private) result.failures.push({ owner: t.owner, status: r.status });
-      else result.publicUnread++;
+  // Private repos first: they are the cap, and nothing public may starve them.
+  const ordered = [...targets.filter((t) => t.private), ...targets.filter((t) => !t.private)];
+  for (const t of ordered) {
+    if (!t.private) {
+      const c = await countRuns(api, t.token, t.full, bounds);
+      if (c.status !== 200) result.publicUnread++;
+      else {
+        result.publicRuns += c.runs;
+        publicRepos.push({ repo: t.full, runs: c.runs });
+      }
       continue;
     }
-    if (r.truncated && t.private) result.truncated = true;
-    if (t.private) {
-      result.privateRepos++;
-      result.billed += r.billed;
-    } else {
-      result.publicRaw += r.raw;
-      publicRepos.push({ repo: t.full, minutes: r.raw });
+    const r = await readRepo(api, t.token, t.full, bounds, cfg, now);
+    if (r.status !== 200) {
+      result.failures.push({ owner: t.owner, status: r.status });
+      continue;
     }
+    if (r.truncated) result.truncated = true;
+    result.privateRepos++;
+    result.billed += r.billed;
   }
-  publicRepos.sort((a, b) => b.minutes - a.minutes || a.repo.localeCompare(b.repo));
+  publicRepos.sort((a, b) => b.runs - a.runs || a.repo.localeCompare(b.repo));
   result.publicTop = publicRepos.slice(0, 10);
   result.bounds = bounds;
   result.projected = projectMonthEnd(result.billed, bounds, cfg.min_projection_days);
@@ -287,11 +324,11 @@ function renderMarkdown(r, cfg) {
     }
     lines.push("");
   }
-  if (r.truncated) lines.push("A private repo hit the runs list limit; its minutes are a floor.", "");
-  lines.push(`Public repos (free, informational only, not counted against the cap): ${fmt(r.publicRaw)} raw minutes.`, "");
+  if (r.truncated) lines.push("A private repo hit the runs list limit on one day; its minutes are a floor.", "");
+  lines.push(`Public repos (free, informational only, not counted against the cap): ${r.publicRuns} runs this month.`, "");
   if (r.publicTop.length) {
-    lines.push("| Public repo | Raw minutes |", "| --- | --- |");
-    for (const p of r.publicTop) lines.push(`| ${p.repo} | ${p.minutes} |`);
+    lines.push("| Public repo | Runs |", "| --- | --- |");
+    for (const p of r.publicTop) lines.push(`| ${p.repo} | ${p.runs} |`);
     lines.push("");
   }
   if (r.publicUnread) lines.push(`${r.publicUnread} public repo(s) could not be read.`, "");
