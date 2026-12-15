@@ -28576,6 +28576,121 @@ test_agent_checks_agents_md_size() {
         || fail "agents-md-size: this repo's generated AGENTS.md is $own bytes, over 32768"
 }
 
+# claude-md-pointer: the root CLAUDE.md stays a pointer to AGENTS.md. An ADDED
+# heading, list item or code fence line is refused in every event; @ imports,
+# HTML comments, blank lines and plain sentences pass; existing lines are never
+# judged; with no root AGENTS.md, or for a nested CLAUDE.md, nothing is judged.
+test_agent_checks_claude_md_pointer() {
+    echo ""
+    echo "=== Test: agent-checks claude-md-pointer (added heading, list or fence in CLAUDE.md refuses) ==="
+    local repo="$TEST_DIR/ac-cmp" out="$TEST_DIR/ac-cmp-run" base rc sha label want content
+    local -a g=(git -C "$repo" -c user.name=Example -c user.email=agent@example.com -c commit.gpgsign=false)
+    git init -q -b main "$repo"
+    printf '# Agents\n' > "$repo/AGENTS.md"
+    printf '@AGENTS.md\n' > "$repo/CLAUDE.md"
+    "${g[@]}" add -A
+    "${g[@]}" commit -q -m base
+    base=$("${g[@]}" rev-parse HEAD)
+
+    # Each case appends one line to the root CLAUDE.md and runs pre-commit.
+    while IFS='|' read -r label want content; do
+        [[ -n "$label" ]] || continue
+        printf '%b\n' "$content" >> "$repo/CLAUDE.md"
+        "${g[@]}" add CLAUDE.md
+        rc=$(ac_size_run "$repo" "$out" pre-commit)
+        if [[ "$want" == refuse ]]; then
+            if [[ $rc -eq 1 ]] && grep -qF 'CLAUDE.md`: put instructions in `AGENTS.md`. `CLAUDE.md` only imports it.' "$out.err"; then
+                pass "agent-checks claude-md-pointer: pre-commit refuses $label"
+            else
+                fail "agent-checks claude-md-pointer: pre-commit refuses $label - exit $rc: $(cat "$out.err")"
+            fi
+        else
+            if [[ $rc -eq 0 ]]; then
+                pass "agent-checks claude-md-pointer: pre-commit passes $label"
+            else
+                fail "agent-checks claude-md-pointer: pre-commit passes $label - exit $rc: $(cat "$out.err")"
+            fi
+        fi
+        "${g[@]}" reset -q --hard "$base"
+    done <<'CASES'
+an added heading|refuse|# Rules
+an added deeper heading|refuse|  ### Rules
+an added dash list item|refuse|- always run tests
+an added star list item|refuse|* always run tests
+an added numbered list item|refuse|1. run tests
+an added code fence|refuse|```bash
+an added tilde fence|refuse|~~~
+an @ import line|pass|@docs/more.md
+an HTML comment|pass|<!-- Managed by the sync -->
+a blank line|pass|
+a plain pointer sentence|pass|Instructions live in AGENTS.md.
+a hash with no space|pass|#hashtag
+a horizontal rule|pass|---
+CASES
+
+    # No root AGENTS.md: nothing is judged.
+    "${g[@]}" rm -q --cached AGENTS.md
+    printf '# Rules\n- x\n' >> "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    rc=$(ac_size_run "$repo" "$out" pre-commit)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: no root AGENTS.md passes" \
+        || fail "agent-checks claude-md-pointer: no root AGENTS.md passes - exit $rc: $(cat "$out.err")"
+    "${g[@]}" reset -q --hard "$base"
+
+    # A nested CLAUDE.md is not inspected.
+    mkdir -p "$repo/sub"
+    printf '# Sub\n- x\n' > "$repo/sub/CLAUDE.md"
+    "${g[@]}" add sub/CLAUDE.md
+    rc=$(ac_size_run "$repo" "$out" pre-commit)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: a nested CLAUDE.md passes" \
+        || fail "agent-checks claude-md-pointer: a nested CLAUDE.md passes - exit $rc: $(cat "$out.err")"
+    "${g[@]}" reset -q --hard "$base"
+
+    # An existing heading is never judged; an added pointer line next to it passes.
+    printf '# Old heading\n@AGENTS.md\n' > "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    "${g[@]}" commit -q -m "existing heading"
+    local with_heading
+    with_heading=$("${g[@]}" rev-parse HEAD)
+    printf 'Pointer only.\n' >> "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    rc=$(ac_size_run "$repo" "$out" pre-commit)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: an existing heading is not judged" \
+        || fail "agent-checks claude-md-pointer: an existing heading is not judged - exit $rc: $(cat "$out.err")"
+    "${g[@]}" reset -q --hard "$with_heading"
+    rc=$(ac_size_run "$repo" "$out" tree)
+    [[ $rc -eq 0 ]] && pass "agent-checks claude-md-pointer: tree judges no existing line" \
+        || fail "agent-checks claude-md-pointer: tree judges no existing line - exit $rc: $(cat "$out.err")"
+
+    # ci and pre-push judge the commits' added lines.
+    "${g[@]}" reset -q --hard "$base"
+    printf '## Rules\n' >> "$repo/CLAUDE.md"
+    "${g[@]}" add CLAUDE.md
+    "${g[@]}" commit -q -m "add heading"
+    sha=$("${g[@]}" rev-parse HEAD)
+    rc=$(ac_size_run "$repo" "$out" ci "$base" "$sha")
+    [[ $rc -eq 1 ]] && grep -qF 'put instructions in `AGENTS.md`' "$out.err" \
+        && pass "agent-checks claude-md-pointer: ci refuses a range that adds a heading" \
+        || fail "agent-checks claude-md-pointer: ci refuses a range that adds a heading - exit $rc: $(cat "$out.err")"
+    rc=0
+    (cd "$repo" && env -u GITHUB_ACTIONS GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 AGENT_CHECKS_LOG=off \
+        AGENT_CHECKS_DATED_PHRASING_MODULES="$TEST_DIR/ac-size-no-modules" \
+        bash "$REPO_ROOT/templates/agent-checks/agent-checks" pre-push origin https://example.com/r.git \
+        <<< "refs/heads/work $sha refs/heads/work $base") > "$out.out" 2> "$out.err" || rc=$?
+    [[ $rc -eq 1 ]] && grep -qF 'put instructions in `AGENTS.md`' "$out.err" \
+        && pass "agent-checks claude-md-pointer: pre-push refuses a push that adds a heading" \
+        || fail "agent-checks claude-md-pointer: pre-push refuses a push that adds a heading - exit $rc: $(cat "$out.err")"
+
+    # This repo's own CLAUDE.md passes the check over its whole history range.
+    if [[ -f "$REPO_ROOT/CLAUDE.md" && -f "$REPO_ROOT/AGENTS.md" ]]; then
+        if ! grep -qE '^ {0,3}(#{1,6}([[:space:]]|$)|([-*+]|[0-9]{1,9}[.)])([[:space:]]|$)|```|~~~)' "$REPO_ROOT/CLAUDE.md"; then
+            pass "agent-checks claude-md-pointer: this repo's own CLAUDE.md is a pointer"
+        else
+            fail "agent-checks claude-md-pointer: this repo's own CLAUDE.md holds a heading, list or fence line"
+        fi
+    fi
+}
+
 # gha-template-injection: the runner hands changed workflow and action files to
 # zizmor and refuses its Medium and High template-injection findings. A stub
 # zizmor stands in for the real one (no PyPI, no network): it prints a fixed
@@ -31098,6 +31213,7 @@ GROUP_agent_checks=(
     test_agent_checks_bump_branch_push
     test_agent_checks_captures_cause
     test_agent_checks_agents_md_size
+    test_agent_checks_claude_md_pointer
     test_agent_checks_ci_annotation
     test_agent_checks_gha_injection
     test_agent_checks_lint
