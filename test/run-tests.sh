@@ -8561,8 +8561,21 @@ test_check_cron_coverage() {
     echo "=== Test: check-cron-coverage.js ==="
 
     local script="$REPO_ROOT/scripts/check-cron-coverage.js"
-    local caller="$REPO_ROOT/.github/workflows/scheduled-run-health.yml"
+    local real_caller="$REPO_ROOT/.github/workflows/scheduled-run-health.yml"
     local root="$TEST_DIR/cron"
+    # The real caller carries no on.schedule: the fleet's workflow scheduler
+    # dispatches it from .github/scheduler.yml. Most cases below test a
+    # GitHub-cron caller, so they use a copy with the cron put back right
+    # under `on:` (where case 5's sed expects it); the 8s cases test the
+    # scheduler.yml path with the real file.
+    local caller="$TEST_DIR/cron-caller.yml"
+    mkdir -p "$TEST_DIR"
+    if grep -q '^  schedule:$' "$real_caller"; then
+        cp "$real_caller" "$caller"
+    else
+        awk '{print} /^on:$/ {print "  schedule:"; print "    - cron: '"'"'47 8 * * *'"'"'"}' \
+            "$real_caller" > "$caller"
+    fi
 
     # No silent skip when the parser is missing. A gate that quietly does not
     # run is precisely the failure this suite exists to catch, so say what is
@@ -8642,7 +8655,7 @@ EOF
 
     rm -rf "$root"; mkdir -p "$root"
 
-    # 1. The real caller, unmodified: the pass path must be reachable.
+    # 1. The caller with a GitHub cron: the pass path must be reachable.
     cron_workload covered
     cp "$caller" "$root/covered/.github/workflows/scheduled-run-health.yml"
     assert_cron covered 0 "OK    covered:" "cron coverage: a correct caller passes"
@@ -8943,6 +8956,71 @@ EOF
         "cron coverage: a scheduled 403ing caller fails the repo, sorting LAST"
     assert_cron brokenfirst 1 "aaa-broken.yml job 'audit' lacks permissions" \
         "cron coverage: a scheduled 403ing caller fails the repo, sorting FIRST"
+
+    # ── 8s. Schedules the fleet's workflow scheduler dispatches ───────────
+    #
+    # A workflow listed under .github/scheduler.yml is dispatched on time and
+    # carries no on.schedule: of its own, so it counts as scheduled (if it has
+    # workflow_dispatch) both as workload and as the watching caller.
+    cron_sched_repo() {
+        cron_repo "$1"
+        mkdir -p "$root/$1/.github/workflows"
+        printf 'name: Nightly\non:\n  workflow_dispatch:\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' \
+            > "$root/$1/.github/workflows/nightly.yml"
+        cp "$real_caller" "$root/$1/.github/workflows/scheduled-run-health.yml"
+    }
+
+    cron_sched_repo schedok
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\nscheduled-run-health.yml:\n  schedules:\n    - cron: "47 8 * * *"\n' \
+        > "$root/schedok/.github/scheduler.yml"
+    assert_cron schedok 0 "2 scheduled workflow(s) watched by scheduled-run-health.yml" \
+        "cron coverage: scheduler.yml schedules count, workload and caller alike"
+
+    cron_sched_repo schednocaller
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\n' > "$root/schednocaller/.github/scheduler.yml"
+    assert_cron schednocaller 1 "has no on.schedule: and no .github/scheduler.yml schedule" \
+        "cron coverage: a caller scheduler.yml does not schedule can never fire"
+
+    cron_sched_repo schednone
+    assert_cron schednone 0 "SKIP  schednone:" \
+        "cron coverage: with no scheduler.yml, workflow_dispatch alone is not a schedule"
+
+    cron_sched_repo schedoff
+    printf 'scheduler: off\nnightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\nscheduled-run-health.yml:\n  schedules:\n    - cron: "47 8 * * *"\n' \
+        > "$root/schedoff/.github/scheduler.yml"
+    assert_cron schedoff 0 "SKIP  schedoff:" \
+        "cron coverage: a top-level scheduler: off schedules nothing"
+
+    cron_sched_repo schedwfoff
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\nscheduled-run-health.yml:\n  scheduler: off\n  schedules:\n    - cron: "47 8 * * *"\n' \
+        > "$root/schedwfoff/.github/scheduler.yml"
+    assert_cron schedwfoff 1 "has no on.schedule: and no .github/scheduler.yml schedule" \
+        "cron coverage: a per-workflow scheduler: off does not watch"
+
+    cron_sched_repo schednodispatch
+    printf 'name: Nightly\non:\n  push:\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' \
+        > "$root/schednodispatch/.github/workflows/nightly.yml"
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\n' > "$root/schednodispatch/.github/scheduler.yml"
+    assert_cron schednodispatch 0 "SKIP  schednodispatch:" \
+        "cron coverage: a scheduler.yml entry without workflow_dispatch cannot be dispatched"
+
+    cron_sched_repo schedfrag
+    mkdir -p "$root/schedfrag/.github/scheduler.d"
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\n' > "$root/schedfrag/.github/scheduler.d/nightly.yml"
+    printf 'scheduled-run-health.yml:\n  schedules:\n    - cron: "47 8 * * *"\n' > "$root/schedfrag/.github/scheduler.yml"
+    assert_cron schedfrag 0 "2 scheduled workflow(s) watched by scheduled-run-health.yml" \
+        "cron coverage: a .github/scheduler.d/ file schedules a workflow too"
+
+    cron_sched_repo schedfragbad
+    mkdir -p "$root/schedfragbad/.github/scheduler.d"
+    printf 'nightly.yml: [\n' > "$root/schedfragbad/.github/scheduler.d/nightly.yml"
+    assert_cron schedfragbad 1 ".github/scheduler.d/nightly.yml is unparseable YAML" \
+        "cron coverage: an unparseable scheduler.d file is an error"
+
+    cron_sched_repo schedbad
+    printf 'nightly.yml: [\n' > "$root/schedbad/.github/scheduler.yml"
+    assert_cron schedbad 1 "scheduler.yml is unparseable YAML" \
+        "cron coverage: an unparseable scheduler.yml is an error, not no schedules"
 
     # ── 9. WHICH repos the audit is answering about ───────────────────────
     #
@@ -15273,8 +15351,26 @@ test_bump_workflow() {
     fi
 
     local field
-    for field in "on.schedule.0.cron:41 1,7,13,19 * * *" \
-                 "on.repository_dispatch.types.0:skills-lock-bump" \
+    # The cron is in .github/scheduler.yml, which the fleet's workflow
+    # scheduler dispatches from; a cron left in the workflow would only start
+    # a second, late run of each slot.
+    if yaml_field "$wf" "on.schedule" >/dev/null 2>&1; then
+        fail "bump workflow: on.schedule is set again — its cron belongs in .github/scheduler.yml"
+    else
+        pass "bump workflow: no on.schedule; the workflow scheduler dispatches it"
+    fi
+    local got_cron
+    if got_cron=$(node -e '
+const YAML = require(process.argv[1] + "/node_modules/yaml");
+const doc = YAML.parse(require("node:fs").readFileSync(process.argv[1] + "/.github/scheduler.yml", "utf8"));
+process.stdout.write(String(doc["skills-lock-bump.yml"].schedules[0].cron));
+' "$REPO_ROOT" 2>/dev/null) \
+       && [[ "$got_cron" == "41 1,7,13,19 * * *" ]]; then
+        pass "bump workflow: .github/scheduler.yml schedules it at 41 1,7,13,19 * * *"
+    else
+        fail "bump workflow: .github/scheduler.yml should schedule it at '41 1,7,13,19 * * *', got '${got_cron:-nothing}'"
+    fi
+    for field in "on.repository_dispatch.types.0:skills-lock-bump" \
                  "on.workflow_dispatch.inputs.dry_run.type:boolean" \
                  "permissions.contents:read" \
                  "concurrency.group:skills-lock-bump" \
@@ -20149,6 +20245,25 @@ test_dependabot_sweep_merge_gating() {
     else
         fail "auto-merge: $wf differs from $tmpl_wf — edit the template and copy it over the repo copy"
     fi
+    local tmpl_sched="$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml"
+    local sched="$REPO_ROOT/.github/scheduler.d/dependabot-auto-merge.yml"
+    if cmp -s "$tmpl_sched" "$sched"; then
+        pass "auto-merge: the repo's schedule file is byte-identical to the template's"
+    else
+        fail "auto-merge: $sched differs from $tmpl_sched — edit the template and copy it over the repo copy"
+    fi
+    if node -e '
+const fs = require("node:fs");
+const YAML = require(process.argv[1] + "/node_modules/yaml");
+const doc = YAML.parse(fs.readFileSync(process.argv[2], "utf8"));
+const keys = Object.keys(doc || {});
+const s = (doc["dependabot-auto-merge.yml"] || {}).schedules || [];
+process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "17 6 * * *" ? 0 : 1);
+' "$REPO_ROOT" "$tmpl_sched"; then
+        pass "auto-merge: the template schedules only dependabot-auto-merge.yml, daily at 06:17"
+    else
+        fail "auto-merge: $tmpl_sched should schedule only dependabot-auto-merge.yml, once, at 17 6 * * *"
+    fi
     local shape="$TEST_DIR/auto-merge-gating-shape.txt" shape_err="$TEST_DIR/auto-merge-gating-shape.err"
     if ! workflow_shape "$wf" > "$shape" 2> "$shape_err"; then
         fail "auto-merge: could not read the workflow's shape — $(head -1 "$shape_err")"
@@ -20158,10 +20273,13 @@ test_dependabot_sweep_merge_gating() {
         else
             fail "auto-merge: the workflow should have exactly one job, sweep — got [$(grep '^job ' "$shape" | tr '\n' ',')]; only the sweep merges (cms-platform#437)"
         fi
-        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger schedule,trigger workflow_dispatch," ]]; then
-            pass "auto-merge: the triggers are exactly schedule and workflow_dispatch"
+        # No `schedule`: the fleet's workflow scheduler dispatches it from
+        # .github/scheduler.d/dependabot-auto-merge.yml, so GitHub's cron
+        # would only start a second, late run of each slot.
+        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger workflow_dispatch," ]]; then
+            pass "auto-merge: the only trigger is workflow_dispatch"
         else
-            fail "auto-merge: the triggers should be exactly schedule and workflow_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
+            fail "auto-merge: the only trigger should be workflow_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
         fi
     fi
     local uses_out="$TEST_DIR/auto-merge-gating-uses.txt"
@@ -26705,10 +26823,14 @@ setup_am_repos() {
             # Workflow already current, lockfile without its entry: lockfile-only fix.
             am-lk-only)
                 cp "$REPO_ROOT/templates/dependabot-auto-merge/dependabot-auto-merge.yml" "$work/$name/.github/workflows/"
+                mkdir -p "$work/$name/.github/scheduler.d"
+                cp "$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml" "$work/$name/.github/scheduler.d/"
                 lk_lock missing > "$work/$name/.github/workflows/actions.lock" ;;
             # Everything already consistent: no change, no commit.
             am-lk-ok)
                 cp "$REPO_ROOT/templates/dependabot-auto-merge/dependabot-auto-merge.yml" "$work/$name/.github/workflows/"
+                mkdir -p "$work/$name/.github/scheduler.d"
+                cp "$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml" "$work/$name/.github/scheduler.d/"
                 lk_lock consistent > "$work/$name/.github/workflows/actions.lock" ;;
             # A recognized, fixable lockfile whose `apply` the test stub makes
             # fail (the marker comment is what the stub keys on).
@@ -26736,7 +26858,7 @@ setup_am_repos() {
 # once that pull request merges.
 am_show() {
     local ref=main
-    [[ "$2" == .github/workflows/* ]] \
+    [[ "$2" == .github/workflows/* || "$2" == .github/scheduler.d/* ]] \
         && gattr_git -C "$TEST_DIR/am-bare/amorg_$1" rev-parse -q --verify refs/heads/agents-md-sync/workflows >/dev/null \
         && ref=agents-md-sync/workflows
     gattr_git -C "$TEST_DIR/am-bare/amorg_$1" show "$ref:$2" 2>/dev/null
@@ -26935,12 +27057,12 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge (dry run): exits 0 and moves no ref — exit $rc"
     fi
     am_section "$out-dry.log" am-none > "$out-dry-none"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, missing)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf and .github/scheduler.d/dependabot-auto-merge.yml (Dependabot auto-merge sweep, missing)" \
         "auto-merge (dry run): a repo missing the workflow is told it would be written"
     assert_not_contains "$out-dry-none" "workflow-overlap.sh" \
         "auto-merge (dry run): no helper is mentioned"
     am_section "$out-dry.log" am-drift > "$out-dry-drift"
-    assert_contains "$out-dry-drift" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, drifted)" \
+    assert_contains "$out-dry-drift" "[DRY RUN] Would write $wf and .github/scheduler.d/dependabot-auto-merge.yml (Dependabot auto-merge sweep, drifted)" \
         "auto-merge (dry run): a drifted workflow is told it would be overwritten"
     am_section "$out-dry.log" am-cmscall > "$out-dry-cmscall"
     assert_not_contains "$out-dry-cmscall" "Would write $wf" \
@@ -26963,6 +27085,12 @@ test_sync_dependabot_auto_merge() {
         pass "auto-merge (sync): a repo with no merge path gets the template's workflow, byte for byte"
     else
         fail "auto-merge (sync): a repo with no merge path gets the template's workflow, byte for byte"
+    fi
+    if cmp -s <(am_show am-none .github/scheduler.d/dependabot-auto-merge.yml) "$tmpl/scheduler.d/dependabot-auto-merge.yml" \
+       && cmp -s <(am_show am-drift .github/scheduler.d/dependabot-auto-merge.yml) "$tmpl/scheduler.d/dependabot-auto-merge.yml"; then
+        pass "auto-merge (sync): the workflow's schedule file for the workflow scheduler comes with it, byte for byte"
+    else
+        fail "auto-merge (sync): the workflow's schedule file for the workflow scheduler comes with it, byte for byte"
     fi
     if cmp -s <(am_show am-noconfig "$wf") "$tmpl/dependabot-auto-merge.yml"; then
         pass "auto-merge (sync): a repo with no dependabot.yml gets it too (security updates need a merge path)"
@@ -27006,10 +27134,10 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge (sync): the workflow is proposed on agents-md-sync/workflows, not pushed to main"
     fi
     got=$(gattr_git -C "$bare/amorg_am-none" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
-    if [[ "$got" == "$wf " ]]; then
-        pass "auto-merge (sync): the commit carries exactly the workflow"
+    if [[ "$got" == ".github/scheduler.d/dependabot-auto-merge.yml $wf " ]]; then
+        pass "auto-merge (sync): the commit carries exactly the workflow and its schedule file"
     else
-        fail "auto-merge (sync): the commit carries exactly the workflow — files: $got"
+        fail "auto-merge (sync): the commit carries exactly the workflow and its schedule file — files: $got"
     fi
     got=$(gattr_git -C "$bare/amorg_am-none" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: add the Dependabot auto-merge workflow"* \
@@ -27120,7 +27248,7 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge lockfile: with no action left in any workflow the dependencies section is dropped"
     fi
     got=$(gattr_git -C "$bare/amorg_am-lk-missing" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
-    if [[ "$got" == "$lk_lock_rel $wf " ]]; then
+    if [[ "$got" == ".github/scheduler.d/dependabot-auto-merge.yml $lk_lock_rel $wf " ]]; then
         pass "auto-merge lockfile: the commit carries the workflow and the lockfile"
     else
         fail "auto-merge lockfile: the commit carries the workflow and the lockfile — files: $got"
@@ -27185,7 +27313,7 @@ test_sync_dependabot_auto_merge() {
 
     # ── Delivery mode is stated: dry run and real run ──
     am_section "$out-dry.log" am-lk-missing > "$out-dry-lk"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, missing) (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf and .github/scheduler.d/dependabot-auto-merge.yml (Dependabot auto-merge sweep, missing) (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run workflow line says how it is delivered"
     assert_contains "$out-dry-lk" "[DRY RUN] Would edit $lk_lock_rel to list $wf with no actions and drop dependencies no workflow uses (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run lockfile line says what it edits and how it is delivered"
@@ -27195,7 +27323,7 @@ test_sync_dependabot_auto_merge() {
     am_section "$out-1.log" am-lk-missing > "$out-lk-missing"
     assert_contains "$out-lk-missing" "Only workflow files changed; nothing is pushed to main." \
         "delivery: a run that changes only workflow files pushes nothing to main"
-    assert_contains "$out-lk-missing" "Pushed the workflow-file change to agents-md-sync/workflows: .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
+    assert_contains "$out-lk-missing" "Pushed the workflow-file change to agents-md-sync/workflows: .github/scheduler.d/dependabot-auto-merge.yml, .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
         "delivery: the real run names the workflow branch and the files it proposes"
     assert_contains "$out-lk-missing" "Opened PR https://github.com/mock/pr/1 for the workflow-file change." \
         "delivery: the real run opens a pull request for the workflow files"

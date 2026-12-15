@@ -8,12 +8,6 @@ article-watch.yml:
   schedules:
     - cron: "41 * * * *"
 
-dependabot-auto-merge.yml:
-  # Daily sweep. It also lands PRs stranded mid-batch the way cms-platform
-  # hit in #118-122: see job `sweep`'s header comment.
-  schedules:
-    - cron: "17 6 * * *"
-
 dependabot-config-health.yml:
   # Before this repo's scheduled-run-health (47 8 * * *), whose 48h scan
   # window covers this workflow's own runs too — no separate watcher needed.

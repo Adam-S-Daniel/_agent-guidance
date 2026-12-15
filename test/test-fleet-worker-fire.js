@@ -25,11 +25,17 @@ const entries = () => doc().jobs.fire.strategy.matrix.include;
 const entry = role => entries().find(e => e.worker === role);
 // Every slot of a 3-hour schedule, each line on the longest cadence it serves.
 const LINES = ['20 0 * * 2', '20 0 * * 0,1,3-6', '20 12 * * *', '20 6,18 * * *', '20 3,9,15,21 * * *'];
+// The fleet's workflow scheduler dispatches it as this bot, from
+// .github/scheduler.yml, naming the cron line as the schedule_line input.
+const SCHEDULER_BOT = 'asd-fleet-workflow-scheduler[bot]';
 
 test('fires on the schedule or by hand, with no permissions, no uses and no interpolation in run', () => {
   const d = doc();
-  assert.deepEqual(Object.keys(d.on).sort(), ['schedule', 'workflow_dispatch']);
-  assert.deepEqual(d.on.schedule, LINES.map(cron => ({ cron })));
+  assert.deepEqual(Object.keys(d.on), ['workflow_dispatch'], 'no on.schedule: the workflow scheduler dispatches it');
+  assert.deepEqual(d.on.workflow_dispatch.inputs.schedule_line, {
+    description: d.on.workflow_dispatch.inputs.schedule_line.description, type: 'string', default: '' });
+  const sched = YAML.parse(fs.readFileSync(path.join(root, '.github/scheduler.yml'), 'utf8'))['fleet-worker-fire.yml'];
+  assert.deepEqual(sched.schedules, LINES.map(cron => ({ cron, inputs: { schedule_line: cron } })));
   assert.deepEqual(d.permissions, {});
   const job = d.jobs.fire;
   assert.deepEqual(Object.keys(d.jobs), ['fire']);
@@ -52,6 +58,8 @@ test('fires on the schedule or by hand, with no permissions, no uses and no inte
     EVERY_VAR: '${{ matrix.every_var }}',
     EVERY_REQUIRED: '${{ matrix.every_required }}',
     EVALS_REPO: '${{ vars.EVALS_REPO }}',
+    SCHEDULED: `\${{ github.event_name == 'schedule' || github.actor == '${SCHEDULER_BOT}' }}`,
+    SCHEDULE_LINE: '${{ github.event.schedule || inputs.schedule_line }}',
   });
   assert.deepEqual(sendStep().env, {
     FIRE_URL: '${{ vars[matrix.url_var] }}',
@@ -101,7 +109,9 @@ test('actions.lock lists the workflow with no actions', () => {
 });
 
 // A step's env: with the matrix entry and the configured values.
-function stepEnv(which, role, { url, bearer, every, evals }) {
+// event 'scheduler' is the workflow scheduler's dispatch: a workflow_dispatch
+// event whose actor is its bot, with the cron line as an input.
+function stepEnv(which, role, { url, bearer, every, evals, event, line }) {
   const e = entry(role);
   const out = {};
   for (const [name, expr] of Object.entries(which.env)) {
@@ -113,7 +123,11 @@ function stepEnv(which, role, { url, bearer, every, evals }) {
     else if (named) out[name] = named[1] === e.bearer_var ? bearer : 'other-task-value';
     else if (lookup) out[name] = ({ [e.url_var]: url, [e.bearer_var]: bearer, [e.every_var]: every })[e[lookup[2]]];
     else if (plain) out[name] = e[plain[1]];
-    else throw new Error(`unresolved env expression ${expr}`);
+    else if (expr === `\${{ github.event_name == 'schedule' || github.actor == '${SCHEDULER_BOT}' }}`) {
+      out[name] = String(event === 'schedule' || event === 'scheduler');
+    } else if (expr === '${{ github.event.schedule || inputs.schedule_line }}') {
+      out[name] = event === 'schedule' || event === 'scheduler' ? line : '';
+    } else throw new Error(`unresolved env expression ${expr}`);
   }
   return out;
 }
@@ -199,15 +213,16 @@ if (args[0] === 'scripts/allowance_guard.py' && args[1] === 'hold') {
 process.exit(2);
 `, { mode: 0o755 });
     const eventPath = path.join(temp, 'event.json');
-    fs.writeFileSync(eventPath, JSON.stringify(event === 'schedule' ? { schedule: line } : {}));
+    fs.writeFileSync(eventPath, JSON.stringify(event === 'schedule' ? { schedule: line }
+      : event === 'scheduler' ? { inputs: { schedule_line: line } } : {}));
     const outputPath = path.join(temp, 'output.txt');
     fs.writeFileSync(outputPath, '');
     const base = { PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATUS: String(status),
-      GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath,
+      GITHUB_EVENT_NAME: event === 'scheduler' ? 'workflow_dispatch' : event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath,
       GITHUB_REPOSITORY: 'example-org/example-repo', GITHUB_API_URL: 'https://api.example.com',
       TEST_NOW: String(now), TEST_FIXTURES: temp, TEST_API: String(api), TEST_HOLD: hold,
       TEST_GIT_LOG: gitLog, TEST_GIT_STATUS: String(gitStatus) };
-    const vals = { url, bearer, every, evals };
+    const vals = { url, bearer, every, evals, event, line };
     const decide = spawnSync('bash', ['-c', decideStep().run], { encoding: 'utf8',
       env: { ...base, ...stepEnv(decideStep(), role, vals) } });
     const outputs = fs.readFileSync(outputPath, 'utf8');
@@ -275,6 +290,10 @@ test('FLEET_WORKER_EVERY_HOURS thins the fleet worker\'s scheduled fires and nev
     [{ every: '168', line: '20 12 * * *' }, 0],
     [{ every: '168', line: '20 3,9,15,21 * * *', event: 'workflow_dispatch' }, 1],
     [{ every: '24', line: '20 3,9,15,21 * * *', event: 'workflow_dispatch' }, 1],
+    // The workflow scheduler's dispatch is thinned like a schedule event.
+    [{ every: '24', line: '20 3,9,15,21 * * *', event: 'scheduler' }, 0],
+    [{ every: '24', line: '20 0 * * 0,1,3-6', event: 'scheduler' }, 1],
+    [{ every: '168', line: '20 0 * * 2', event: 'scheduler' }, 1],
   ];
   for (const [over, fires] of cases) {
     const { result, curl } = runFire(over);
