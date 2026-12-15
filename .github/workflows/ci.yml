@@ -101,13 +101,11 @@ jobs:
       matrix:
         include:
           - shard: 1
-            groups: sweep_cleanup hook_pin github_write_marker agent_checks agent_checks_sync agent_checks_tools
+            groups: bootstrap agent_checks agent_checks_sync guidance_record
           - shard: 2
-            groups: codex_cloud sync drift_testorg guidance_record
+            groups: codex_cloud sync drift_testorg bump bump_federated sweep_reuse hook_pin codex memory_home gitattr
           - shard: 3
-            groups: runner codex_memory_audit bootstrap bump bump_federated sweep_merge sweep_reuse codex
-          - shard: 4
-            groups: drift sweep_retry self_hosted memory_home memory_audit article_watch gitattr automerge
+            groups: runner codex_memory_audit drift sweep_merge sweep_retry sweep_cleanup self_hosted memory_audit article_watch github_write_marker automerge agent_checks_tools
     steps:
       # The same full-history checkout the suite ran on before the split, so
       # no test that reads this repo's own git history sees a different
