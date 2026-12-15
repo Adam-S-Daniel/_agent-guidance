@@ -105,7 +105,7 @@ needs one typed `remove`. See that file's own header for the entry format
 and what counts as a sufficient `Eval:` line.
 
 **CI's one required context is `test`, and it is an aggregator.** `ci.yml`
-runs the integration suite as `suite`, a matrix of three shards that each pass
+runs the integration suite as `suite`, a matrix of four shards that each pass
 their groups to `./test/run-tests.sh` through `TEST_GROUPS_ONLY`, and every
 other gate in `checks`; the `test` job (id and name both `test`, the context
 branch protection names) needs both, runs under `if: always()`, and fails
