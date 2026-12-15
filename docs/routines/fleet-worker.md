@@ -181,6 +181,7 @@ adds its prefix here in the same change.
 | --- | --- |
 | `Memory promotion <YYYY-MM-DD>: <n> agent-checks` (the lesson-check pass's issue, not a fix for the issue pass) | [memory curation](memory-curation.md), step 4 |
 | `Retire skill <skill>: ` (the skill removal issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/retire_skill.py` |
+| `Diagnose <subject>: ` (the diagnose issue, [`agent-issue-worker.md`](../reference/agent-issue-worker.md)) | skills-evals' `scripts/diagnose_triggers.py` |
 | label `hook-proposal` in `Adam-S-Daniel/skills-evals` | skills-evals' hook proposals (lesson-check input b) |
 
 **Prompt-audit sweep issues are the maintenance role's** (owner decision,
