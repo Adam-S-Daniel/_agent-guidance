@@ -34,6 +34,25 @@ it. Merging the PR alerts the repo owner.
 
 ## Entries
 
+### 2026-12-15 — A plugin enabled in user settings but not yet on the computer still doesn't load in the session that installs it
+
+- **Kind:** changelog ambiguous
+- **Status:** open
+- **Observed on:** `2.1.347 (Claude Code)` and `2.1.348 (Claude Code)`, compared with `2.1.346 (Claude Code)`; headless `claude -p` (plain and two-turn `--input-format stream-json`) with a fresh `HOME`, inside a Claude Code cloud container; Linux. Also one real cloud session on 2.1.347, started with `claude --cloud` on a scratch repo.
+- **Changelog says:** > Fixed plugins in your own `enabledPlugins` settings not loading when they weren't on your computer yet (anthropics/claude-code#76759), and claude.ai plugins never loading in short `claude -p` runs — [v2.1.347](https://github.com/anthropics/claude-code/releases/tag/v2.1.347), published 2026-12-14T19:55Z
+- **Docs say:** > After the session starts, Claude Code checks the declared marketplaces in the background: A marketplace that settings declare but `known_marketplaces.json` lacks: Claude Code clones it, then reloads plugins and downloads enabled plugins that aren't cached yet — [Plugin loading](https://code.claude.com/docs/en/plugins/loading#plugins-and-marketplaces-that-arent-on-disk-at-session-start), read 2026-12-15
+- **Observed:** The bullet reads as if such a plugin now loads in the session that finds it missing. It installs there but does not load until the next start. Setup: a fresh `HOME` whose `~/.claude/settings.json` declares a public GitHub marketplace in `extraKnownMarketplaces` and one of its plugins in `enabledPlugins`; an empty git repo as the working directory; the prompt asks the model to list skill names containing one of the plugin's skill names.
+  - First start, `claude -p`: `installed_plugins.json` lists the plugin afterwards in 7 of 9 runs across the three versions, but the skill is in the listing in 0 of 9.
+  - First start, two turns 40 seconds apart in one stream-json session: `installedAt` shows the plugin installed before the second turn, and neither turn lists the skill (0 of 2 turns, on 2.1.346, 2.1.347 and 2.1.348 each).
+  - Second start on the same `HOME`, `claude -p`: 2.1.347 and 2.1.348 list the skill, namespaced `<plugin>:<skill>`, in 9 of 9 runs; 2.1.346 in 0 of 5. So the fix changed the later start, not the first.
+  - The same keys in the repo's committed `.claude/settings.json` instead of user settings: nothing installs on any version (0 of 9, `claude -p`), and a real cloud session on 2.1.347 had an empty `installed_plugins.json`, no `known_marketplaces.json` and no skill. That matches the open vendor issues below, not this changelog bullet, which names only "your own" settings.
+  - Control: the same skill copied as a plain folder into `~/.claude/skills/` is listed on the first start (1 of 1).
+  On a laptop the plugin works from the next session on. In a cloud session, whose container is new every time, it never loads.
+- **Evidence:** the probe and counts are in the comment that closes [adam-agentskills#251](https://github.com/Adam-S-Daniel/adam-agentskills/issues/251).
+- **Found in / action taken:** [adam-agentskills#251](https://github.com/Adam-S-Daniel/adam-agentskills/issues/251). No workaround change: adam-agentskills keeps its `skills-bootstrap` `SessionStart` hook, which copies skill folders before the first turn, and its README records the re-check.
+- **Vendor issues:** [#114707](https://github.com/anthropics/claude-code/issues/114707) (open; the same first-session miss for plugins from server-managed settings in cloud sessions), [#78119](https://github.com/anthropics/claude-code/issues/78119) and [#88214](https://github.com/anthropics/claude-code/issues/88214) (open; repo-committed keys never processed in cloud sessions), [#105549](https://github.com/anthropics/claude-code/issues/105549) (open; project `enabledPlugins` doesn't install headless), [#76759](https://github.com/anthropics/claude-code/issues/76759) (closed; the issue the bullet cites). Searched 2026-12-15: "enabledPlugins cloud"; "enabledPlugins not installed"; "extraKnownMarketplaces web session"; "plugin not loaded first session enabledPlugins".
+- **Vendor proposal:** `covered by an existing issue` (draft comment adding the user-settings case: [2026-12-15-user-settings-plugin-loads-next-start.md](vendor-issue-drafts/claude-code/2026-12-15-user-settings-plugin-loads-next-start.md))
+
 ### 2026-12-08 — `remoteControlAtStartup: true` in user settings still turns Remote Control on at startup, with no prompt
 
 - **Kind:** changelog ambiguous
