@@ -29,7 +29,13 @@
 #     Code in the clone, so a managed AGENTS.md there (and the hooks the sync
 #     delivers with it) would load this fleet's rules into their setup
 #     session. Its agent-checks workflow and .githooks/ are copied by hand
-#     instead.
+#     instead. Being off this list does NOT keep fleet-wide passes away: run
+#     by hand, they reach it anyway. acsi-kit#201 moved its crons onto the
+#     AWS workflow scheduler (aws-estate) with a hand copy of this sync's
+#     scheduler.d/dependabot-auto-merge.yml, and acsi-kit#206 reverted it.
+#     Its crons stay in each workflow's `on: schedule`, because a clone has
+#     no scheduler to dispatch them. Leave it out of any scheduler migration;
+#     aws-estate's EXCLUDED_REPOS and a test in acsi-kit refuse one.
 #   • verify-actions-lock is NOT excluded, although it is a published Action:
 #     the sync reaches it like any fleet repo, with the stub AGENTS.md, the
 #     agent-checks runner, CI check and guard, and skills-bootstrap per its
@@ -386,7 +392,8 @@ cron_coverage:
     # but its resync.yml runs daily, and it failed every day from 2026-11-04
     # to 2026-11-09 with no fleet watcher seeing it. It carries its own
     # scheduled-run-health.yml caller (acsi-kit#31), so it is audited like
-    # any other repo here (_agent-guidance#492).
+    # any other repo here (_agent-guidance#492). Its crons stay with GitHub,
+    # never the workflow scheduler: see `exclude:` above.
     - acsi-kit
     - adam-agentskills
     - adam-agentskills-private
