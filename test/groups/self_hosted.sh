@@ -648,8 +648,26 @@ test_bump_workflow() {
     fi
 
     local field
-    for field in "on.schedule.0.cron:41 1,7,13,19 * * *" \
-                 "on.repository_dispatch.types.0:skills-lock-bump" \
+    # The cron is in .github/scheduler.yml, which the fleet's workflow
+    # scheduler dispatches from; a cron left in the workflow would only start
+    # a second, late run of each slot.
+    if yaml_field "$wf" "on.schedule" >/dev/null 2>&1; then
+        fail "bump workflow: on.schedule is set again — its cron belongs in .github/scheduler.yml"
+    else
+        pass "bump workflow: no on.schedule; the workflow scheduler dispatches it"
+    fi
+    local got_cron
+    if got_cron=$(node -e '
+const YAML = require(process.argv[1] + "/node_modules/yaml");
+const doc = YAML.parse(require("node:fs").readFileSync(process.argv[1] + "/.github/scheduler.yml", "utf8"));
+process.stdout.write(String(doc["skills-lock-bump.yml"].schedules[0].cron));
+' "$REPO_ROOT" 2>/dev/null) \
+       && [[ "$got_cron" == "41 1,7,13,19 * * *" ]]; then
+        pass "bump workflow: .github/scheduler.yml schedules it at 41 1,7,13,19 * * *"
+    else
+        fail "bump workflow: .github/scheduler.yml should schedule it at '41 1,7,13,19 * * *', got '${got_cron:-nothing}'"
+    fi
+    for field in "on.repository_dispatch.types.0:skills-lock-bump" \
                  "on.workflow_dispatch.inputs.dry_run.type:boolean" \
                  "permissions.contents:read" \
                  "concurrency.group:skills-lock-bump" \
@@ -4486,6 +4504,25 @@ test_dependabot_sweep_merge_gating() {
     else
         fail "auto-merge: $wf differs from $tmpl_wf — edit the template and copy it over the repo copy"
     fi
+    local tmpl_sched="$REPO_ROOT/templates/dependabot-auto-merge/scheduler.d/dependabot-auto-merge.yml"
+    local sched="$REPO_ROOT/.github/scheduler.d/dependabot-auto-merge.yml"
+    if cmp -s "$tmpl_sched" "$sched"; then
+        pass "auto-merge: the repo's schedule file is byte-identical to the template's"
+    else
+        fail "auto-merge: $sched differs from $tmpl_sched — edit the template and copy it over the repo copy"
+    fi
+    if node -e '
+const fs = require("node:fs");
+const YAML = require(process.argv[1] + "/node_modules/yaml");
+const doc = YAML.parse(fs.readFileSync(process.argv[2], "utf8"));
+const keys = Object.keys(doc || {});
+const s = (doc["dependabot-auto-merge.yml"] || {}).schedules || [];
+process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "17 6 * * *" ? 0 : 1);
+' "$REPO_ROOT" "$tmpl_sched"; then
+        pass "auto-merge: the template schedules only dependabot-auto-merge.yml, daily at 06:17"
+    else
+        fail "auto-merge: $tmpl_sched should schedule only dependabot-auto-merge.yml, once, at 17 6 * * *"
+    fi
     local shape="$TEST_DIR/auto-merge-gating-shape.txt" shape_err="$TEST_DIR/auto-merge-gating-shape.err"
     if ! workflow_shape "$wf" > "$shape" 2> "$shape_err"; then
         fail "auto-merge: could not read the workflow's shape — $(head -1 "$shape_err")"
@@ -4495,10 +4532,13 @@ test_dependabot_sweep_merge_gating() {
         else
             fail "auto-merge: the workflow should have exactly one job, sweep — got [$(grep '^job ' "$shape" | tr '\n' ',')]; only the sweep merges (cms-platform#437)"
         fi
-        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger schedule,trigger workflow_dispatch," ]]; then
-            pass "auto-merge: the triggers are exactly schedule and workflow_dispatch"
+        # No `schedule`: the fleet's workflow scheduler dispatches it from
+        # .github/scheduler.d/dependabot-auto-merge.yml, so GitHub's cron
+        # would only start a second, late run of each slot.
+        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger workflow_dispatch," ]]; then
+            pass "auto-merge: the only trigger is workflow_dispatch"
         else
-            fail "auto-merge: the triggers should be exactly schedule and workflow_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
+            fail "auto-merge: the only trigger should be workflow_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
         fi
     fi
     local uses_out="$TEST_DIR/auto-merge-gating-uses.txt"

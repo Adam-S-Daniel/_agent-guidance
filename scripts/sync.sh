@@ -81,6 +81,10 @@ GITATTR_SCRIPT="$SCRIPT_DIR/hook-eol-gitattributes.sh"
 # block in repos.yml for the carve-outs (cms-platform and its callers).
 AUTOMERGE_TEMPLATE_DIR="$REPO_ROOT/templates/dependabot-auto-merge"
 AUTOMERGE_WF_REL_PATH=".github/workflows/dependabot-auto-merge.yml"
+# The workflow's schedule, for the fleet's workflow scheduler (aws-estate
+# docs/scheduler.md): the workflow carries no on.schedule of its own, so the
+# two files are one managed unit, written and compared together.
+AUTOMERGE_SCHED_REL_PATH=".github/scheduler.d/dependabot-auto-merge.yml"
 # The managed .github/dependabot.yml (ADR 0047), delivered when repos.yml's
 # dependabot_config.deliver is true, only to repos whose own file covers
 # nothing but github-actions (or is already this template). Same carve-outs
@@ -510,7 +514,8 @@ BOOTSTRAP_FETCH_WARNED=false
 # `true` is off: a typo must not start writing workflow files fleet-wide.
 AUTOMERGE_ENABLED=false
 if [[ "$(read_repos_yml '.dependabot_auto_merge.deliver // false')" == "true" ]]; then
-    if [[ -s "$AUTOMERGE_TEMPLATE_DIR/dependabot-auto-merge.yml" ]]; then
+    if [[ -s "$AUTOMERGE_TEMPLATE_DIR/dependabot-auto-merge.yml" \
+            && -s "$AUTOMERGE_TEMPLATE_DIR/scheduler.d/dependabot-auto-merge.yml" ]]; then
         AUTOMERGE_ENABLED=true
     else
         echo "::warning::repos.yml turns on dependabot_auto_merge.deliver, but $AUTOMERGE_TEMPLATE_DIR is missing a template — not delivering it this run." >&2
@@ -1683,17 +1688,24 @@ for repo_name in "${REPOS[@]}"; do
             automerge_state="skipped"
             log "WARN: $repo_name has .github/workflows/dependabot-auto-merge.yaml; writing the .yml spelling would make a second workflow — not delivered. Rename it to .yml to have it managed."
         elif [[ -L .github || -L .github/workflows || -L "$AUTOMERGE_WF_REL_PATH" \
-                || ( -e "$AUTOMERGE_WF_REL_PATH" && ! -f "$AUTOMERGE_WF_REL_PATH" ) ]]; then
+                || ( -e "$AUTOMERGE_WF_REL_PATH" && ! -f "$AUTOMERGE_WF_REL_PATH" ) \
+                || -L .github/scheduler.d || ( -e .github/scheduler.d && ! -d .github/scheduler.d ) \
+                || -L "$AUTOMERGE_SCHED_REL_PATH" \
+                || ( -e "$AUTOMERGE_SCHED_REL_PATH" && ! -f "$AUTOMERGE_SCHED_REL_PATH" ) ]]; then
             # A symlink would send the write outside the repo (or, dangling,
             # make `cp` fail and abort the whole fleet run under set -e).
             automerge_state="skipped"
-            log "WARN: $AUTOMERGE_WF_REL_PATH (or .github, .github/workflows) is a symlink or not a regular file in $repo_name — refusing to write it; the workflow is not delivered."
+            log "WARN: $AUTOMERGE_WF_REL_PATH or $AUTOMERGE_SCHED_REL_PATH (or a folder above them) is a symlink or not a regular file in $repo_name — refusing to write it; the workflow is not delivered."
         elif git check-ignore -q "$AUTOMERGE_WF_REL_PATH" 2>/dev/null; then
             automerge_state="skipped"
             log "WARN: $AUTOMERGE_WF_REL_PATH is gitignored in $repo_name — not delivered."
         elif [[ -f "$AUTOMERGE_WF_REL_PATH" ]]; then
-            cmp -s "$AUTOMERGE_TEMPLATE_DIR/dependabot-auto-merge.yml" "$AUTOMERGE_WF_REL_PATH" \
-                && automerge_state="current" || automerge_state="drifted"
+            if cmp -s "$AUTOMERGE_TEMPLATE_DIR/dependabot-auto-merge.yml" "$AUTOMERGE_WF_REL_PATH" \
+                && cmp -s "$AUTOMERGE_TEMPLATE_DIR/scheduler.d/dependabot-auto-merge.yml" "$AUTOMERGE_SCHED_REL_PATH"; then
+                automerge_state="current"
+            else
+                automerge_state="drifted"
+            fi
         fi
     fi
     # The lockfile half. automerge_lock_state: n/a (no lockfile, or the lane
@@ -2036,7 +2048,7 @@ for repo_name in "${REPOS[@]}"; do
 
         if ! $automerge_up_to_date; then
             if [[ "$automerge_state" != "lockfile" ]]; then
-                log "[DRY RUN] Would write $AUTOMERGE_WF_REL_PATH (Dependabot auto-merge sweep, $automerge_state) $wf_delivery_note"
+                log "[DRY RUN] Would write $AUTOMERGE_WF_REL_PATH and $AUTOMERGE_SCHED_REL_PATH (Dependabot auto-merge sweep, $automerge_state) $wf_delivery_note"
             fi
             if [[ "$automerge_lock_state" == "fix" ]]; then
                 log "[DRY RUN] Would edit $ACTIONS_LOCK_REL_PATH to list $AUTOMERGE_WF_REL_PATH with no actions and drop dependencies no workflow uses $wf_delivery_note"
@@ -2264,6 +2276,8 @@ for repo_name in "${REPOS[@]}"; do
             if [[ "$automerge_state" != "lockfile" ]]; then
                 mkdir -p "$(dirname "$AUTOMERGE_WF_REL_PATH")"
                 cp "$AUTOMERGE_TEMPLATE_DIR/dependabot-auto-merge.yml" "$AUTOMERGE_WF_REL_PATH"
+                mkdir -p "$(dirname "$AUTOMERGE_SCHED_REL_PATH")"
+                cp "$AUTOMERGE_TEMPLATE_DIR/scheduler.d/dependabot-auto-merge.yml" "$AUTOMERGE_SCHED_REL_PATH"
                 automerge_written=true
                 log "dependabot auto-merge: workflow $([[ "$automerge_state" == "drifted" ]] && echo updated || echo added)."
             fi
@@ -2415,7 +2429,7 @@ for repo_name in "${REPOS[@]}"; do
     $ac_eol_written && add_paths+=("$GITATTR_REL_PATH")
     $ac_registered_now && add_paths+=("$SETTINGS_REL_PATH")
     $skillshell_written && add_paths+=("$SETTINGS_REL_PATH")
-    $automerge_written && [[ "$automerge_state" != "lockfile" ]] && add_paths+=("$AUTOMERGE_WF_REL_PATH")
+    $automerge_written && [[ "$automerge_state" != "lockfile" ]] && add_paths+=("$AUTOMERGE_WF_REL_PATH" "$AUTOMERGE_SCHED_REL_PATH")
     $automerge_lock_written && add_paths+=("$ACTIONS_LOCK_REL_PATH")
     $depcfg_written && add_paths+=("$DEPCFG_REL_PATH")
     $gitattr_written && add_paths+=("$GITATTR_REL_PATH")
@@ -2465,10 +2479,11 @@ issue, comment and review events (templates/privacy-comment-alert/)."
         wf_note="${wf_note}
 
 $([[ "$automerge_state" == "drifted" ]] && echo Updates || echo Adds) .github/workflows/dependabot-auto-merge.yml: its daily sweep
-merges each Dependabot PR once every check on the PR's head is green. The file
-is managed by _agent-guidance's templates/dependabot-auto-merge/ and is
-overwritten on the next sync if it drifts, so change the template, not this
-copy."
+merges each Dependabot PR once every check on the PR's head is green, and
+.github/scheduler.d/dependabot-auto-merge.yml holds its schedule for the fleet's
+workflow scheduler. Both files are managed by _agent-guidance's
+templates/dependabot-auto-merge/ and are overwritten on the next sync if they
+drift, so change the template, not this copy."
     fi
     if $automerge_lock_written; then
         wf_note="${wf_note}
@@ -2511,7 +2526,9 @@ read-only token; without it the check asks the API unauthenticated."
             $automerge_lock_written && wf_title="$wf_title and its actions.lock entry"
         fi
     fi
-    mapfile -t wf_paths < <(git diff --cached --name-only -- .github/workflows/)
+    # The auto-merge workflow's schedule file rides with it: landing one
+    # without the other would leave the sweep unscheduled, or scheduled twice.
+    mapfile -t wf_paths < <(git diff --cached --name-only -- .github/workflows/ "$AUTOMERGE_SCHED_REL_PATH")
     if (( ${#wf_paths[@]} > 0 )); then
         git reset -q -- "${wf_paths[@]}"
         wf_held_note="

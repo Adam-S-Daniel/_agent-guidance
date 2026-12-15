@@ -17,9 +17,6 @@ run-name: >-
      || format('manual — @{0}', github.actor) }}
 
 on:
-  schedule:
-    # Off-peak offset minute, ahead of scheduled-run-health (47 8).
-    - cron: '13 8 * * *'
   workflow_dispatch:
   pull_request:
     paths:
