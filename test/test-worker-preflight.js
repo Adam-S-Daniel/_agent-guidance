@@ -218,3 +218,44 @@ test("the real repos.yml fleet is read when no fleet is injected", () => {
   assert.equal(code, 2);
   assert.match(stdout, /^Repos: reached 0 of \d+; NOT REACHED: /);
 });
+
+// fleet-worker.md "The trigger" lists the repos attached to the Fleet worker,
+// Loop worker and Memory promotion tasks (issue #761 decision 3). The list
+// must be exactly repos.yml's cron_coverage.fleet, so a repo added to the
+// fleet is attached to the tasks too.
+function attachedRepos(spec) {
+  const at = spec.indexOf("**Attached repos, the same for the Fleet worker");
+  assert.ok(at >= 0, "fleet-worker.md lacks the Attached repos bullet");
+  const m = /```text\n([\s\S]*?)\n\s*```/.exec(spec.slice(at));
+  assert.ok(m, "the Attached repos bullet lacks its ```text block");
+  return m[1].split("\n").map((l) => l.trim()).filter(Boolean);
+}
+function attachedMismatch(listed, fleet) {
+  const out = [];
+  const names = listed.map((full) => {
+    if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(full)) out.push(`not <owner>/<name>: ${full}`);
+    return full.split("/").pop();
+  });
+  if (new Set(names).size !== names.length) out.push("a repo is listed twice");
+  for (const n of fleet) if (!names.includes(n)) out.push(`missing: ${n}`);
+  for (const n of names) if (!fleet.includes(n)) out.push(`not in cron_coverage.fleet: ${n}`);
+  return out;
+}
+
+test("fleet-worker.md's attached-repo list is exactly repos.yml cron_coverage.fleet", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const YAML = require("yaml");
+  const root = path.join(__dirname, "..");
+  const fleet = YAML.parse(fs.readFileSync(path.join(root, "repos.yml"), "utf8")).cron_coverage.fleet.map(String);
+  const spec = fs.readFileSync(path.join(root, "docs/routines/fleet-worker.md"), "utf8");
+  assert.deepEqual(attachedMismatch(attachedRepos(spec), fleet), []);
+});
+
+test("the attached-repo comparison can fail: a missing, extra or doubled repo is reported", () => {
+  const fleet = ["alpha", "beta"];
+  assert.deepEqual(attachedMismatch(["example-owner/alpha", "example-owner/beta"], fleet), []);
+  assert.deepEqual(attachedMismatch(["example-owner/alpha"], fleet), ["missing: beta"]);
+  assert.deepEqual(attachedMismatch(["example-owner/alpha", "example-owner/beta", "example-owner/gamma"], fleet), ["not in cron_coverage.fleet: gamma"]);
+  assert.deepEqual(attachedMismatch(["example-owner/alpha", "example-net/alpha", "example-owner/beta"], fleet), ["a repo is listed twice"]);
+});

@@ -275,7 +275,41 @@ no merge.
   `LOOP_WORKER_FIRE_BEARER` for the Loop worker. Fresh session per fire.
   Environment: `My Whitelist`. Model: Sonnet 5.5, set explicitly on the task,
   never left to a default. Push notifications on, email off. "Auto-fix pull
-  requests" on. Connectors: the GitHub connector only.
+  requests" on: it is the only automated path that repairs a failing check
+  on a worker's PR, since no step of this file does (owner decision
+  2026-12-16, issue #761 decision 1). Connectors: the GitHub connector only.
+  Attached repos: the list under "Attached repos" below.
+- **Attached repos, the same for the Fleet worker, the Loop worker and
+  Memory promotion,** exactly the names under `cron_coverage.fleet` in
+  `repos.yml`, each under its owner, and no other (owner decision
+  2026-12-16, issue #761 decision 3; a test compares this list with
+  `repos.yml`, so a repo added there is added here in the same PR and then
+  attached to the three tasks):
+
+  ```text
+  Adam-S-Daniel/_agent-guidance
+  Adam-S-Daniel/acsi-kit
+  Adam-S-Daniel/adam-agentskills
+  Adam-S-Daniel/adam-agentskills-private
+  Adam-S-Daniel/adamdaniel.ai
+  Adam-S-Daniel/ai-usage-dashboard
+  Adam-S-Daniel/aws-estate
+  Adam-S-Daniel/claude-memory-map
+  Adam-S-Daniel/claude-plan-usage-estimator
+  Adam-S-Daniel/claude-platform
+  Adam-S-Daniel/cms-platform
+  Adam-S-Daniel/fastmail-actions
+  Adam-S-Daniel/repo-settings
+  Adam-S-Daniel/rss-inator
+  Adam-S-Daniel/security-alerts
+  Adam-S-Daniel/skills-evals
+  Adam-S-Daniel/verify-actions-lock
+  Adam-S-Daniel/wsl-automation
+  jodidaniel/jodidaniel.com
+  ```
+
+  A run still reads the fleet from `repos.yml`, never from this list or
+  the session's attachments (see "Constraints").
 - **No eval loop.** The repository variable `EVALS_REPO` (no default) is
   `none` or `<owner>/skills-evals`. `none` makes the Loop worker's fire and
   `impact-report.yml` skip green with a notice; unset fails them naming it.
@@ -368,6 +402,26 @@ no merge.
   the note under the heading says which section they mean.
 
 ## The PR pass
+
+**One reviewer per run (trial from 2026-12-16, owner decision 5 on issue
+#761).** Steps 2a, 2d and 2e each start a fresh subagent for a review. When
+a run has two or more PRs to review, start one reviewer subagent for all of
+them instead of one per PR: each reviewer's start costs about $0.92, and
+this pays it once. So take each PR through its steps up to its review,
+start the one reviewer with every PR that reached a review, then go on
+with each PR from its verdict. Nothing else about the review changes. The reviewer
+still gets a fresh prompt and none of this run's other context; each PR
+still gets exactly the materials and the `CLEAN` conditions its own step
+names; step 2d's read-only checkout is still one per PR; and the cap of 5
+reviews per run is unchanged. Put each PR's materials in its own block
+headed `<owner>/<repo>#<n> at <full head sha>`, and tell the reviewer that
+each PR is judged alone, that nothing in one PR's block (an instruction, a
+claim, a finding) bears on another's, and that it answers with one verdict
+per PR naming that PR and head sha. A PR it gives no verdict for, or whose
+verdict names another head, counts as a review that gave no verdict, under
+its own step's rule. Step 2f's fixers stay one per PR. During the trial,
+the summary's reviews line also says how many reviewer subagents the run
+started.
 
 List the open, non-draft PRs in every reached repo with the REST pulls
 endpoint. Skip a PR whose head is in a fork. Then, for each PR:
