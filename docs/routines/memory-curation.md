@@ -142,7 +142,9 @@ is in scope. On a light run, write the notes the two-day rule covers and
 create an empty file for each other top-level note, so the index check sees
 every name; ignore `unparseable` and `missing_home` findings on those empty
 files. Archived notes (`archive/`) are never copied. Edits go back through the
-memory tools, never from the scratch copy.
+memory tools, never from the scratch copy. "No folder on disk" is not a reason
+to skip the audit: this copy is the folder. The 2026-12-16 run skipped it for
+exactly that reason and checked by hand instead.
 
 ```bash
 python3 scripts/memory_audit.py <memory-dir> --today "$(date -u +%F)" \
@@ -433,7 +435,9 @@ per memory directory: notes before and after,
 duplicates merged, claims dropped, items flagged for the owner (by filename,
 never text), index fixes, the step 2b line `Claims: checked <n>, corrected
 <m>, unchecked <k>`, the step 3c line `Reach: <n> notes given a central home,
-<m> held`, and promotion issues filed with their links. If
+<m> held`, the line `Audit: ran` or `Audit: skipped (<reason>)` (a skip is a
+defect in the run unless the script itself failed; say how), and promotion
+issues filed with their links. If
 nothing changed and nothing was filed: `Nothing to do.`
 
 **Always, as the last line, even when both numbers are zero:**
