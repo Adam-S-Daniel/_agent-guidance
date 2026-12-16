@@ -1541,8 +1541,10 @@ test_fleet_memory_codex() {
     assert_contains "$claude_dest" "CODEX-IBIS-77" \
         "fleet-memory (codex): the Claude destination still got it too"
 
-    # Byte-identical block on both surfaces — one payload, one version id.
-    if cmp -s "$claude_dest" "$codex_dest"; then
+    # Byte-identical block on both surfaces — one payload, one version id —
+    # but for the layout pointer, which only the Claude block carries (see
+    # LAYOUT POINTER in fleet-memory.sh: Codex loads HTML comments as text).
+    if cmp -s <(grep -v '^<!-- fleet-guidance-layout: ' "$claude_dest") "$codex_dest"; then
         pass "fleet-memory (codex): both destinations carry the identical block"
     else
         fail "fleet-memory (codex): the two destinations diverged"
@@ -2625,7 +2627,7 @@ test_fleet_memory_check_value() {
     sed -i -e '/^fleet-guidance check value: /d' \
         -e 's/^<!-- fleet-guidance-delivered: .* -->$/<!-- fleet-guidance-delivered: 1700000900 -->/' \
         "$cfg/CLAUDE.md"
-    assert_not_contains "$cfg/CLAUDE.md" 'check value' 'fleet check value: fixture block lacks the line'
+    assert_not_contains "$cfg/CLAUDE.md" 'fleet-guidance check value:' 'fleet check value: fixture block lacks the line'
     assert_contains "$cfg/CLAUDE.md" "fleet-guidance-version: $version" 'fleet check value: fixture block has the same version'
     out="$(run_check_value "$cfg" "$d/a.md")"; rc=$?
     [[ $rc -eq 0 && "$out" == "fleet-guidance: installed (v$version, $bytes bytes) -> ~/.claude/CLAUDE.md" ]] \
@@ -2784,4 +2786,134 @@ test_fleet_memory_check_value() {
         && "$(grep -c -F 'fleet-guidance check value:' "$cfg/CLAUDE.md")" -eq 1 ]] \
         && pass 'fleet check value: the shipped payload is delivered with exactly one line' \
         || fail 'fleet check value: the shipped payload block lacks its one line'
+}
+
+# The layout pointer (see LAYOUT POINTER in fleet-memory.sh): an HTML comment
+# straight after the BEGIN marker of the Claude Code block, giving the block's
+# line count and saying the check value is the last line before the END marker.
+# A session that read the file with `head -400` missed the check line (~line
+# 500) on 2026-12-16; loaded memory strips the comment, so it costs nothing.
+test_fleet_memory_layout_pointer() {
+    echo ""
+    echo "TEST: fleet-memory.sh (layout pointer)"
+    local hook="$REPO_ROOT/.claude/hooks/fleet-memory.sh"
+    local d="$TEST_DIR/fleetmem-layout"
+    local begin_mark='<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->'
+    local end_mark='<!-- END FLEET GUIDANCE -->'
+    local out rc cfg check line n
+    mkdir -p "$d"
+    run_layout() {
+        local run_cfg="$1" run_codex="$2" run_payload="$3"
+        shift 3
+        env -u FLEET_GUIDANCE_SKIP -u FLEET_GUIDANCE_PAYLOAD -u FLEET_GUIDANCE_PAYLOAD_STAMP \
+            CLAUDE_CONFIG_DIR="$run_cfg" CODEX_HOME="$run_codex" FLEET_GIT_HOOKS=off \
+            FLEET_GUIDANCE_PAYLOAD="$run_payload" FLEET_GUIDANCE_RECEIPT=0 "$@" bash "$hook"
+    }
+    # The block's real length, BEGIN to END, both counted.
+    block_lines() {
+        awk -v b="$begin_mark" -v e="$end_mark" '$0 == b { s = NR } $0 == e && s { print NR - s + 1; exit }' "$1"
+    }
+    # The line straight after the BEGIN marker.
+    after_begin() { grep -A1 -x -F -- "$begin_mark" "$1" | sed -n 2p; }
+    # The count the pointer states.
+    stated_lines() {
+        sed -n 's/^<!-- fleet-guidance-layout: this block is \([0-9][0-9]*\) lines, .*-->$/\1/p' "$1"
+    }
+    line_before_end() { grep -B1 -x -F -- "$end_mark" "$1" | head -1; }
+
+    # (a) A fresh Claude block opens with the pointer, which states its length.
+    cfg="$d/a-cfg"; mkdir -p "$cfg"
+    printf 'MY NOTE ABOVE\n' > "$cfg/CLAUDE.md"
+    printf '# Fleet guidance\n\nThe canary is AMBER-HERON-12.\nSecond line.\n' > "$d/a.md"
+    check="$(sha256sum "$d/a.md" | cut -c57-64)"
+    out="$(run_layout "$cfg" "$d/no-codex" "$d/a.md")"; rc=$?
+    [[ $rc -eq 0 && "$out" == "fleet-guidance: installed ("* ]] \
+        && pass 'fleet layout pointer: fresh install exits 0 and reports installed' \
+        || fail "fleet layout pointer: fresh install exited $rc with '$out'"
+    line="$(after_begin "$cfg/CLAUDE.md")"
+    [[ "$line" == '<!-- fleet-guidance-layout: '*' -->' ]] \
+        && pass 'fleet layout pointer: the line after BEGIN is the pointer comment' \
+        || fail "fleet layout pointer: the line after BEGIN is '$line'"
+    [[ "$(grep -c '^<!-- fleet-guidance-layout: ' "$cfg/CLAUDE.md")" -eq 1 ]] \
+        && pass 'fleet layout pointer: exactly one pointer line' \
+        || fail 'fleet layout pointer: not exactly one pointer line'
+    n="$(block_lines "$cfg/CLAUDE.md")"
+    [[ -n "$n" && "$(stated_lines "$cfg/CLAUDE.md")" == "$n" ]] \
+        && pass "fleet layout pointer: the stated count matches the block's $n lines" \
+        || fail "fleet layout pointer: stated '$(stated_lines "$cfg/CLAUDE.md")' vs real '$n'"
+    assert_contains "$cfg/CLAUDE.md" 'check value is its last line before the END marker' \
+        'fleet layout pointer: the pointer says where the check value is'
+    [[ "$(line_before_end "$cfg/CLAUDE.md")" == "fleet-guidance check value: $check" ]] \
+        && pass 'fleet layout pointer: the check value stays the last line before END' \
+        || fail "fleet layout pointer: line before END is '$(line_before_end "$cfg/CLAUDE.md")'"
+    [[ "$(grep -c -F -- 'fleet-guidance check value:' "$cfg/CLAUDE.md")" -eq 1 ]] \
+        && pass 'fleet layout pointer: the pointer does not carry the check label' \
+        || fail 'fleet layout pointer: the check label appears on more than one line'
+    [[ "$out" != *"layout"* ]] \
+        && pass 'fleet layout pointer: stdout does not mention the pointer' \
+        || fail "fleet layout pointer: stdout mentions it: '$out'"
+    assert_contains "$cfg/CLAUDE.md" 'MY NOTE ABOVE' 'fleet layout pointer: personal content survives'
+
+    # (b) A second run is current and byte-identical.
+    cp "$cfg/CLAUDE.md" "$d/a.before"
+    out="$(run_layout "$cfg" "$d/no-codex" "$d/a.md")"
+    [[ "$out" == "fleet-guidance: current ("* ]] && cmp -s "$d/a.before" "$cfg/CLAUDE.md" \
+        && pass 'fleet layout pointer: a second run is current and byte-identical' \
+        || fail "fleet layout pointer: second run printed '$out' or changed the file"
+
+    # (c) A payload with no final newline still gets an exact count.
+    cfg="$d/c-cfg"; mkdir -p "$cfg"
+    printf 'The canary is AMBER-HERON-13.\nNo newline at the end' > "$d/c.md"
+    run_layout "$cfg" "$d/no-codex" "$d/c.md" >/dev/null
+    n="$(block_lines "$cfg/CLAUDE.md")"
+    [[ -n "$n" && "$(stated_lines "$cfg/CLAUDE.md")" == "$n" ]] \
+        && pass 'fleet layout pointer: exact count for a payload without a final newline' \
+        || fail "fleet layout pointer: no-newline payload stated '$(stated_lines "$cfg/CLAUDE.md")' vs real '$n'"
+
+    # (d) A same-version block WITHOUT the pointer (what the previous hook
+    # wrote) is rewritten with it and keeps the higher existing stamp.
+    cfg="$d/d-cfg"; mkdir -p "$cfg"
+    printf 'MY NOTE ABOVE\n' > "$cfg/CLAUDE.md"
+    run_layout "$cfg" "$d/no-codex" "$d/a.md" >/dev/null
+    sed -i -e '/^<!-- fleet-guidance-layout: /d' \
+        -e 's/^<!-- fleet-guidance-delivered: .* -->$/<!-- fleet-guidance-delivered: 1700000900 -->/' \
+        "$cfg/CLAUDE.md"
+    assert_not_contains "$cfg/CLAUDE.md" 'fleet-guidance-layout' 'fleet layout pointer: fixture block lacks the pointer'
+    out="$(run_layout "$cfg" "$d/no-codex" "$d/a.md")"; rc=$?
+    [[ $rc -eq 0 && "$out" == "fleet-guidance: installed ("* ]] \
+        && pass 'fleet layout pointer: a same-version block without it is rewritten' \
+        || fail "fleet layout pointer: pointer-less block run exited $rc with '$out'"
+    n="$(block_lines "$cfg/CLAUDE.md")"
+    [[ "$(after_begin "$cfg/CLAUDE.md")" == '<!-- fleet-guidance-layout: '* && "$(stated_lines "$cfg/CLAUDE.md")" == "$n" ]] \
+        && pass 'fleet layout pointer: the rewrite adds an accurate pointer after BEGIN' \
+        || fail 'fleet layout pointer: the rewrite did not add an accurate pointer'
+    assert_contains "$cfg/CLAUDE.md" 'fleet-guidance-delivered: 1700000900 -->' \
+        'fleet layout pointer: the rewrite keeps the higher existing stamp'
+    [[ "$(grep -c -F 'MY NOTE ABOVE' "$cfg/CLAUDE.md")" -eq 1 && "$(grep -c -F -- "$begin_mark" "$cfg/CLAUDE.md")" -eq 1 ]] \
+        && pass 'fleet layout pointer: the rewrite leaves one note and one block' \
+        || fail 'fleet layout pointer: the rewrite duplicated the note or the block'
+
+    # (e) A stamp-only refresh keeps the pointer and its count accurate.
+    out="$(run_layout "$cfg" "$d/no-codex" "$d/a.md" FLEET_GUIDANCE_PAYLOAD_STAMP=1700001000)"
+    assert_contains "$cfg/CLAUDE.md" 'fleet-guidance-delivered: 1700001000 -->' \
+        'fleet layout pointer: fixture took the higher caller stamp'
+    n="$(block_lines "$cfg/CLAUDE.md")"
+    [[ "$(grep -c '^<!-- fleet-guidance-layout: ' "$cfg/CLAUDE.md")" -eq 1 && "$(stated_lines "$cfg/CLAUDE.md")" == "$n" ]] \
+        && pass 'fleet layout pointer: a stamp-only refresh keeps one accurate pointer' \
+        || fail "fleet layout pointer: after the stamp refresh stated '$(stated_lines "$cfg/CLAUDE.md")' vs real '$n'"
+
+    # (f) Codex loads HTML comments as text, so its block has no pointer, and
+    # a second run leaves it alone rather than rewriting it every time.
+    cfg="$d/f-cfg"; mkdir -p "$cfg" "$d/f-codex"
+    out="$(run_layout "$cfg" "$d/f-codex" "$d/a.md")"
+    assert_contains "$cfg/CLAUDE.md" 'fleet-guidance-layout' 'fleet layout pointer: Claude block has it beside Codex'
+    assert_not_contains "$d/f-codex/AGENTS.md" 'fleet-guidance-layout' 'fleet layout pointer: Codex block has none'
+    [[ "$(line_before_end "$d/f-codex/AGENTS.md")" == "fleet-guidance check value: $check" ]] \
+        && pass 'fleet layout pointer: Codex block still ends with the check value' \
+        || fail "fleet layout pointer: Codex line before END is '$(line_before_end "$d/f-codex/AGENTS.md")'"
+    cp "$d/f-codex/AGENTS.md" "$d/f.before"
+    out="$(run_layout "$cfg" "$d/f-codex" "$d/a.md")"
+    [[ "$out" == "fleet-guidance: current ("* ]] && cmp -s "$d/f.before" "$d/f-codex/AGENTS.md" \
+        && pass 'fleet layout pointer: a second run leaves the Codex block byte-identical' \
+        || fail "fleet layout pointer: second Codex run printed '$out' or changed the file"
 }
