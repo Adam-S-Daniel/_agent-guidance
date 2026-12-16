@@ -152,8 +152,10 @@ class HookTestCase(unittest.TestCase):
         out = []
         for line in log.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
-            # `listing` is optional: present only when a skill listing was found.
-            keys = KEYS[:-1] + ["listing"] + KEYS[-1:] if "listing" in record else KEYS
+            # `listing` is optional: present only when a skill listing was found;
+            # `opted_out` only when FLEET_GUIDANCE_SKIP is on.
+            optional = [k for k in ("listing", "opted_out") if k in record]
+            keys = KEYS[:-1] + optional + KEYS[-1:]
             self.assertEqual(list(record), keys, line)
             out.append(record)
         return out
@@ -650,6 +652,33 @@ class CheckValueTests(HookTestCase):
         record = self.record_for([user(), instructions(memfile("/w/r/AGENTS.md", "Project", STUB)), assistant(1)])
         self.assertEqual(record["v"], 1)
         self.assertEqual(list(record), KEYS)
+
+
+class OptedOutTests(HookTestCase):
+    """`opted_out` tells a stub-only session whose environment set
+    FLEET_GUIDANCE_SKIP (an environment that opted out of the full guidance,
+    such as the slim eval-runner one) from a failed delivery."""
+
+    def record_with(self, skip):
+        self.write_transcript([user(), instructions(memfile("/w/r/AGENTS.md", "Project", STUB)),
+                               assistant(1)])
+        self.run_hook(env={} if skip is None else {"FLEET_GUIDANCE_SKIP": skip})
+        [record] = self.records()
+        return record
+
+    def test_skip_on_marks_the_record(self):
+        for value in ("1", "true", "YES", "on", "anything"):
+            with self.subTest(value=value):
+                shutil.rmtree(self.state, ignore_errors=True)
+                record = self.record_with(value)
+                self.assertIs(record["opted_out"], True)
+                self.assertEqual(record["state"], "stub-only")
+
+    def test_skip_off_or_unset_omits_the_field(self):
+        for value in (None, "", "0", "false", "No", "OFF"):
+            with self.subTest(value=value):
+                shutil.rmtree(self.state, ignore_errors=True)
+                self.assertNotIn("opted_out", self.record_with(value))
 
 
 def skill_listing(content, initial=True):
