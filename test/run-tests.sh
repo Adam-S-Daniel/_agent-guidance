@@ -6077,6 +6077,7 @@ GROUP_codex=(
     test_fleet_memory_freshness
     test_fleet_memory_payload_stamp
     test_fleet_memory_check_value
+    test_fleet_memory_layout_pointer
     test_fleet_memory_owner_gate
     test_fleet_memory_git_hooks
     test_fleet_memory_repo_header
