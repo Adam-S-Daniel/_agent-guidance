@@ -152,16 +152,23 @@ function run({ gh = defaultGh, owners, fleet, role }) {
     const found = [];
     const nameErrors = [];
     let blocked = false;
+    let scoped = false;
     for (const owner of uniqueOwners) {
       try {
         const repo = ghJson(gh, `repos/${owner}/${name}`);
         if (repo && repo.full_name) found.push(repo.full_name);
       } catch (e) {
         nameErrors.push({ repo: `${owner}/${name}`, brief: errorBrief(e) });
-        // A 404 under an owner that does not hold the name is normal.
-        if (e.httpStatus !== 404) blocked = true;
+        // A 404 under an owner that does not hold the name is normal. A cloud
+        // session's GitHub proxy answers 403 for every repo not attached to
+        // the session, existing or not, so a 403 counts only when the name
+        // resolved under no owner (2026-12-16: every jodidaniel/<name> 403
+        // marked all 19 repos NOT REACHED in a Memory promotion run).
+        if (e.httpStatus === 403) scoped = true;
+        else if (e.httpStatus !== 404) blocked = true;
       }
     }
+    if (scoped && found.length === 0) blocked = true;
     let ok = found.length > 0 && !blocked;
     for (const fullName of found) {
       const key = fullName.toLowerCase();
