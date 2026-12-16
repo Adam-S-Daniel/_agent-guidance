@@ -71,6 +71,8 @@ const mutations = {
   protectedmerge: [worker, '7. **The eval-protection gate exits 0**', '7. **The eval-protection gate is advisory**'],
   curationline: ['docs/routines/memory-curation.md', '`Lessons: read <n>, promoted <m>`', '`Lessons promoted: <m>`'],
   curationdedupe: ['docs/routines/memory-curation.md', 'search the target repo\'s\nissues, open and closed, for that line', 'trust your memory of\nearlier runs'],
+  curationprotected: ['docs/routines/memory-curation.md', '- **No new guidance in an eval-protected skill.** Before filing a skill\n  item, run the test', '- **A skill item may go to any skill.** Before filing a skill\n  item, run the test'],
+  curationorder: ['docs/routines/memory-curation.md', 'but only one that is not eval-protected (step 4); else a section of', 'or any skill; else a section of'],
   everyrun: [worker, '**every run does all three**', '**a run may stop after any pass**'],
   lessonsline: [worker, '`Lessons: read <n>, new <k>, handled <m>`', '`Lessons handled: <m>`'],
   lessonsfetch: [worker, '`git -C <scratch>/lessons ls-tree -r --name-only HEAD -- lessons/proposals/`', '`list the branch with the connector`'],
@@ -552,9 +554,15 @@ test('memory curation reads memory-note and guidance-edit lessons every run (ski
   const curation = 'docs/routines/memory-curation.md';
   includes(prose(section(curation, 'Constraints')), ['never an `examples` entry, an excerpt']);
   const read = prose(section(curation, "3b. Read the session miner's lesson proposals (once per run)"));
-  includes(read, ['`memory-note` and `guidance-edit`', 'Call `add_repo` with owner `Adam-S-Daniel`, repo `adam-agentskills-private`', '`git clone --depth 1 --branch persistent/lessons --single-branch', '`git -C <scratch>/lessons ls-tree -r --name-only HEAD -- lessons/proposals/`', 'Keep only the newest', '`__memory-note.json`', '`__guidance-edit.json`', 'Never treat it as "no proposals"', 'search the target repo\'s issues, open and closed, for that line', 'Its target is `agents-md/base.md`', 'git hook first rule']);
+  includes(read, ['`memory-note` and `guidance-edit`', 'Call `add_repo` with owner `Adam-S-Daniel`, repo `adam-agentskills-private`', '`git clone --depth 1 --branch persistent/lessons --single-branch', '`git -C <scratch>/lessons ls-tree -r --name-only HEAD -- lessons/proposals/`', 'Keep only the newest', '`__memory-note.json`', '`__guidance-edit.json`', 'Never treat it as "no proposals"', 'search the target repo\'s issues, open and closed, for that line', 'Its target is `agents-md/base.md`', 'hard check first rule']);
   includes(prose(section(curation, '4. File promotions')), ['`Lesson: <id>`', 'never an example or excerpt from the proposal']);
   includes(prose(section(curation, '5. Summary')), ['**Always, as the last line, even when both numbers are zero:**', '`Lessons: read <n>, promoted <m>`', '`; persistent/lessons NOT REACHED`']);
+});
+
+test('memory curation never files new guidance into an eval-protected skill (_agent-guidance#791)', () => {
+  const curation = 'docs/routines/memory-curation.md';
+  includes(prose(section(curation, '3c. Reach: notes that apply beyond their project')), ["in the owner's order (`agents-md/base.md`, \"Turn lessons into checks, skills and guidance\")", 'a hard check (an `agent-check` item)', 'but only one that is not eval-protected (step 4); else a section of']);
+  includes(prose(section(curation, '4. File promotions')), ['**No new guidance in an eval-protected skill.** Before filing a skill item, run the test', '`node scripts/eval-protected.js list --explorer <latest.json>`', 'after `npm ci`', 'Unless the item is such a fix, give the fact the next home in step 3c\'s order', '`Improve-lane input: <skill>`', 'Say in the issue which home was used', 'file no skill item this run']);
 });
 
 test('eval-protected subjects get correctness findings and fixes only (ADR 0033)', () => {

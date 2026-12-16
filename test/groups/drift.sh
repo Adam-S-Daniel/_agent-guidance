@@ -976,8 +976,21 @@ test_check_cron_coverage() {
     echo "=== Test: check-cron-coverage.js ==="
 
     local script="$REPO_ROOT/scripts/check-cron-coverage.js"
-    local caller="$REPO_ROOT/.github/workflows/scheduled-run-health.yml"
+    local real_caller="$REPO_ROOT/.github/workflows/scheduled-run-health.yml"
     local root="$TEST_DIR/cron"
+    # The real caller carries no on.schedule: the fleet's workflow scheduler
+    # dispatches it from .github/scheduler.yml. Most cases below test a
+    # GitHub-cron caller, so they use a copy with the cron put back right
+    # under `on:` (where case 5's sed expects it); the 8s cases test the
+    # scheduler.yml path with the real file.
+    local caller="$TEST_DIR/cron-caller.yml"
+    mkdir -p "$TEST_DIR"
+    if grep -q '^  schedule:$' "$real_caller"; then
+        cp "$real_caller" "$caller"
+    else
+        awk '{print} /^on:$/ {print "  schedule:"; print "    - cron: '"'"'47 8 * * *'"'"'"}' \
+            "$real_caller" > "$caller"
+    fi
 
     # No silent skip when the parser is missing. A gate that quietly does not
     # run is precisely the failure this suite exists to catch, so say what is
@@ -1057,7 +1070,7 @@ EOF
 
     rm -rf "$root"; mkdir -p "$root"
 
-    # 1. The real caller, unmodified: the pass path must be reachable.
+    # 1. The caller with a GitHub cron: the pass path must be reachable.
     cron_workload covered
     cp "$caller" "$root/covered/.github/workflows/scheduled-run-health.yml"
     assert_cron covered 0 "OK    covered:" "cron coverage: a correct caller passes"
@@ -1358,6 +1371,71 @@ EOF
         "cron coverage: a scheduled 403ing caller fails the repo, sorting LAST"
     assert_cron brokenfirst 1 "aaa-broken.yml job 'audit' lacks permissions" \
         "cron coverage: a scheduled 403ing caller fails the repo, sorting FIRST"
+
+    # ── 8s. Schedules the fleet's workflow scheduler dispatches ───────────
+    #
+    # A workflow listed under .github/scheduler.yml is dispatched on time and
+    # carries no on.schedule: of its own, so it counts as scheduled (if it has
+    # workflow_dispatch) both as workload and as the watching caller.
+    cron_sched_repo() {
+        cron_repo "$1"
+        mkdir -p "$root/$1/.github/workflows"
+        printf 'name: Nightly\non:\n  workflow_dispatch:\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' \
+            > "$root/$1/.github/workflows/nightly.yml"
+        cp "$real_caller" "$root/$1/.github/workflows/scheduled-run-health.yml"
+    }
+
+    cron_sched_repo schedok
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\nscheduled-run-health.yml:\n  schedules:\n    - cron: "47 8 * * *"\n' \
+        > "$root/schedok/.github/scheduler.yml"
+    assert_cron schedok 0 "2 scheduled workflow(s) watched by scheduled-run-health.yml" \
+        "cron coverage: scheduler.yml schedules count, workload and caller alike"
+
+    cron_sched_repo schednocaller
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\n' > "$root/schednocaller/.github/scheduler.yml"
+    assert_cron schednocaller 1 "has no on.schedule: and no .github/scheduler.yml schedule" \
+        "cron coverage: a caller scheduler.yml does not schedule can never fire"
+
+    cron_sched_repo schednone
+    assert_cron schednone 0 "SKIP  schednone:" \
+        "cron coverage: with no scheduler.yml, workflow_dispatch alone is not a schedule"
+
+    cron_sched_repo schedoff
+    printf 'scheduler: off\nnightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\nscheduled-run-health.yml:\n  schedules:\n    - cron: "47 8 * * *"\n' \
+        > "$root/schedoff/.github/scheduler.yml"
+    assert_cron schedoff 0 "SKIP  schedoff:" \
+        "cron coverage: a top-level scheduler: off schedules nothing"
+
+    cron_sched_repo schedwfoff
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\nscheduled-run-health.yml:\n  scheduler: off\n  schedules:\n    - cron: "47 8 * * *"\n' \
+        > "$root/schedwfoff/.github/scheduler.yml"
+    assert_cron schedwfoff 1 "has no on.schedule: and no .github/scheduler.yml schedule" \
+        "cron coverage: a per-workflow scheduler: off does not watch"
+
+    cron_sched_repo schednodispatch
+    printf 'name: Nightly\non:\n  push:\njobs:\n  run:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' \
+        > "$root/schednodispatch/.github/workflows/nightly.yml"
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\n' > "$root/schednodispatch/.github/scheduler.yml"
+    assert_cron schednodispatch 0 "SKIP  schednodispatch:" \
+        "cron coverage: a scheduler.yml entry without workflow_dispatch cannot be dispatched"
+
+    cron_sched_repo schedfrag
+    mkdir -p "$root/schedfrag/.github/scheduler.d"
+    printf 'nightly.yml:\n  schedules:\n    - cron: "2 6 * * *"\n' > "$root/schedfrag/.github/scheduler.d/nightly.yml"
+    printf 'scheduled-run-health.yml:\n  schedules:\n    - cron: "47 8 * * *"\n' > "$root/schedfrag/.github/scheduler.yml"
+    assert_cron schedfrag 0 "2 scheduled workflow(s) watched by scheduled-run-health.yml" \
+        "cron coverage: a .github/scheduler.d/ file schedules a workflow too"
+
+    cron_sched_repo schedfragbad
+    mkdir -p "$root/schedfragbad/.github/scheduler.d"
+    printf 'nightly.yml: [\n' > "$root/schedfragbad/.github/scheduler.d/nightly.yml"
+    assert_cron schedfragbad 1 ".github/scheduler.d/nightly.yml is unparseable YAML" \
+        "cron coverage: an unparseable scheduler.d file is an error"
+
+    cron_sched_repo schedbad
+    printf 'nightly.yml: [\n' > "$root/schedbad/.github/scheduler.yml"
+    assert_cron schedbad 1 "scheduler.yml is unparseable YAML" \
+        "cron coverage: an unparseable scheduler.yml is an error, not no schedules"
 
     # ── 9. WHICH repos the audit is answering about ───────────────────────
     #

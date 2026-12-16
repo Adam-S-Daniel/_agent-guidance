@@ -357,9 +357,12 @@ test("withRetry gives up after the last wait, and never retries a 404", async ()
 const WF = YAML.parse(fs.readFileSync(path.join(ROOT, ".github/workflows/impact-report.yml"), "utf8"));
 const steps = WF.jobs.report.steps;
 
-test("workflow: schedule and dispatch only, never a PR or push trigger", () => {
-  assert.deepEqual(Object.keys(WF.on).sort(), ["schedule", "workflow_dispatch"]);
-  assert.equal(WF.on.schedule.length, 1);
+test("workflow: dispatch only, never a PR or push trigger, scheduled from .github/scheduler.yml", () => {
+  // The fleet's workflow scheduler dispatches it on time; a cron left in the
+  // workflow would only start a second, late run of each slot.
+  assert.deepEqual(Object.keys(WF.on).sort(), ["workflow_dispatch"]);
+  const sched = YAML.parse(fs.readFileSync(path.join(ROOT, ".github/scheduler.yml"), "utf8"));
+  assert.equal(sched["impact-report.yml"].schedules.length, 1);
 });
 
 test("workflow: the job holds contents: read and nothing more", () => {

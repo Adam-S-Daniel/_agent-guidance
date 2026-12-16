@@ -33,13 +33,13 @@ routine does the work that issue asks for, up to a pull request.
 The lockfile repos are every fleet repo, under both owners, whose
 `.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
 plus verify-actions-lock itself. Run
-`SYNC_OWNERS="Adam-S-Daniel jodidaniel" scripts/lockfile-scan.sh 4A scratch-claude-001` from a
+`SYNC_OWNERS="Adam-S-Daniel jodidaniel" scripts/lockfile-scan.sh 4A` from a
 checkout of `Adam-S-Daniel/_agent-guidance` (origin/main). It derives the
 repos from `repos.yml`, plus the names on its command line, and a
 contents-API probe of each one's `actions.lock`. The command-line names are
-the lockfile repos `repos.yml` does not name (on 2026-12-14, `4A` and
-`scratch-claude-001`); a run that finds another names it in its report, and
-the owner adds it here. The script
+the lockfile repos `repos.yml` does not name (on 2026-12-15, only `4A`;
+`scratch-claude-001` left the list when the owner deleted it); a run that
+finds another names it in its report, and the owner adds it here. The script
 then prints one row per lockfile repo: the pinned verify-actions-lock tag, its
 open lockfile or Dependabot github-actions PRs, and each such head's
 check-run conclusions and combined status. Its last line is

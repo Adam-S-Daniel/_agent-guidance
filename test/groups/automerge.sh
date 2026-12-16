@@ -197,12 +197,12 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge (dry run): exits 0 and moves no ref — exit $rc"
     fi
     am_section "$out-dry.log" am-none > "$out-dry-none"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, missing)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf and .github/scheduler.d/dependabot-auto-merge.yml (Dependabot auto-merge sweep, missing)" \
         "auto-merge (dry run): a repo missing the workflow is told it would be written"
     assert_not_contains "$out-dry-none" "workflow-overlap.sh" \
         "auto-merge (dry run): no helper is mentioned"
     am_section "$out-dry.log" am-drift > "$out-dry-drift"
-    assert_contains "$out-dry-drift" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, drifted)" \
+    assert_contains "$out-dry-drift" "[DRY RUN] Would write $wf and .github/scheduler.d/dependabot-auto-merge.yml (Dependabot auto-merge sweep, drifted)" \
         "auto-merge (dry run): a drifted workflow is told it would be overwritten"
     am_section "$out-dry.log" am-cmscall > "$out-dry-cmscall"
     assert_not_contains "$out-dry-cmscall" "Would write $wf" \
@@ -225,6 +225,12 @@ test_sync_dependabot_auto_merge() {
         pass "auto-merge (sync): a repo with no merge path gets the template's workflow, byte for byte"
     else
         fail "auto-merge (sync): a repo with no merge path gets the template's workflow, byte for byte"
+    fi
+    if cmp -s <(am_show am-none .github/scheduler.d/dependabot-auto-merge.yml) "$tmpl/scheduler.d/dependabot-auto-merge.yml" \
+       && cmp -s <(am_show am-drift .github/scheduler.d/dependabot-auto-merge.yml) "$tmpl/scheduler.d/dependabot-auto-merge.yml"; then
+        pass "auto-merge (sync): the workflow's schedule file for the workflow scheduler comes with it, byte for byte"
+    else
+        fail "auto-merge (sync): the workflow's schedule file for the workflow scheduler comes with it, byte for byte"
     fi
     if cmp -s <(am_show am-noconfig "$wf") "$tmpl/dependabot-auto-merge.yml"; then
         pass "auto-merge (sync): a repo with no dependabot.yml gets it too (security updates need a merge path)"
@@ -268,10 +274,10 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge (sync): the workflow is proposed on agents-md-sync/workflows, not pushed to main"
     fi
     got=$(gattr_git -C "$bare/amorg_am-none" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
-    if [[ "$got" == "$wf " ]]; then
-        pass "auto-merge (sync): the commit carries exactly the workflow"
+    if [[ "$got" == ".github/scheduler.d/dependabot-auto-merge.yml $wf " ]]; then
+        pass "auto-merge (sync): the commit carries exactly the workflow and its schedule file"
     else
-        fail "auto-merge (sync): the commit carries exactly the workflow — files: $got"
+        fail "auto-merge (sync): the commit carries exactly the workflow and its schedule file — files: $got"
     fi
     got=$(gattr_git -C "$bare/amorg_am-none" log -1 --format=%B agents-md-sync/workflows 2>/dev/null) || got=""
     if [[ "$got" == "chore: add the Dependabot auto-merge workflow"* \
@@ -382,7 +388,7 @@ test_sync_dependabot_auto_merge() {
         fail "auto-merge lockfile: with no action left in any workflow the dependencies section is dropped"
     fi
     got=$(gattr_git -C "$bare/amorg_am-lk-missing" show --name-only --format= agents-md-sync/workflows 2>/dev/null | sed '/^$/d' | sort | tr '\n' ' ') || got=""
-    if [[ "$got" == "$lk_lock_rel $wf " ]]; then
+    if [[ "$got" == ".github/scheduler.d/dependabot-auto-merge.yml $lk_lock_rel $wf " ]]; then
         pass "auto-merge lockfile: the commit carries the workflow and the lockfile"
     else
         fail "auto-merge lockfile: the commit carries the workflow and the lockfile — files: $got"
@@ -447,7 +453,7 @@ test_sync_dependabot_auto_merge() {
 
     # ── Delivery mode is stated: dry run and real run ──
     am_section "$out-dry.log" am-lk-missing > "$out-dry-lk"
-    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf (Dependabot auto-merge sweep, missing) (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
+    assert_contains "$out-dry-none" "[DRY RUN] Would write $wf and .github/scheduler.d/dependabot-auto-merge.yml (Dependabot auto-merge sweep, missing) (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run workflow line says how it is delivered"
     assert_contains "$out-dry-lk" "[DRY RUN] Would edit $lk_lock_rel to list $wf with no actions and drop dependencies no workflow uses (pull request from agents-md-sync/workflows, so this repo's checks run first; ADR 0056)" \
         "delivery: the dry-run lockfile line says what it edits and how it is delivered"
@@ -457,7 +463,7 @@ test_sync_dependabot_auto_merge() {
     am_section "$out-1.log" am-lk-missing > "$out-lk-missing"
     assert_contains "$out-lk-missing" "Only workflow files changed; nothing is pushed to main." \
         "delivery: a run that changes only workflow files pushes nothing to main"
-    assert_contains "$out-lk-missing" "Pushed the workflow-file change to agents-md-sync/workflows: .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
+    assert_contains "$out-lk-missing" "Pushed the workflow-file change to agents-md-sync/workflows: .github/scheduler.d/dependabot-auto-merge.yml, .github/workflows/actions.lock, .github/workflows/dependabot-auto-merge.yml." \
         "delivery: the real run names the workflow branch and the files it proposes"
     assert_contains "$out-lk-missing" "Opened PR https://github.com/mock/pr/1 for the workflow-file change." \
         "delivery: the real run opens a pull request for the workflow files"
