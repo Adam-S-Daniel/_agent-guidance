@@ -30,6 +30,29 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-16 — 2.1.348 through 2.1.348
+
+- **Checked:** 2026-12-16T02:30Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.348](https://github.com/anthropics/claude-code/releases/tag/v2.1.348), published 2026-12-15T20:07Z
+- **Window:** v2.1.348 (published 2026-12-15T20:07Z), the first stable release after v2.1.347: 1 release, 104 bullets (the 3 in group 1 are indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.348` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200, not marked Pre-release) for its publish time.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` after the checkout (reached: `_agent-guidance` b38591e, `acsi-kit` b2d70eb, `adam-agentskills` 4443148, `adam-agentskills-private` 73fb5e7, `adamdaniel.ai` 9a7e04b, `ai-usage-dashboard` bae2a92, `aws-estate` 9f5608c, `claude-memory-map` 76bba3a, `claude-plan-usage-estimator` 0909952, `claude-platform` 03ec276, `cms-platform` a147dfa, `fastmail-actions` dec2750, `jodidaniel.com` 204c870 (owner `jodidaniel`), `repo-settings` 13035dd, `rss-inator` 771dbd8, `security-alerts` 971bbe8, `skills-evals` 855a799, `verify-actions-lock` 32ed769, `wsl-automation` 9d771c0; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.348](https://github.com/anthropics/claude-code/releases/tag/v2.1.348), published 2026-12-15T20:07Z (bullet 2.1.348/36)
+  > Fixed subagents not getting the new folder's `CLAUDE.md` after a `/cd`, and `InstructionsLoaded` hooks not firing for that folder's `CLAUDE.md`, `AGENTS.md` and rules
+- [v2.1.348](https://github.com/anthropics/claude-code/releases/tag/v2.1.348), published 2026-12-15T20:07Z (bullet 2.1.348/70)
+  > Changed auto memory so that `MEMORY.md` is no longer presented to Claude as instructions it must follow exactly; put strict rules in `CLAUDE.md`
+- [v2.1.348](https://github.com/anthropics/claude-code/releases/tag/v2.1.348), published 2026-12-15T20:07Z (bullet 2.1.348/98)
+  > [Claude Code on the web] Added `/memory` to some cloud sessions, where it shows the `CLAUDE.md` files that the session loaded
+
+**Issues:** [_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) (the open trigger issue, filed 2026-12-12; no new trigger filed, step 4a). The three bullets change what loads or how it is presented on surfaces the fleet uses (a subagent's `CLAUDE.md` after `/cd`, the framing of `MEMORY.md`, and `/memory` in cloud sessions); the sweep that #742 asked for has not finished. The first is the same surface as #742's own bullet. No fleet guidance file read says `MEMORY.md` is presented to Claude as must-follow instructions.
+
+**Prompt-audit sweep:** not requested ([_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) is still open).
+
+No other group met the name-the-surface bar. Considered and dropped: `attachments` on `UserPromptSubmit` hook input (2.1.348/0; the only fleet `UserPromptSubmit` hook, the credit lane's `on-prompt.sh`, reads other fields, and the field is additive); `CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP` and the `claude -p` managed-hook warning (2.1.348/2 and 2.1.348/3; no fleet file names either); the change to `!` shell lines in skills under piped `claude -p` (2.1.348/74; no `SKILL.md` or command in the fleet uses one); the Remote Control fixes (2.1.348/60; `wsl-automation` documents `claude rc` only as a process it keeps running, not its session handling); the `OTEL_LOG_TOOL_DETAILS` change (2.1.348/72; no fleet file sets an `OTEL_` variable); the Artifact tool size limit (2.1.348/76; no fleet file states the old one); plugin marketplace update fixes (2.1.348/30 and 2.1.348/31; no fleet doc names the marketplace folder's contents).
+
 ### 2026-12-15 — 2.1.347 through 2.1.347
 
 - **Checked:** 2026-12-15T02:25Z, [release log](https://github.com/anthropics/claude-code/releases)

@@ -30,6 +30,16 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-16 — 0.178.0 through 0.178.0
+
+- **Checked:** 2026-12-16T02:30Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0), published 2026-12-15T22:13Z
+- **Window:** 0.178.0 (2026-12-15T22:13Z), the first stable release after 0.177.4: 1 stable release, 84 bullets. Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list page 1 and the tag page. Page 1 holds `rust-v0.178.0` and `rust-v0.177.4` (the previous entry's last version) as its only stable releases, neither marked Pre-release; the tag page returned HTTP 200, carries no Pre-release label and is marked Latest.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` after the checkout (reached: `_agent-guidance` b38591e, `acsi-kit` b2d70eb, `adam-agentskills` 4443148, `adam-agentskills-private` 73fb5e7, `adamdaniel.ai` 9a7e04b, `ai-usage-dashboard` bae2a92, `aws-estate` 9f5608c, `claude-memory-map` 76bba3a, `claude-plan-usage-estimator` 0909952, `claude-platform` 03ec276, `cms-platform` a147dfa, `fastmail-actions` dec2750, `jodidaniel.com` 204c870 (owner `jodidaniel`), `repo-settings` 13035dd, `rss-inator` 771dbd8, `security-alerts` 971bbe8, `skills-evals` 855a799, `verify-actions-lock` 32ed769, `wsl-automation` 9d771c0; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+No group. The bullets were read against the fleet's Codex surfaces (the plugin `hooks.json` handlers, `AGENTS.md` loading, `codex remote-control start` in `wsl-automation`, skill discovery). Considered and dropped: `codex exec --json` reporting more event kinds and `codex exec resume` and `fork` keeping the saved model (0.178.0/5 and 0.178.0/7; the only `codex exec --json` text in the fleet is a process-list fixture in `wsl-automation`'s keeper tests); opt-in workspace roots in hook inputs (0.178.0/61; additive and opt-in); faster skill discovery (0.178.0/72; no behavior change named). The open Codex `/import` discrepancy is untouched by this release.
+
 ### 2026-12-13 — 0.177.4 through 0.177.4
 
 - **Checked:** 2026-12-13T02:10Z, [release log](https://github.com/openai/codex/releases)
