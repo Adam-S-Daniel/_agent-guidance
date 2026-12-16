@@ -109,6 +109,16 @@ test("a 404 under the owner that does not hold the name is normal; a 500 there i
   assert.equal(bad.stdout, "Repos: reached 0 of 1; NOT REACHED: alpha\n");
 });
 
+test("a 403 under another owner (a cloud session's unattached repo) does not block a name that resolved", () => {
+  const ok = exec({ "example-owner/alpha": { issues: [issue(1, "Fix the thing", READY)] }, "other-owner/alpha": { fail: { resolve: 403 } } }, { role: "maintenance", fleet: ["alpha"] });
+  assert.equal(ok.code, 0);
+  assert.equal(ok.stdout, "example-owner/alpha#1 Fix the thing\nRepos: reached 1 of 1\n");
+  const none = exec({ "example-owner/alpha": { fail: { resolve: 403 } } }, { role: "memory", fleet: ["alpha"] });
+  assert.equal(none.code, 2);
+  assert.equal(none.stdout, "Memory promotion: nothing waiting (0 of 1 repos read); NOT REACHED: alpha\n");
+  assert.match(none.stderr, /example-owner\/alpha: HTTP 403/);
+});
+
 test("one repo resolved under two owner spellings is read once (dedupe on full_name)", () => {
   const entry = { full_name: "example-owner/alpha", issues: [issue(1, "Fix the thing", READY)] };
   const world = { "example-owner/alpha": entry, "other-owner/alpha": entry };
