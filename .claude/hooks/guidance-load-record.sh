@@ -85,11 +85,14 @@
 #                   when none does; null when the state is `unknown`. Only User
 #                   files count: a repo file cannot supply the expected value.
 #   check_reported  the first `fleet-guidance check: (<8 hex>|none)` found in
-#                   the assistant's text blocks, in transcript order:
+#                   the assistant's reply text, in transcript order: its text
+#                   blocks, and the `text` input of a reply tool call
+#                   (`mcp__<server>__post_message`), because a claude.ai
+#                   project thread answers the user only through that call:
 #                   match     the hex equals the expected value;
 #                   mismatch  a hex, and no expected value or a different one;
 #                   none      the session said it saw no check line;
-#                   absent    no report line in any assistant text so far.
+#                   absent    no report line in any reply text so far.
 # The transcript is read as parsed JSON, entry by entry, never searched as raw
 # text. The record is written once, at the first Stop that has something to
 # record, so `absent` means "not by then".
@@ -382,6 +385,7 @@ FULL = ("guidance-marker: fleet-full", "## Working in these repos")
 STUB = ("guidance-marker: fleet-stub", "Fleet guidance is delivered once per session")
 CHECK_LINE = re.compile(r"^fleet-guidance check value: ([0-9a-f]{8})$", re.MULTILINE)
 REPORT = re.compile(r"fleet-guidance check: ([0-9a-f]{8}|none)\b")
+REPLY_TOOL = re.compile(r"mcp__[A-Za-z0-9_-]+__post_message")
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 SOURCE_REGISTRY = re.compile(
     r"https://github\.com/([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9][A-Za-z0-9._-]*?)(\.git)?")
@@ -547,13 +551,30 @@ def state_dir():
     return os.path.join(base, "fleet-guidance")
 
 
+def reply_text(block):
+    """The text a block shows the user: a text block's text, or the `text`
+    input of a reply tool call (a tool named `mcp__<server>__post_message`,
+    as in a claude.ai project thread, whose replies reach the user only through
+    that call). None for anything else."""
+    if not isinstance(block, dict):
+        return None
+    if block.get("type") == "text":
+        return block.get("text")
+    if block.get("type") == "tool_use" and isinstance(block.get("name"), str) \
+            and REPLY_TOOL.fullmatch(block["name"]):
+        args = block.get("input")
+        return args.get("text") if isinstance(args, dict) else None
+    return None
+
+
 def first_report(message):
-    """The first check report in one assistant message's text blocks, or None."""
+    """The first check report in one assistant message's reply text (its text
+    blocks and reply tool calls, in order), or None."""
     content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, str):
         texts = [content]
     elif isinstance(content, list):
-        texts = [b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        texts = [reply_text(b) for b in content]
     else:
         return None
     for text in texts:

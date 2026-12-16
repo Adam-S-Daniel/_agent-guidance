@@ -539,6 +539,48 @@ class CheckValueTests(HookTestCase):
         ]
         self.assertEqual(self.record_for(entries)["check_reported"], "absent")
 
+    def test_reported_reads_a_reply_tool_call(self):
+        # A claude.ai project thread answers the user only through a
+        # post_message tool call; its `text` input is the reply.
+        def reply(n, text, name="mcp__hearthbot__post_message"):
+            return assistant_text(n, extra=[{"type": "tool_use", "id": f"toolu_{n}", "name": name,
+                                             "input": {"text": text, "last_message": True}}])
+        files = [memfile("/w/u/.claude/CLAUDE.md", "User", CHECK_FILE)]
+        for text, want in ((f"fleet-guidance check: {CHECK}\n\nDone.", "match"),
+                           (f"fleet-guidance check: {OTHER}", "mismatch"),
+                           ("fleet-guidance check: none", "none"),
+                           ("Done, no report.", "absent")):
+            with self.subTest(text=text):
+                self.assertEqual(self.record_for([user(), instructions(*files), reply(1, text)])
+                                 ["check_reported"], want)
+        # The first report wins across text blocks and reply calls alike.
+        self.assertEqual(self.record_for([user(), instructions(*files),
+                                          reply(1, "fleet-guidance check: none"),
+                                          assistant_text(2, f"fleet-guidance check: {CHECK}")])
+                         ["check_reported"], "none")
+
+    def test_reported_ignores_other_tools_and_other_reply_fields(self):
+        files = [memfile("/w/u/.claude/CLAUDE.md", "User", CHECK_FILE)]
+        for name, block in {
+            "other tool": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__update_progress_checklist",
+                           "input": {"text": f"fleet-guidance check: {CHECK}"}},
+            "message to a session": {"type": "tool_use", "id": "t", "name": "mcp__claude-code-remote__send_message",
+                                     "input": {"message": f"fleet-guidance check: {CHECK}"}},
+            "prefix only": {"type": "tool_use", "id": "t", "name": "post_message",
+                            "input": {"text": f"fleet-guidance check: {CHECK}"}},
+            "suffix after the name": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message_v2",
+                                      "input": {"text": f"fleet-guidance check: {CHECK}"}},
+            "another field": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message",
+                              "input": {"title": f"fleet-guidance check: {CHECK}"}},
+            "input not an object": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message",
+                                    "input": f"fleet-guidance check: {CHECK}"},
+            "text not a string": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message",
+                                  "input": {"text": [f"fleet-guidance check: {CHECK}"]}},
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.record_for([user(), instructions(*files),
+                                                  assistant_text(1, extra=[block])])["check_reported"], "absent")
+
     def test_reported_reads_text_split_across_entries_of_one_message(self):
         # Claude Code writes the blocks of one API message as separate entries
         # that share the message id.
