@@ -66,9 +66,12 @@
 # by name alone or missing (a cut that reaches only account or plugin skills
 # leaves them fully listed). Without that list, any skill, bare or
 # namespaced, listed by name alone reads "truncated". Never "full" without
-# that proof. Apart from registry owner/repo names, this
-# record holds no paths, names, titles or file content. (Phase 2's lines, below,
-# carry skill names, tool-use ids and digests, and go to the private store or
+# that proof. `opted_out` is optional too: true when FLEET_GUIDANCE_SKIP is
+# on in the session's environment (fleet-memory.sh's spelling of on), so a
+# stub-only session whose environment opted out of the full guidance can be
+# told from a failed delivery; absent (the key is omitted) otherwise. Apart
+# from registry owner/repo names, this record holds no paths, names, titles
+# or file content. (Phase 2's lines, below, carry skill names, tool-use ids and digests, and go to the private store or
 # the private bucket only.)
 #
 # THE CHECK VALUE
@@ -2405,6 +2408,15 @@ class Cloud:
 
 # ── main ────────────────────────────────────────────────────────────────────
 
+def guidance_skipped():
+    """Whether FLEET_GUIDANCE_SKIP is on in this session's environment, with
+    fleet-memory.sh's spelling: empty, 0, false, no and off (any case) are
+    off. Such a session runs stub-only by choice (an environment that opted
+    out of the full guidance), not because delivery failed."""
+    value = os.environ.get("FLEET_GUIDANCE_SKIP", "")
+    return value.lower() not in ("", "0", "false", "no", "off")
+
+
 def phase1(states, digest, transcript, cloud):
     flag = os.path.join(states, "done", digest)
     if os.path.exists(flag):
@@ -2448,6 +2460,8 @@ def phase1(states, digest, transcript, cloud):
     record["sources"], record["sources_dropped"] = registry_sources()
     if listing is not None:
         record["listing"] = listing
+    if guidance_skipped():
+        record["opted_out"] = True
     line = json.dumps(record, separators=(",", ":"))
     uploaded = None
     if remote:
