@@ -282,6 +282,11 @@ test("the workflow tests its script's exit codes the way the docs say", () => {
   assert.equal(wf.permissions.contents, "read");
   assert.equal(wf.jobs.measure.permissions.contents, "read");
   assert.equal(wf.jobs.report.permissions.issues, "write");
-  assert.ok(wf.on.schedule[0].cron.split(" ")[0] !== "0");
+  // The fleet's workflow scheduler runs it: no on: schedule in the file, and
+  // a schedule under its name in .github/scheduler.yml.
+  assert.equal(wf.on.schedule, undefined);
+  assert.ok("workflow_dispatch" in wf.on);
+  const sched = YAML.parse(fs.readFileSync(path.join(ROOT, ".github", "scheduler.yml"), "utf8"));
+  assert.ok(sched["actions-minutes.yml"].schedules[0].cron.split(" ")[0] !== "0");
   assert.ok(!/\$\{\{\s*(inputs|github\.event)\./.test(fs.readFileSync(path.join(ROOT, ".github", "workflows", "actions-minutes.yml"), "utf8")));
 });

@@ -5,10 +5,9 @@ name: Fleet Actions minutes
 # updates ONE issue when the month is near or over the cap, or could not be
 # measured, and closes it once back under the warn line. Not a required check.
 
+# Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
+# scheduler (aws-estate docs/scheduler.md), so it carries no on: schedule.
 on:
-  schedule:
-    # An off-hour, off-minute slot; nothing depends on when a run starts.
-    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:
