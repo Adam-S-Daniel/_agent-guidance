@@ -30,6 +30,31 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-17 — 2.1.349 through 2.1.351
+
+- **Checked:** 2026-12-17T02:09Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.351](https://github.com/anthropics/claude-code/releases/tag/v2.1.351), published 2026-12-16T23:15Z
+- **Window:** v2.1.349 (published 2026-12-16T18:15Z), v2.1.350 (published 2026-12-16T19:45Z) and v2.1.351 (published 2026-12-16T23:15Z), the first stable releases after v2.1.348: 3 releases, 89 bullets (87 in v2.1.349; v2.1.350 and v2.1.351 each say only "Bug fixes and reliability improvements"; the 4 in group 1 are indexed). The publish times are the `datetime` attributes on the tag pages, in UTC.
+- **Source text:** the matching `CHANGELOG.md` sections in `anthropics/claude-code` (shallow clone; the three sections are the top ones; tags `v2.1.349`, `v2.1.350` and `v2.1.351` listed by `git ls-remote --tags`); each tag page was fetched (HTTP 200, not marked Pre-release) for its publish time, and the v2.1.349 page's list was compared with the clone's section (87 items each).
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` after the checkout (reached: `_agent-guidance` e5c4940, `acsi-kit` 83a4af0, `adam-agentskills` 4443148, `adam-agentskills-private` d7de76a, `adamdaniel.ai` f81f81c, `ai-usage-dashboard` bae2a92, `aws-estate` cdd791c, `claude-memory-map` e82947a, `claude-plan-usage-estimator` 0909952, `claude-platform` 03ec276, `cms-platform` ae6563e, `fastmail-actions` dec2750, `jodidaniel.com` bac4ac2 (owner `jodidaniel`), `repo-settings` 13035dd, `rss-inator` 771dbd8, `security-alerts` 971bbe8, `skills-evals` 1b93949, `verify-actions-lock` 32ed769, `wsl-automation` 7d4355f; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.349](https://github.com/anthropics/claude-code/releases/tag/v2.1.349), published 2026-12-16T18:15Z (bullet 2.1.349/1)
+  > Added Claude Platform, a built-in plugin that searches the Claude API docs as you build, on Pro, Max and Ultra in interactive terminal sessions; turn it off in `/plugin`
+- [v2.1.349](https://github.com/anthropics/claude-code/releases/tag/v2.1.349), published 2026-12-16T18:15Z (bullet 2.1.349/25)
+  > Fixed skills and agents not loading from trusted folders listed in `permissions.additionalDirectories` in `.claude/settings.local.json`
+- [v2.1.349](https://github.com/anthropics/claude-code/releases/tag/v2.1.349), published 2026-12-16T18:15Z (bullet 2.1.349/57)
+  > Changed interactive sessions to stop loading uninstalled plugins from a project's `enabledPlugins` when its `extraKnownMarketplaces` are set up. Install them, or run `/reload-plugins`
+- [v2.1.349](https://github.com/anthropics/claude-code/releases/tag/v2.1.349), published 2026-12-16T18:15Z (bullet 2.1.349/58)
+  > Changed startup to stop downloading a plugin from your own `enabledPlugins` when only the project declares its marketplace or the project sets custom environment variables; run `claude plugin install`
+
+**Issues:** [_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) (the open trigger issue, filed 2026-12-12; no new trigger filed, step 4a). The four bullets change which skills and plugins load, or add one to the session's listing, on the terminal and cloud surfaces the fleet uses: skills and agents from `permissions.additionalDirectories` in `.claude/settings.local.json`, a project's uninstalled `enabledPlugins` no longer loading, a user's `enabledPlugins` plugin no longer downloading when only the project declares its marketplace, and a built-in Claude Platform plugin on some plans. The sweep that #742 asked for has not finished. No fleet repo's committed `.claude/settings.json` sets `enabledPlugins`, `extraKnownMarketplaces` or `env`, so the two plugin-loading changes touch no checked-in file; `skills-bootstrap.sh` reads `enabledPlugins` only from user, project and local settings to decide what to install.
+
+**Prompt-audit sweep:** not requested ([_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) is still open).
+
+No other group met the name-the-surface bar. Considered and dropped: the sandbox changes (2.1.349/32, 2.1.349/59 and 2.1.349/60: Monitor commands, shell startup files, a Bash command that sets a variable; `skills-evals`' `harness/run_eval.py` sets `autoAllowBashIfSandboxed` for eval arms, but no fleet file documents the old Monitor, startup-file or variable behavior); `git status`, `diff` and `log` asking first (2.1.349/64; the only fleet `Bash(git status)` strings are test fixtures in `adam-agentskills` and `wsl-automation`, which do not depend on prompting); `claude plugin validate` and the marketplace `hooks` warning (2.1.349/31; no `marketplace.json` entry in `adam-agentskills` carries `hooks`); the self-hosted runner agent rule (2.1.349/67; no fleet repo has a `.claude/agents` folder); the `pgrep -f` fix (2.1.349/47; `wsl-automation` runs `pgrep -af claude` from PowerShell through `wsl.exe`, never inside `claude -p`); the `sleep` and `PostToolUse` changes (2.1.349/55 and 2.1.349/56; the one fleet `PostToolUse` hook, `clone-sync/on-merge.sh`, reads merge commands); the OpenTelemetry fixes (2.1.349/43; no fleet file sets an `OTEL_` variable); `CLAUDE_CODE_WEB_SEARCH_MODEL` and the subagent limit (2.1.349/3 and 2.1.349/54; no fleet file names them); the VS Code notice about `~/.claude/CLAUDE.md` under `CLAUDE_CONFIG_DIR` (2.1.349/70; the fleet's `CLAUDE_CONFIG_DIR` uses are test and hook scripts, not the VS Code extension).
+
 ### 2026-12-16 — 2.1.348 through 2.1.348
 
 - **Checked:** 2026-12-16T02:30Z, [release log](https://github.com/anthropics/claude-code/releases)
