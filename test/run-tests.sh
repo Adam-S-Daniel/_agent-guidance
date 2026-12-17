@@ -5657,7 +5657,7 @@ dated_lines() {   # <stderr file> — the "path:line" of each warning, sorted
     sed -n 's/^agent-checks (warning): \([^:]*:[0-9]*\): dated phrasing: .*/\1/p' "$1" | sort | tr '\n' ' '
 }
 
-# workflow-rules (issue 754, decision 7): five rules on the workflow files a
+# workflow-rules (issue 754, decision 7): six rules on the workflow files a
 # pull request adds or edits. Hermetic: required checks come from a fixture
 # (AGENT_CHECKS_WORKFLOW_RULES_API) or a committed ruleset, yaml from this
 # repo's node_modules.
@@ -5724,6 +5724,11 @@ wr_wf() {
     branches: [main, 'feature/**']
 " ;;
         no-perms) perms='' ;;
+        cron) push='  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+' ;;
         tag-unlocked) pin='actions/setup-node@v7.2.0' ;;
         run-expr) run='echo "${{ github.sha }}"' ;;
         job-conc) jobconc='    concurrency: ci-${{ github.ref }}

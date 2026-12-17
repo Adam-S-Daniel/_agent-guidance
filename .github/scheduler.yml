@@ -3,6 +3,11 @@
 # `on: schedule` of their own, so GitHub never starts a second, late run.
 # Each workflow keeps a workflow_dispatch trigger for the scheduler to call.
 
+actions-minutes.yml:
+  # An off-hour, off-minute slot; nothing depends on when a run starts.
+  schedules:
+    - cron: "17 5 * * *"
+
 article-watch.yml:
   # Hourly, 24 minutes after rss-inator rebuilds the feed at :17.
   schedules:
