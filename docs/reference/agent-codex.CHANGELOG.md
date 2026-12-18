@@ -30,6 +30,42 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-18 — 0.179.0 through 0.179.0
+
+- **Checked:** 2026-12-18T02:14Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z
+- **Window:** 0.179.0 (2026-12-17T22:51Z), the first stable release after 0.178.0: 1 stable release, 180 bullets (16 note bullets in new features, bug fixes, documentation and chores, plus a pull request list; the 4 in groups 1 and 2 are indexed). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 and 2 and the tag page. Page 1 holds `rust-v0.179.0` and `rust-v0.178.0` (the previous entry's last version) as its only stable releases, neither marked Pre-release; the tag page returned HTTP 200 and carries no Pre-release label.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` b27c3a9, `acsi-kit` 83a4af0, `adam-agentskills` 2faf8cc, `adam-agentskills-private` 020dda9, `adamdaniel.ai` ba9203d, `ai-usage-dashboard` 07d7596, `aws-estate` f131d81, `claude-memory-map` 7d2209e, `claude-plan-usage-estimator` 310612c, `claude-platform` f64a1c0, `cms-platform` d4c2831, `fastmail-actions` 5f4a2d0, `jodidaniel.com` b3a762c (owner `jodidaniel`), `repo-settings` c68b62f, `rss-inator` ca12960, `security-alerts` 3ebdf2e, `skills-evals` 074189d, `verify-actions-lock` fd1ac9b, `wsl-automation` 43b2765; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+#### 1. External-agent memory import is on by default
+
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/148)
+  ```text
+  #68286 Enable external agent memory import by default @aramaraju-oai
+  ```
+
+**Issues:** PENDING. `_agent-guidance`'s ADR 0015 addendum tested the importer on 0.161.0 with `features.external_agent_memory_import=true` and recorded that "a default-disabled control detected the fabricated session but no memory item"; that control may no longer hold. The item is in the release's pull request list, not its notes. Not measured here.
+
+#### 2. Skill catalog grouping and description length
+
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/98)
+  ```text
+  #68032 Configure skill tool deferral and description length per model @paris-oai
+  ```
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/173)
+  ```text
+  #68348 List skills across enabled authorities by default @adaley-openai
+  ```
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/174)
+  ```text
+  #68354 Hide redundant authority labels in the grouped skill catalog @adaley-openai
+  ```
+
+**Issues:** [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729) (open, labeled `agent-blocked` and `needs-owner`; it tracks 0.176.0's skill catalog changes, and no new issue is filed). The same surface is touched again: `scripts/check-codex-cloud-skills.py` parses each `### Available skills` line, and the three items change the catalog's description length per model, which authorities it lists and how they are labeled. The three items are in the release's pull request list, not its notes.
+
+No other group met the name-the-surface bar. Considered and dropped: the warning about deprecated `-c` overrides (0.179.0/172; no fleet script passes `-c` to `codex`); the sandbox items (0.179.0/6, /7, /50, /99 and /108: approval of a retry outside the sandbox, symlink aliases and the removed Landlock enforcement; no fleet file names Landlock or documents how such a retry is approved); `skills.list` and `skills.read` app-server changes (0.179.0/62 and /142; no fleet file calls them); the `--approve-for-me` resume fix (0.179.0/123; no fleet file passes it); MCP startup and OAuth callback fixes (0.179.0/8 and /171; no fleet file configures an MCP server for Codex).
+
 ### 2026-12-16 — 0.178.0 through 0.178.0
 
 - **Checked:** 2026-12-16T02:30Z, [release log](https://github.com/openai/codex/releases)
