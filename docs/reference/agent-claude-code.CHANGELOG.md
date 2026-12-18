@@ -45,14 +45,14 @@ window ([process](agent-discrepancy-process.md), last section).
   Fixed `claude -p` results holding only the last part of Claude's answer, or nothing when the reply ends in thinking (anthropics/claude-code#117290, anthropics/claude-code#117229)
   ```
 
-**Issues:** PENDING. `skills-evals`' harness takes the agent's answer, the judge's verdict and the canary's reply from the CLI's `result` field (`harness/run_eval.py`, `harness/scorers/judge.py`, `harness/cli_json.py`), so a `result` that held only the end of an answer, or nothing, would have been scored as the answer. Not measured here.
+**Issues:** [skills-evals#1425](https://github.com/Adam-S-Daniel/skills-evals/issues/1425). `skills-evals`' harness takes the agent's answer, the judge's verdict and the canary's reply from the CLI's `result` field (`harness/run_eval.py`, `harness/scorers/judge.py`, `harness/cli_json.py`), so a `result` that held only the end of an answer, or nothing, would have been scored as the answer. Not measured here.
 
 #### 2. A background session restarted before its first turn keeps its conversation
 
 - [v2.1.352](https://github.com/anthropics/claude-code/releases/tag/v2.1.352), published 2026-12-17T18:35Z (bullet 2.1.352/23)
   > Fixed a background copy made with `claude --bg --resume <id>` losing its conversation when restarted before its first turn
 
-**Issues:** PENDING. `wsl-automation`'s keeper restores lost sessions with `claude --bg --resume` and its `AGENTS.md` says the session comes back "idle, history intact"; a restored session that is stopped again before its first turn is the case the quoted fix names. Not measured here.
+**Issues:** [wsl-automation#176](https://github.com/Adam-S-Daniel/wsl-automation/issues/176). `wsl-automation`'s keeper restores lost sessions with `claude --bg --resume` and its `AGENTS.md` says the session comes back "idle, history intact"; a restored session that is stopped again before its first turn is the case the quoted fix names. Not measured here.
 
 #### 3. Prompt-audit sweep trigger
 

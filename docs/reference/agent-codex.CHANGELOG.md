@@ -45,7 +45,7 @@ window ([process](agent-discrepancy-process.md), last section).
   #68286 Enable external agent memory import by default @aramaraju-oai
   ```
 
-**Issues:** PENDING. `_agent-guidance`'s ADR 0015 addendum tested the importer on 0.161.0 with `features.external_agent_memory_import=true` and recorded that "a default-disabled control detected the fabricated session but no memory item"; that control may no longer hold. The item is in the release's pull request list, not its notes. Not measured here.
+**Issues:** [_agent-guidance#828](https://github.com/Adam-S-Daniel/_agent-guidance/issues/828). `_agent-guidance`'s ADR 0015 addendum tested the importer on 0.161.0 with `features.external_agent_memory_import=true` and recorded that "a default-disabled control detected the fabricated session but no memory item"; that control may no longer hold. The item is in the release's pull request list, not its notes. Not measured here.
 
 #### 2. Skill catalog grouping and description length
 
