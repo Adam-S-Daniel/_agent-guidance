@@ -241,8 +241,11 @@ unchecked <k>`, naming corrected notes by filename only.
   also keeps a parallel edit of the index from overwriting a fact.
 - A note under `unparseable` gets its frontmatter fixed, usually by quoting
   `description`. A note under `missing_home` gets a home when the right
-  file is clear (a repo fact goes to that repo's `AGENTS.md`); otherwise it
-  is flagged.
+  file is clear (a repo fact goes to that repo's `AGENTS.md`). One that
+  records only its project's own state or decisions (step 3c's test) gets
+  `home: none (<why it stays in memory>)` and is not flagged; the audit
+  still lists such a note, so skip one whose home already starts with
+  `none (`. Flag a note only when the owner has to choose its home.
 
 ### 3b. Read the session miner's lesson proposals (once per run)
 
@@ -433,12 +436,19 @@ a fact whose home file does not hold it yet. For each one:
 The run's final message starts with `Run: full` or `Run: light`, then lists,
 per memory directory: notes before and after,
 duplicates merged, claims dropped, items flagged for the owner (by filename,
-never text), index fixes, the step 2b line `Claims: checked <n>, corrected
+never text; see below), index fixes, the step 2b line `Claims: checked <n>, corrected
 <m>, unchecked <k>`, the step 3c line `Reach: <n> notes given a central home,
 <m> held`, the line `Audit: ran` or `Audit: skipped (<reason>)` (a skip is a
 defect in the run unless the script itself failed; say how), and promotion
 issues filed with their links. If
 nothing changed and nothing was filed: `Nothing to do.`
+
+**A flag is a question for the owner, in plain words.** Flag an item only
+when the owner has to decide or do something, and say what: the choice and
+what each answer leads to. Do not use this file's own terms (`home`,
+`reach`, `held`, a finding's name) without saying what they mean; the owner
+reads the summary without this file open. Something the run settled itself
+goes under what it did, not under flags.
 
 **Always, as the last line, even when both numbers are zero:**
 `Lessons: read <n>, promoted <m>`, where **read** counts the `memory-note`
