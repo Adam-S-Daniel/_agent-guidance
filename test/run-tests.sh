@@ -6035,6 +6035,7 @@ GROUP_self_hosted=(
     test_dependabot_sweep_list_failure
     test_dependabot_sweep_repo_context
     test_dependabot_sweep_merge_gating
+    test_dependabot_sweep_fire
     test_dependabot_config_health
     test_impact_report
     test_discrepancy_alert

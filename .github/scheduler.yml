@@ -19,6 +19,14 @@ dependabot-config-health.yml:
   schedules:
     - cron: "29 7 * * *"
 
+dependabot-sweep-fire.yml:
+  # Daily, in the slot each repo's own sweep had, so a Dependabot PR waits no
+  # longer than before. It starts a repo's sweep only when that repo has a
+  # Dependabot PR open; each repo's own weekly run follows half an hour later
+  # on Tuesdays (templates/dependabot-auto-merge/scheduler.d/).
+  schedules:
+    - cron: "17 6 * * *"
+
 drift-report.yml:
   schedules:
     - cron: "0 6 * * *"

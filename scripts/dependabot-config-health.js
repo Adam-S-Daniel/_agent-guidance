@@ -170,7 +170,8 @@ const MARKER = "<!-- dependabot-config-health -->";
 const ISSUE_TITLE = "Dependabot config is invalid or silent (automated sweep)";
 const DEFAULT_LABEL = "ci";
 const MAX_PAGES = 10; // pagination ceiling for every list* call below
-// The auto-merge sweep runs daily and the fleet worker waits 24h before
+// The auto-merge sweep runs every day a Dependabot PR is open
+// (dependabot-sweep-fire.yml, ADR 0057) and the fleet worker waits 24h before
 // `@dependabot rebase`, so a healthy Dependabot PR merges within about 2-3
 // days; strictly more than 4 days open is stale.
 const STALE_PR_DAYS = 4;

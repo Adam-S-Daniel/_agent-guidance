@@ -72,6 +72,7 @@ a page.
 | [0054](0054-the-fleet-worker-fixes-what-its-review-found.md) | The fleet worker fixes what its review found, and the fixed head is reviewed again |
 | [0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md) | Memory promotion gets its own daily task, and memory curation runs daily |
 | [0056](0056-the-sync-proposes-workflow-file-changes-by-pull-request.md) | The sync proposes workflow-file changes by pull request |
+| [0057](0057-the-dependabot-sweep-runs-where-a-pull-request-is-open.md) | The Dependabot sweep runs where a pull request is open |
 
 ## Format
 

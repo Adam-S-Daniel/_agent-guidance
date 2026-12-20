@@ -2478,10 +2478,12 @@ issue, comment and review events (templates/privacy-comment-alert/)."
     if $automerge_written && [[ "$automerge_state" != "lockfile" ]]; then
         wf_note="${wf_note}
 
-$([[ "$automerge_state" == "drifted" ]] && echo Updates || echo Adds) .github/workflows/dependabot-auto-merge.yml: its daily sweep
-merges each Dependabot PR once every check on the PR's head is green, and
-.github/scheduler.d/dependabot-auto-merge.yml holds its schedule for the fleet's
-workflow scheduler. Both files are managed by _agent-guidance's
+$([[ "$automerge_state" == "drifted" ]] && echo Updates || echo Adds) .github/workflows/dependabot-auto-merge.yml: its sweep
+merges each Dependabot PR once every check on the PR's head is green. It runs
+on a day _agent-guidance finds a Dependabot PR open here, and once a week
+whatever is open: .github/scheduler.d/dependabot-auto-merge.yml holds that
+weekly schedule for the fleet's workflow scheduler (_agent-guidance ADR 0057).
+Both files are managed by _agent-guidance's
 templates/dependabot-auto-merge/ and are overwritten on the next sync if they
 drift, so change the template, not this copy."
     fi

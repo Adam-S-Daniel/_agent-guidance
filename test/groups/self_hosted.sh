@@ -4495,7 +4495,7 @@ test_dependabot_sweep_merge_gating() {
 
     local wf="$REPO_ROOT/.github/workflows/dependabot-auto-merge.yml"
 
-    # ── Structural: one job, no `uses:`, only schedule + workflow_dispatch ─
+    # ── Structural: one job, no `uses:`, only the two dispatch triggers ───
     # The repo copy is the template, byte for byte: the sync overwrites any
     # drift, so a hand edit here that skips the template would be undone.
     local tmpl_wf="$REPO_ROOT/templates/dependabot-auto-merge/dependabot-auto-merge.yml"
@@ -4517,11 +4517,11 @@ const YAML = require(process.argv[1] + "/node_modules/yaml");
 const doc = YAML.parse(fs.readFileSync(process.argv[2], "utf8"));
 const keys = Object.keys(doc || {});
 const s = (doc["dependabot-auto-merge.yml"] || {}).schedules || [];
-process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "17 6 * * *" ? 0 : 1);
+process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "47 6 * * 2" ? 0 : 1);
 ' "$REPO_ROOT" "$tmpl_sched"; then
-        pass "auto-merge: the template schedules only dependabot-auto-merge.yml, daily at 06:17"
+        pass "auto-merge: the template schedules only dependabot-auto-merge.yml, weekly on Tuesday at 06:47"
     else
-        fail "auto-merge: $tmpl_sched should schedule only dependabot-auto-merge.yml, once, at 17 6 * * *"
+        fail "auto-merge: $tmpl_sched should schedule only dependabot-auto-merge.yml, once, at 47 6 * * 2 (the weekly run; dependabot-sweep-fire.yml starts it on a day a Dependabot PR is open, ADR 0057)"
     fi
     local shape="$TEST_DIR/auto-merge-gating-shape.txt" shape_err="$TEST_DIR/auto-merge-gating-shape.err"
     if ! workflow_shape "$wf" > "$shape" 2> "$shape_err"; then
@@ -4535,10 +4535,13 @@ process.exit(keys.length === 1 && s.length === 1 && s[0].cron === "17 6 * * *" ?
         # No `schedule`: the fleet's workflow scheduler dispatches it from
         # .github/scheduler.d/dependabot-auto-merge.yml, so GitHub's cron
         # would only start a second, late run of each slot.
-        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger workflow_dispatch," ]]; then
-            pass "auto-merge: the only trigger is workflow_dispatch"
+        # repository_dispatch is how dependabot-sweep-fire.yml starts it on a
+        # day a Dependabot PR is open (ADR 0057);
+        # test/test-dependabot-sweep-fire.js pins the event type.
+        if [[ "$(grep '^trigger ' "$shape" | sort | tr '\n' ',')" == "trigger repository_dispatch,trigger workflow_dispatch," ]]; then
+            pass "auto-merge: the only triggers are workflow_dispatch and repository_dispatch"
         else
-            fail "auto-merge: the only trigger should be workflow_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
+            fail "auto-merge: the only triggers should be workflow_dispatch and repository_dispatch — got [$(grep '^trigger ' "$shape" | tr '\n' ',')]"
         fi
     fi
     local uses_out="$TEST_DIR/auto-merge-gating-uses.txt"
@@ -5342,6 +5345,34 @@ test_dependabot_config_health() {
         pass "dependabot config health: node:test suite is green ($pass_n passed)"
     else
         fail "dependabot config health: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=30): $(tail -20 "$out" | tr '\n' ' ')"
+    fi
+}
+
+# The daily look that starts a repo's Dependabot sweep only when a Dependabot
+# PR is open there (ADR 0057): the script, its workflow, and the event type
+# the delivered sweep template listens for.
+test_dependabot_sweep_fire() {
+    echo ""
+    echo "=== Test: dependabot-sweep-fire.js (node:test suite) ==="
+
+    if [[ ! -d "$REPO_ROOT/node_modules/yaml" ]]; then
+        fail "dependabot sweep fire: node_modules/yaml is missing — run \`npm ci\` first"
+        return
+    fi
+
+    local out="$TEST_DIR/dependabot-sweep-fire-tap.txt" rc=0
+    # NEVER pipe this: a pipe's exit status belongs to its last command.
+    node --test --test-reporter=tap "$REPO_ROOT/test/test-dependabot-sweep-fire.js" > "$out" 2>&1 || rc=$?
+
+    local pass_n fail_n
+    pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+    fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
+
+    # 30 is the suite's count, so a deleted test fails here.
+    if [[ "$rc" -eq 0 && "$fail_n" == "0" && -n "$pass_n" && "$pass_n" -ge 30 ]]; then
+        pass "dependabot sweep fire: node:test suite is green ($pass_n passed)"
+    else
+        fail "dependabot sweep fire: node:test suite — exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, fail=0, pass>=30): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 

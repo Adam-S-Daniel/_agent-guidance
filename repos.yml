@@ -309,7 +309,9 @@ skills_bootstrap:
 # Every synced repo needs a Dependabot merge path: fleet.yml turns Dependabot
 # security updates on everywhere (repo-settings), so a repo with no
 # `dependabot.yml` still gets Dependabot PRs. The `dependabot-auto-merge.yml`
-# workflow's daily sweep merges one once every check on its head is green.
+# workflow's sweep merges one once every check on its head is green. It runs
+# on a day this repo's dependabot-sweep-fire.yml finds a Dependabot PR open
+# in the repo, and once a week whatever is open (ADR 0057).
 # Nothing added that file to a new repo, so adam-agentskills ran Dependabot
 # without one and its green PRs waited days for a hand merge
 # (adam-agentskills#68).
@@ -401,14 +403,14 @@ cron_coverage:
     - ai-usage-dashboard
     # Cost alerts and the workflow scheduler for the AWS account behind
     # adamdaniel.ai and jodidaniel.com. The sync's dependabot-auto-merge.yml
-    # runs daily (cron), its planned hourly collector is a cron someone will
+    # runs weekly (cron), its planned hourly collector is a cron someone will
     # depend on, and it carries its own scheduled-run-health.yml caller
     # (aws-estate#3). Added 2026-12-11 (_agent-guidance#725).
     - aws-estate
     - claude-memory-map
     - claude-plan-usage-estimator
     # Terraform for the Claude Platform organization. The sync's
-    # dependabot-auto-merge.yml runs daily (cron), and the repo carries its
+    # dependabot-auto-merge.yml runs weekly (cron), and the repo carries its
     # own scheduled-run-health.yml caller. Added 2026-12-10.
     - claude-platform
     - cms-platform

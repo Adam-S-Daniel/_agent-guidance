@@ -5,8 +5,10 @@ GitHub reference:
 
 ## Should we? Yes, with two carve-outs
 
-Sibling Dependabot PRs strand. The daily sweep
-([`dependabot-auto-merge.yml`](../../templates/dependabot-auto-merge/dependabot-auto-merge.yml))
+Sibling Dependabot PRs strand. The sweep
+([`dependabot-auto-merge.yml`](../../templates/dependabot-auto-merge/dependabot-auto-merge.yml)),
+which runs once on each day a Dependabot PR is open
+([ADR 0057](../decisions/0057-the-dependabot-sweep-runs-where-a-pull-request-is-open.md)),
 merges one, the rest fall behind, and the sweep never pushes, so each waits for
 the fleet worker's `@dependabot rebase`: a day or more per sibling. Action bumps
 that edit the same workflow file can fail outright, since `GITHUB_TOKEN` has no
