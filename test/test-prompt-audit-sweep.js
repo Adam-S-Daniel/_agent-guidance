@@ -619,11 +619,22 @@ test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
   const loopTable = rows.filter(r => r.length === 2);
   assert.ok(!loopTable.some(r => /^`Memory promotion <YYYY-MM-DD>: <n> facts/.test(r[0]) || r[0] === '`Memory promotion <YYYY-MM-DD>: ` (facts for a file, or `<n> agent-checks`)'), 'a memory-promotion facts row is still a loop issue');
   const text = prose(two);
-  includes(text, ['The issue titled `Memory promotion <YYYY-MM-DD>: <n> agent-checks` stays with the loop role\'s lesson-check pass', '**Memory-promotion issues are the memory role\'s**', 'The merge rule, the review and the eval-protection gate apply to them unchanged', 'The Fleet worker\'s and Loop worker\'s stored prompts call this section "Two tasks"; it is this section.']);
-  // The stored prompts of the two older tasks keep saying "Two tasks".
+  includes(text, ['The issue titled `Memory promotion <YYYY-MM-DD>: <n> agent-checks` stays with the loop role\'s lesson-check pass', '**Memory-promotion issues are the memory role\'s**', 'The merge rule, the review and the eval-protection gate apply to them unchanged', 'A stored prompt that says "Two tasks" was saved under this section\'s earlier heading; it means this section.']);
+  // A prompt that names a section names a heading this file has, so a task
+  // created or updated from this file is told to read a section that exists.
+  // Until 2026-12-19 the two older prompts named "Two tasks", a heading that
+  // had been renamed.
   const trigger = prose(section(worker, 'The trigger'));
+  const maintenancePrompt = trigger.slice(trigger.indexOf('This run\'s role is maintenance.'), trigger.indexOf('This run\'s role is loop.'));
+  includes(maintenancePrompt, ['"Three tasks" section gives the maintenance role']);
   const loopPrompt = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
-  includes(loopPrompt, ['"Two tasks" section gives the loop role']);
+  includes(loopPrompt, ['"Three tasks" section gives the loop role']);
+  const headings = new Set(tokens(worker).filter((t, i, all) => i > 0 && all[i - 1].type === 'heading_open').map(t => t.content));
+  for (const prompt of [maintenancePrompt, loopPrompt]) {
+    const cited = [...prompt.matchAll(/"([^"]+)" section/g)].map(m => m[1]);
+    assert.deepEqual(cited, ['Three tasks']);
+    for (const name of cited) assert.ok(headings.has(name), `a stored prompt names a heading the file does not have: ${name}`);
+  }
   const memory = trigger.slice(trigger.indexOf('This run\'s role is memory.'));
   includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
   assert.ok(memory.includes('`docs/routines/memory-promotion.md`'), 'the memory prompt must name its entry file');
