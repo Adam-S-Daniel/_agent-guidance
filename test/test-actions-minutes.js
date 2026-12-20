@@ -290,3 +290,22 @@ test("the workflow tests its script's exit codes the way the docs say", () => {
   assert.ok(sched["actions-minutes.yml"].schedules[0].cron.split(" ")[0] !== "0");
   assert.ok(!/\$\{\{\s*(inputs|github\.event)\./.test(fs.readFileSync(path.join(ROOT, ".github", "workflows", "actions-minutes.yml"), "utf8")));
 });
+
+test("measure: a public count at the listing ceiling is a floor, shown as 'or more'", async () => {
+  const big = Array.from({ length: 2500 }, (_, i) => ({ id: i + 1 }));
+  const world = {
+    tokens: {},
+    repos: { "o/busy": { private: false, runs: big }, "o/quiet": { private: false, runs: runs(1, 2) } },
+    jobs: {},
+  };
+  const { api } = fakeApi(world);
+  const r = await m.measure({ api, env: { GH_TOKEN: "x" }, repos: ["o/busy", "o/quiet"], now: NOW, cfg });
+  assert.equal(r.publicRunsAtLeast, true);
+  const md = m.renderMarkdown(r, cfg);
+  assert.match(md, /at least 2502 runs this month/);
+  assert.match(md, /\| o\/busy \| 2500 or more \|/);
+  assert.match(md, /\| o\/quiet \| 2 \|/);
+  const below = await m.measure({ api, env: { GH_TOKEN: "x" }, repos: ["o/quiet"], now: NOW, cfg });
+  assert.equal(below.publicRunsAtLeast, false);
+  assert.match(m.renderMarkdown(below, cfg), /: 2 runs this month/);
+});
