@@ -345,6 +345,8 @@ dependabot_auto_merge:
 # repo whose own file is absent, already managed, or lists only github-actions.
 # A repo with another ecosystem hand-maintains its file; cms-platform and its
 # callers, and repos without .githooks/dated-phrasing/package.json, are skipped.
+# A private repo gets templates/dependabot/dependabot.private.yml: the same
+# file with the github-actions interval weekly, not daily (ADR 0058).
 dependabot_config:
   deliver: true
 

@@ -125,6 +125,24 @@ test("silenceThresholdDays(null) === null", () => {
   assert.equal(silenceThresholdDays(null), null);
 });
 
+// The sync delivers one of two files (ADR 0058). Both must pass this sweep's
+// own shape and cooldown rules, and the weekly copy's threshold follows its
+// interval with no change here: 10 days where the daily file gets 4.
+test("the delivered templates: both meet the convention; daily is silent after 4 days, weekly after 10", () => {
+  const dir = path.join(__dirname, "..", "templates", "dependabot");
+  const daily = fs.readFileSync(path.join(dir, "dependabot.yml"), "utf8");
+  const weekly = fs.readFileSync(path.join(dir, "dependabot.private.yml"), "utf8");
+  for (const text of [daily, weekly]) {
+    assert.deepEqual(shapeGaps(text), []);
+    assert.deepEqual(cooldownGaps(text), []);
+    assert.deepEqual(parseSchedule(text).unrecognized, []);
+  }
+  assert.deepEqual(parseSchedule(daily).intervals, ["daily", "weekly"]);
+  assert.deepEqual(parseSchedule(weekly).intervals, ["weekly", "weekly"]);
+  assert.equal(silenceThresholdDays(parseSchedule(daily).shortestDays), 4);
+  assert.equal(silenceThresholdDays(parseSchedule(weekly).shortestDays), 10);
+});
+
 // ── 3. candidateShas ────────────────────────────────────────────────────────
 
 test("candidateShas: cms-platform shape returns both the path commit and the PR's merge commit", () => {

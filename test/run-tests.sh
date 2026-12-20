@@ -2636,11 +2636,17 @@ case "$1" in
                         ;;
                     dcorg)
                         # The Dependabot config lane's fixtures, off disk too.
+                        # A dc-hidden-* fixture is listed as a private repo
+                        # (ADR 0058). The others carry no isPrivate at all,
+                        # as every other owner's rows here do: a row without
+                        # it must read as public.
                         rows=""
                         for bare_dir in "${MOCK_BARE_DIR}"/dcorg_*; do
                             [[ -d "$bare_dir" ]] || continue
                             name=$(basename "$bare_dir")
-                            rows="${rows}${rows:+,}{\"nameWithOwner\":\"dcorg/${name#dcorg_}\"}"
+                            visibility=""
+                            [[ "$name" == dcorg_dc-hidden-* ]] && visibility=',"isPrivate":true'
+                            rows="${rows}${rows:+,}{\"nameWithOwner\":\"dcorg/${name#dcorg_}\"${visibility}}"
                         done
                         json="[$rows]"
                         ;;
@@ -6134,7 +6140,12 @@ setup_dc_repos() {
     local bare_dir="$1" work="$TEST_DIR/dc-work" name
     rm -rf "$bare_dir" "$work"
     mkdir -p "$bare_dir" "$work"
-    for name in dc-actions dc-none dc-drift dc-multi dc-nomanifest dc-cmscall dc-current cms-platform; do
+    # dc-hidden-* are the ones the gh mock lists as private: none has no file,
+    # daily holds the public template (what a private repo held before ADR
+    # 0058), current holds the private one. dc-weekly is public and holds the
+    # private one, as a repo made public would.
+    for name in dc-actions dc-none dc-drift dc-multi dc-nomanifest dc-cmscall dc-current cms-platform \
+                dc-hidden-none dc-hidden-daily dc-hidden-current dc-weekly; do
         gattr_git init -q --bare --initial-branch=main "$bare_dir/dcorg_$name"
         gattr_git init -q --initial-branch=main "$work/$name"
         echo "# $name" > "$work/$name/README.md"
@@ -6152,7 +6163,8 @@ setup_dc_repos() {
                 rm -rf "$work/$name/.githooks"
                 printf 'version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: "/"\n    schedule:\n      interval: daily\n' \
                     > "$work/$name/.github/dependabot.yml" ;;
-            dc-current) cp "$REPO_ROOT/templates/dependabot/dependabot.yml" "$work/$name/.github/dependabot.yml" ;;
+            dc-current|dc-hidden-daily) cp "$REPO_ROOT/templates/dependabot/dependabot.yml" "$work/$name/.github/dependabot.yml" ;;
+            dc-hidden-current|dc-weekly) cp "$REPO_ROOT/templates/dependabot/dependabot.private.yml" "$work/$name/.github/dependabot.yml" ;;
         esac
         [[ "$name" == dc-cmscall ]] && printf 'name: deps\njobs:\n  a:\n    uses: Adam-S-Daniel/cms-platform/.github/workflows/dependabot-auto-merge.yml@v1\n' > "$work/$name/.github/workflows/deps.yml"
         gattr_git -C "$work/$name" add -A

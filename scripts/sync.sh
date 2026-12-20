@@ -90,6 +90,12 @@ AUTOMERGE_SCHED_REL_PATH=".github/scheduler.d/dependabot-auto-merge.yml"
 # nothing but github-actions (or is already this template). Same carve-outs
 # as the auto-merge workflow above.
 DEPCFG_TEMPLATE="$REPO_ROOT/templates/dependabot/dependabot.yml"
+# A private repo gets this copy: the same file with the github-actions
+# interval weekly, because each Dependabot update job bills an Actions minute
+# there (ADR 0058). PRIVATE_REPOS holds the full name of each repo the owner
+# listing marked private; a repo it does not hold gets the file above.
+DEPCFG_TEMPLATE_PRIVATE="$REPO_ROOT/templates/dependabot/dependabot.private.yml"
+declare -A PRIVATE_REPOS=()
 DEPCFG_REL_PATH=".github/dependabot.yml"
 DEPCFG_HEADER="# Managed by _agent-guidance's templates/dependabot/"
 DEPCFG_MANIFEST_REL_PATH=".githooks/dated-phrasing/package.json"
@@ -526,10 +532,10 @@ fi
 # Same posture: only a literal `true` turns it on.
 DEPCFG_ENABLED=false
 if [[ "$(read_repos_yml '.dependabot_config.deliver // false')" == "true" ]]; then
-    if [[ -s "$DEPCFG_TEMPLATE" ]]; then
+    if [[ -s "$DEPCFG_TEMPLATE" && -s "$DEPCFG_TEMPLATE_PRIVATE" ]]; then
         DEPCFG_ENABLED=true
     else
-        echo "::warning::repos.yml turns on dependabot_config.deliver, but $DEPCFG_TEMPLATE is missing — not delivering it this run." >&2
+        echo "::warning::repos.yml turns on dependabot_config.deliver, but $DEPCFG_TEMPLATE or $DEPCFG_TEMPLATE_PRIVATE is missing — not delivering it this run." >&2
     fi
 fi
 
@@ -1047,9 +1053,9 @@ repo_list_raw=$(
     gh repo list "$ORG" \
         --no-archived \
         --source \
-        --json nameWithOwner \
+        --json nameWithOwner,isPrivate \
         --limit 1000 \
-        --jq '.[].nameWithOwner' 2>"$repo_list_err_file"
+        --jq '.[] | "\(.nameWithOwner)\t\(.isPrivate == true)"' 2>"$repo_list_err_file"
 ) || repo_list_rc=$?
 # Read and removed unconditionally, before the branch, so the `continue` below
 # cannot leak the file and the success path cannot either.
@@ -1061,7 +1067,16 @@ if [[ $repo_list_rc -ne 0 ]]; then
     continue
 fi
 
-mapfile -t REPOS < <(echo "$repo_list_raw" | grep -v "/${SELF_REPO}$" | sed '/^$/d' | sort)   # drop the blank line an empty owner produces
+# Each line is "<owner>/<name><TAB><true|false>": the second column says the
+# repo is private. Only the Dependabot config lane reads it (ADR 0058), and
+# nothing prints it: this log is public.
+while IFS=$'\t' read -r listed_repo listed_private; do
+    if [[ -n "$listed_repo" && "$listed_private" == "true" ]]; then
+        PRIVATE_REPOS["$listed_repo"]=1
+    fi
+done <<< "$repo_list_raw"
+
+mapfile -t REPOS < <(echo "$repo_list_raw" | cut -f1 | grep -v "/${SELF_REPO}$" | sed '/^$/d' | sort)   # drop the blank line an empty owner produces
 
 # ── Filter repos excluded via repos.yml ─────────────────────────────────────
 if [[ ${#EXCLUDED_REPOS[@]} -gt 0 ]]; then
@@ -1749,11 +1764,17 @@ for repo_name in "${REPOS[@]}"; do
     # missing | current | drifted | skipped | n/a. Written (missing, drifted)
     # only when the repo's own file is absent, equals the template, starts with
     # the managed header, or lists nothing but github-actions (ADR 0047). Any
-    # other ecosystem means the repo hand-maintains its file. Never written:
+    # other ecosystem means the repo hand-maintains its file. "The template" is
+    # the private copy for a private repo (ADR 0058), so a repo whose
+    # visibility changes reads as drifted and is rewritten. Never written:
     # cms-platform itself or a caller of its reusable workflows, a repo with no
     # dated-phrasing manifest (Dependabot errors on a directory with none),
     # and a symlinked, non-regular, gitignored or .yaml-spelled file.
     depcfg_state="n/a"
+    depcfg_template="$DEPCFG_TEMPLATE"
+    if [[ -n "${PRIVATE_REPOS[$repo_name]:-}" ]]; then
+        depcfg_template="$DEPCFG_TEMPLATE_PRIVATE"
+    fi
     if $DEPCFG_ENABLED; then
         depcfg_state="skipped"
         depcfg_other=""
@@ -1772,7 +1793,7 @@ for repo_name in "${REPOS[@]}"; do
             log "WARN: $DEPCFG_REL_PATH is gitignored in $repo_name — not delivered."
         elif [[ ! -f "$DEPCFG_REL_PATH" ]]; then
             depcfg_state="missing"
-        elif cmp -s "$DEPCFG_TEMPLATE" "$DEPCFG_REL_PATH"; then
+        elif cmp -s "$depcfg_template" "$DEPCFG_REL_PATH"; then
             depcfg_state="current"
         elif [[ "$(head -n 1 "$DEPCFG_REL_PATH")" == "$DEPCFG_HEADER"* ]]; then
             depcfg_state="drifted"
@@ -2295,7 +2316,7 @@ for repo_name in "${REPOS[@]}"; do
     depcfg_written=false
     if ! $depcfg_up_to_date; then
         mkdir -p "$(dirname "$DEPCFG_REL_PATH")"
-        cp "$DEPCFG_TEMPLATE" "$DEPCFG_REL_PATH"
+        cp "$depcfg_template" "$DEPCFG_REL_PATH"
         depcfg_written=true
         log "dependabot config: $DEPCFG_REL_PATH $([[ "$depcfg_state" == "drifted" ]] && echo updated || echo added)."
     fi
@@ -2598,7 +2619,10 @@ linguist-vendored so GitHub's language bar shows this repo's own code
         bootstrap_note="${bootstrap_note}
 
 $([[ "$depcfg_state" == "drifted" ]] && echo Updates || echo Adds) .github/dependabot.yml: github-actions updates grouped (own actions
-skip the cooldown) and the synced dated-phrasing npm dependency held back. The
+skip the cooldown) and the synced dated-phrasing npm dependency held back.
+Dependabot looks for action updates daily in a public repo and weekly in a
+private one, where each look bills an Actions minute (ADR 0058); security
+updates do not wait for that schedule. The
 file is managed by _agent-guidance's templates/dependabot/ and is overwritten
 on the next sync if it drifts, so change the template, not this copy. A repo
 that adds another ecosystem is no longer delivered it (ADR 0047)."

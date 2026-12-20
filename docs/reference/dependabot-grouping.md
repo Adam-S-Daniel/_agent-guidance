@@ -49,7 +49,12 @@ The sync now delivers `templates/dependabot/dependabot.yml` to repos whose
 `dependabot.yml` covers only github-actions
 ([ADR 0047](../decisions/0047-the-sync-owns-an-actions-only-repos-dependabot-config.md)).
 Repos with another ecosystem hand-maintain their file, and are being updated by
-hand to carry the same groups.
+hand to carry the same groups. A private repo gets
+`templates/dependabot/dependabot.private.yml`: the same file with the
+`github-actions` interval weekly, not daily, because each look bills an Actions
+minute there
+([ADR 0058](../decisions/0058-a-private-repos-dependabot-looks-for-action-updates-weekly.md)).
+Security updates do not wait for that interval.
 
 ## The sweep checks this
 
