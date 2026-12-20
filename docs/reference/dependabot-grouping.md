@@ -5,8 +5,10 @@ GitHub reference:
 
 ## Should we? Yes, with two carve-outs
 
-Sibling Dependabot PRs strand. The daily sweep
-([`dependabot-auto-merge.yml`](../../templates/dependabot-auto-merge/dependabot-auto-merge.yml))
+Sibling Dependabot PRs strand. The sweep
+([`dependabot-auto-merge.yml`](../../templates/dependabot-auto-merge/dependabot-auto-merge.yml)),
+which runs once on each day a Dependabot PR is open
+([ADR 0057](../decisions/0057-the-dependabot-sweep-runs-where-a-pull-request-is-open.md)),
 merges one, the rest fall behind, and the sweep never pushes, so each waits for
 the fleet worker's `@dependabot rebase`: a day or more per sibling. Action bumps
 that edit the same workflow file can fail outright, since `GITHUB_TOKEN` has no
@@ -47,7 +49,12 @@ The sync now delivers `templates/dependabot/dependabot.yml` to repos whose
 `dependabot.yml` covers only github-actions
 ([ADR 0047](../decisions/0047-the-sync-owns-an-actions-only-repos-dependabot-config.md)).
 Repos with another ecosystem hand-maintain their file, and are being updated by
-hand to carry the same groups.
+hand to carry the same groups. A private repo gets
+`templates/dependabot/dependabot.private.yml`: the same file with the
+`github-actions` interval weekly, not daily, because each look bills an Actions
+minute there
+([ADR 0058](../decisions/0058-a-private-repos-dependabot-looks-for-action-updates-weekly.md)).
+Security updates do not wait for that interval.
 
 ## The sweep checks this
 

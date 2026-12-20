@@ -492,6 +492,7 @@ test_sync_dependabot_config() {
 
     local bare="$TEST_DIR/dc-bare" out="$TEST_DIR/dc-sync" rc got
     local tmpl="$REPO_ROOT/templates/dependabot/dependabot.yml" cfg=".github/dependabot.yml"
+    local tmpl_private="$REPO_ROOT/templates/dependabot/dependabot.private.yml"
     setup_dc_repos "$bare"
     dc_show() { gattr_git -C "$bare/dcorg_$1" show "main:$2" 2>/dev/null; }
     printf 'exclude: []\ndefault_sections: []\n' > "$TEST_DIR/dc-repos-off.yml"
@@ -558,5 +559,52 @@ test_sync_dependabot_config() {
         pass "dependabot config (sync): a file already equal to the template gets no commit"
     else
         fail "dependabot config (sync): a file already equal to the template gets no commit"
+    fi
+
+    # ── A private repo gets the weekly copy (ADR 0058) ─────────────────
+    # Each Dependabot update job bills an Actions minute in a private repo,
+    # so its github-actions interval is weekly. Every assertion above is a
+    # public repo and compares against the daily file.
+    if cmp -s <(dc_show dc-hidden-none "$cfg") "$tmpl_private"; then
+        pass "dependabot config (private): a private repo with no dependabot.yml gets the weekly copy"
+    else
+        fail "dependabot config (private): a private repo with no dependabot.yml gets the weekly copy"
+    fi
+    if cmp -s <(dc_show dc-hidden-daily "$cfg") "$tmpl_private"; then
+        pass "dependabot config (private): a private repo holding the daily file is moved to the weekly copy"
+    else
+        fail "dependabot config (private): a private repo holding the daily file is moved to the weekly copy"
+    fi
+    got=$(gattr_git -C "$bare/dcorg_dc-hidden-current" log -1 --format=%s main)
+    if [[ "$got" != *"Dependabot"* ]] && cmp -s <(dc_show dc-hidden-current "$cfg") "$tmpl_private"; then
+        pass "dependabot config (private): a private repo already on the weekly copy gets no commit"
+    else
+        fail "dependabot config (private): a private repo already on the weekly copy gets no commit — last commit: $got"
+    fi
+    if cmp -s <(dc_show dc-weekly "$cfg") "$tmpl"; then
+        pass "dependabot config (private): a public repo holding the weekly copy is moved back to the daily file"
+    else
+        fail "dependabot config (private): a public repo holding the weekly copy is moved back to the daily file"
+    fi
+    # This log is a public repo's CI log: it may name a repo, never say which
+    # ones are private.
+    if grep -qiE 'private|visibility' "$out-on.log"; then
+        fail "dependabot config (private): the sync log says nothing about a repo's visibility — got: $(grep -iE 'private|visibility' "$out-on.log" | head -3 | tr '\n' ' ')"
+    else
+        pass "dependabot config (private): the sync log says nothing about a repo's visibility"
+    fi
+    # The two templates are one file with one value changed. Comments aside,
+    # everything but the github-actions interval is equal, so an edit to one
+    # that skips the other fails here.
+    local same_a same_b
+    same_a=$(yq -o=json -I=0 '.updates[0].schedule.interval = "x"' "$tmpl" 2>/dev/null) || same_a="a-unparseable"
+    same_b=$(yq -o=json -I=0 '.updates[0].schedule.interval = "x"' "$tmpl_private" 2>/dev/null) || same_b="b-unparseable"
+    if [[ -n "$same_a" && "$same_a" == "$same_b" \
+          && "$(yq '.updates[0]["package-ecosystem"] + " " + .updates[0].schedule.interval' "$tmpl" 2>/dev/null)" == "github-actions daily" \
+          && "$(yq '.updates[0]["package-ecosystem"] + " " + .updates[0].schedule.interval' "$tmpl_private" 2>/dev/null)" == "github-actions weekly" \
+          && "$(head -n 3 "$tmpl")" == "$(head -n 3 "$tmpl_private")" ]]; then
+        pass "dependabot config (private): the two templates differ only in the github-actions interval, daily and weekly"
+    else
+        fail "dependabot config (private): the two templates should differ only in the github-actions interval (daily in dependabot.yml, weekly in dependabot.private.yml)"
     fi
 }

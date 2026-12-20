@@ -1,0 +1,98 @@
+name: Dependabot sweep fire
+# Once a day, starts the Dependabot auto-merge sweep in each fleet repo that
+# has an open Dependabot pull request, and in no other. The sweep
+# (templates/dependabot-auto-merge/) used to run in every repo every day; a
+# run that finds nothing still bills a whole minute in a private repo, and
+# those minutes count against the monthly cap (docs/actions-minutes-cap.md).
+# This repo is public, so looking from here costs nothing. Why, what was
+# measured and what was rejected:
+# docs/decisions/0057-the-dependabot-sweep-runs-where-a-pull-request-is-open.md.
+#
+# It runs scripts/dependabot-sweep-fire.js, which lists each repo's open pull
+# requests and sends the `dependabot-auto-merge-sweep` repository_dispatch
+# event to a repo whose sweep workflow listens for it. It merges nothing and
+# reads no check: the sweep in the target repo decides everything.
+#
+# Credential: the existing `agents-md-sync` GitHub App (repository variable
+# `APP_CLIENT_ID`, repository secret `APP_PRIVATE_KEY`), which already holds
+# Contents: write and Pull requests: write for the sync. A repository_dispatch
+# event needs Contents: write; nothing was added to the App. The mint steps
+# below down-scope each token to contents: write and pull-requests: read, so
+# this workflow never holds the App's other permissions.
+#
+# Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
+# scheduler. A failed run is reported by this repo's scheduled-run-health.
+run-name: >-
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
+     || format('manual — @{0}', github.actor) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report which repos would get the event without sending it (true/false)'
+        type: string
+        default: 'false'
+
+permissions:
+  contents: read
+
+jobs:
+  fire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "20"
+
+      - run: npm ci
+
+      # continue-on-error, as in dependabot-config-health.yml: a missing
+      # installation on one owner costs only that owner's repos, and
+      # --require-owner-tokens below turns the missing token into a named
+      # failure instead of a silently partial run.
+      - name: Mint installation token for Adam-S-Daniel
+        id: token_adam_s_daniel
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: Adam-S-Daniel
+          permission-contents: write
+          permission-pull-requests: read
+
+      - name: Mint installation token for jodidaniel
+        id: token_jodidaniel
+        continue-on-error: true
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: jodidaniel
+          permission-contents: write
+          permission-pull-requests: read
+
+      # No plain GH_TOKEN fallback: the default token cannot send an event to
+      # another repo, and falling back to it would turn a missing App token
+      # into a run that looks at nothing and passes. Nothing is interpolated
+      # into this run: block; the flags are built in bash from env.
+      - name: Start the sweep where a Dependabot pull request is open
+        env:
+          GH_TOKEN_ADAM_S_DANIEL: ${{ steps.token_adam_s_daniel.outputs.token }}
+          GH_TOKEN_JODIDANIEL: ${{ steps.token_jodidaniel.outputs.token }}
+          SYNC_OWNERS: "Adam-S-Daniel jodidaniel"
+          FIRE_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--require-owner-tokens)
+          if [ "$FIRE_DRY_RUN" == "true" ]; then
+            args+=(--dry-run)
+          fi
+          node scripts/dependabot-sweep-fire.js "${args[@]}"

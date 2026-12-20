@@ -757,6 +757,29 @@ Local dry run:
 SYNC_OWNERS="Adam-S-Daniel jodidaniel" node scripts/dependabot-config-health.js --dry-run
 ```
 
+## Dependabot sweep fire
+
+A daily job (`.github/workflows/dependabot-sweep-fire.yml`, running
+`scripts/dependabot-sweep-fire.js`) lists the open pull requests of every
+non-fork, non-archived repo under both `SYNC_OWNERS`. Where one is by
+`dependabot[bot]` and the repo's `dependabot-auto-merge.yml` listens for it,
+the job sends the `dependabot-auto-merge-sweep` `repository_dispatch` event,
+which starts the sweep there. A repo with no Dependabot pull request gets no
+run that day, so a private repo spends no billed minute on an empty sweep;
+each repo's sweep also runs once a week whatever is open. See
+[ADR 0057](docs/decisions/0057-the-dependabot-sweep-runs-where-a-pull-request-is-open.md)
+for the measurements and the rejected alternatives.
+
+Credential: the same `agents-md-sync` App tokens, down-scoped at mint time to
+`contents: write` (what a `repository_dispatch` event needs) and
+`pull-requests: read`. The log counts private repos and does not name them.
+
+Local dry run (sends nothing):
+
+```bash
+SYNC_OWNERS="Adam-S-Daniel jodidaniel" node scripts/dependabot-sweep-fire.js --dry-run
+```
+
 ## Impact report
 
 A daily job (`.github/workflows/impact-report.yml`, running
