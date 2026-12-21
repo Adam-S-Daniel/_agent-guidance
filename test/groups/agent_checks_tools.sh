@@ -339,8 +339,9 @@ STUB
     "${g[@]}" add -A
     AC_LINT_PATH="$corebin"
     rc=$(ac_lint_run pre-commit)
-    if [[ $rc -eq 0 && "$(grep -c 'lint skipped: shellcheck is not on PATH' "$out.err")" -eq 1 ]]; then
-        pass "lint (missing tool): locally it skips the language with ONE notice and does not refuse"
+    if [[ $rc -eq 0 && "$(grep -c '^agent-checks (NOT RUN): shell lint did not run: shellcheck is not on PATH' "$out.err")" -eq 1 ]] \
+       && ! grep -qF 'agent-checks (warning): shell lint did not run' "$out.err"; then
+        pass "lint (missing tool): locally it skips the language with ONE plainly labeled NOT RUN notice and does not refuse"
     else
         fail "lint (missing tool): locally one notice, no refusal — exit $rc: $(cat "$out.err")"
     fi
