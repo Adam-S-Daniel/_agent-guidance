@@ -79,5 +79,3 @@ instead. It is temporary: it ends when its list is empty.
 - **claude-platform#10.** Count provider-upgrade runs since 2026-12-14 and
   check whether a pin-change pull request has come in. The issue closes after
   10 runs and the first pin-change pull request.
-- **security-alerts#35.** Take the timings the issue's open measurement items
-  define. Post numbers only.
