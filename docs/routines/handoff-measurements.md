@@ -71,13 +71,19 @@ instead. It is temporary: it ends when its list is empty.
   and the cost and turn count. If the Loop worker has not fired since
   2026-12-13, find why from `fleet-worker-fire.yml`'s recent runs (the decide
   step's log).
-- **_agent-guidance#760, on Mondays after 3 PM ET only.**
+- **_agent-guidance#760.** Both tasks below run on Mondays, and `get_trigger`
+  keeps a task's `last_run` until its next run, so read them on any day. Take
+  a reading when the task's `last_run.fired_at` is later than the last fire
+  #760 records for it and that run has finished. Otherwise skip it. Give the
+  fire time in the comment, so the next run can tell. A run that failed
+  before it started is a reading too: give its failure reason.
   - Lockfile weekly check (`trig_01QNMNYxvnnmGNFE3FW8nZeh`): did it run
     `scripts/lockfile-scan.sh`, and with how many tool calls? Item 3 accepts 4
     or fewer on a quiet week.
   - Weekly fleet health audit (`trig_01Gn7qkNfkMENrMcMRu7vgUa`): repos read
-    against repos live, and whether #774 closed. Item 2 needs two Mondays in a
-    row.
+    against repos live, and whether #774 closed. Item 2 needs every repo read
+    on two Mondays in a row. The 2026-12-21 run read 23 of 24, so the earliest
+    pair is 2026-12-28 and 2027-01-04.
 - **acsi-kit#194, item d.** Take the readings that item defines from the
   re-sync fixer's fires since 2026-12-14. Close the issue when every item but
   `needs-owner` ones is ticked.
