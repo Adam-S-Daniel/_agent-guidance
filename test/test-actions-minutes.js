@@ -10,6 +10,7 @@ const path = require("node:path");
 const YAML = require("yaml");
 
 const m = require("../scripts/actions-minutes.js");
+const rep = require("../scripts/actions-minutes-report.js");
 
 const ROOT = path.join(__dirname, "..");
 const cfg = m.loadConfig();
@@ -70,7 +71,7 @@ test("classify: precedence over, incomplete, near, ok", () => {
   assert.equal(c(cap + 1, 0), 1);
   assert.equal(c(0, 0, true), 2);
   assert.equal(c(0, cap * cfg.warn_at + 1, true), 2);
-  assert.equal(c(0, cap + 1, true), 1);
+  assert.equal(c(0, cap + 1, true), 4);
 });
 
 test("checkConfig refuses missing, extra and out-of-range keys", () => {
@@ -265,6 +266,7 @@ test("the cap number is written only in the config", () => {
   const re = new RegExp(`(^|[^0-9.,])(${cap}|${grouped})([^0-9]|$)`);
   const files = [
     "scripts/actions-minutes.js",
+    "scripts/actions-minutes-report.js",
     ".github/workflows/actions-minutes.yml",
     "docs/actions-minutes-cap.md",
     "test/test-actions-minutes.js",
@@ -308,4 +310,99 @@ test("measure: a public count at the listing ceiling is a floor, shown as 'or mo
   const below = await m.measure({ api, env: { GH_TOKEN: "x" }, repos: ["o/quiet"], now: NOW, cfg });
   assert.equal(below.publicRunsAtLeast, false);
   assert.match(m.renderMarkdown(below, cfg), /: 2 runs this month/);
+});
+
+// ── The report: one issue, one email a month ──────────────────────────────
+
+const summaryFor = (month) => `## Fleet Actions minutes, ${month} (UTC)\n\n**OVER CAP**\n\n| Billed minutes, month to date | 70 |\n| Projected month end | 140.5 |\n| Cap | 100 |\n`;
+
+function reportWith({ code, issue = null, closed = null, month = "2026-12", emailOn = true, sendFails = false }) {
+  const calls = [];
+  const logs = [];
+  const api = {
+    findIssue: () => issue,
+    findClosedIssue: () => closed,
+    createIssue: (body) => { calls.push(["create", body]); return { number: 9, html_url: "https://example.com/9" }; },
+    writeIssue: (n, body) => calls.push(["write", body, n]),
+    closeIssue: (n) => calls.push(["close", n]),
+    sendEmail: (subject, body) => { if (sendFails) throw new Error("refused"); calls.push(["email", subject, body]); },
+  };
+  const exit = rep.report({ api, code, summary: summaryFor(month), runUrl: "https://example.com/run", emailOn, log: (s) => logs.push(s) });
+  return { exit, calls, logs, kinds: calls.map((c) => c[0]) };
+}
+const issueWith = (body) => ({ number: 9, html_url: "https://example.com/9", body });
+
+test("report: the first over-cap run opens the issue, emails once and marks the month", () => {
+  const r = reportWith({ code: "1" });
+  assert.equal(r.exit, 0);
+  assert.deepEqual(r.kinds, ["create", "email", "write"]);
+  assert.equal(rep.emailedMonth(r.calls[0][1]), null);
+  assert.equal(rep.emailedMonth(r.calls[2][1]), "2026-12");
+  assert.match(r.calls[1][2], /Billed so far: 70 minutes\. Projected month end: 140\.5\. Cap: 100\./);
+  assert.equal(r.calls[1][2].split("\n")[2].split(" ").at(-1), "https://example.com/9");
+});
+
+test("report: a month already emailed is not emailed again, and the mark survives each update", () => {
+  for (const code of ["1", "2", "3", "4"]) {
+    const r = reportWith({ code, issue: issueWith("x\n<!-- over-cap-emailed: 2026-12 -->\n") });
+    assert.deepEqual(r.kinds, ["write"], `code ${code}`);
+    assert.equal(rep.emailedMonth(r.calls[0][1]), "2026-12");
+  }
+});
+
+test("report: a month that closed its issue and goes over again is not emailed twice", () => {
+  const closed = issueWith("<!-- over-cap-emailed: 2026-12 -->");
+  const again = reportWith({ code: "1", closed });
+  assert.deepEqual(again.kinds, ["create"]);
+  assert.equal(rep.emailedMonth(again.calls[0][1]), "2026-12");
+  assert.deepEqual(reportWith({ code: "1", month: "2027-01", closed }).kinds, ["create", "email", "write"]);
+});
+
+test("report: over the cap with a repo unread still emails", () => {
+  assert.deepEqual(reportWith({ code: "4" }).kinds, ["create", "email", "write"]);
+});
+
+test("report: the next month over the cap is emailed again on the same issue", () => {
+  const r = reportWith({ code: "1", month: "2027-01", issue: issueWith("<!-- over-cap-emailed: 2026-12 -->") });
+  assert.deepEqual(r.kinds, ["write", "email", "write"]);
+  assert.equal(rep.emailedMonth(r.calls[2][1]), "2027-01");
+});
+
+test("report: an issue opened for a near month is emailed when it goes over", () => {
+  assert.deepEqual(reportWith({ code: "3" }).kinds, ["create"]);
+  assert.deepEqual(reportWith({ code: "1", issue: issueWith("near") }).kinds, ["write", "email", "write"]);
+});
+
+test("report: a refused email fails the run and leaves the month unmarked, so it is retried", () => {
+  const r = reportWith({ code: "1", sendFails: true });
+  assert.equal(r.exit, 1);
+  assert.deepEqual(r.kinds, ["create"]);
+  assert.equal(rep.emailedMonth(r.calls[0][1]), null);
+});
+
+test("report: with email off the issue is still written, with a notice", () => {
+  const r = reportWith({ code: "1", emailOn: false });
+  assert.equal(r.exit, 0);
+  assert.deepEqual(r.kinds, ["create"]);
+  assert.match(r.logs.join("\n"), /::notice::/);
+});
+
+test("report: back under closes the issue; a script error leaves it alone", () => {
+  assert.deepEqual(reportWith({ code: "0", issue: issueWith("x") }).kinds, ["close"]);
+  assert.deepEqual(reportWith({ code: "0" }).kinds, []);
+  assert.deepEqual(reportWith({ code: "64", issue: issueWith("x") }).kinds, []);
+  assert.equal(rep.summaryMonth(m.renderMarkdown({
+    bounds: m.monthBounds(NOW), verdict: { label: "OK" }, privateRepos: 0, billed: 0, projected: 0,
+    failures: [], publicRuns: 0, publicTop: [],
+  }, cfg)), "2026-12");
+});
+
+test("the workflow is green over the cap and red only when the check is broken", () => {
+  const wf = YAML.parse(fs.readFileSync(path.join(ROOT, ".github", "workflows", "actions-minutes.yml"), "utf8"));
+  const step = wf.jobs.measure.steps.find((s) => s.name === "Fail when the minutes could not be measured");
+  const { spawnSync } = require("node:child_process");
+  const status = (code) => spawnSync("bash", ["-c", step.run], { env: { PATH: process.env.PATH, CODE: code } }).status;
+  for (const ok of ["0", "1", "3"]) assert.equal(status(ok), 0, `code ${ok}`);
+  for (const bad of ["2", "4", "64", ""]) assert.equal(status(bad), 1, `code ${bad}`);
+  assert.ok(wf.jobs.report.steps.some((s) => s.run === "node scripts/actions-minutes-report.js"));
 });

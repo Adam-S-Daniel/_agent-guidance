@@ -3,7 +3,9 @@ name: Fleet Actions minutes
 # every fleet repo of both owners (docs/actions-minutes-cap.md; the cap and
 # warn line are written only in scripts/actions-minutes-cap.yml). Opens or
 # updates ONE issue when the month is near or over the cap, or could not be
-# measured, and closes it once back under the warn line. Not a required check.
+# measured, and closes it once back under the warn line. That issue, plus one
+# email per over-cap month, is the alert, so an over-cap month leaves the run
+# green; red means the check itself is broken. Not a required check.
 
 # Its daily schedule is in .github/scheduler.yml, for the fleet's workflow
 # scheduler (aws-estate docs/scheduler.md), so it carries no on: schedule.
@@ -75,14 +77,16 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "actions-minutes exit code: $code"
 
-      # Exit 1 (over the cap) and 2 (not measurable) fail the run; 3 (near)
-      # only raises the issue. 64 is a script error, which also fails.
-      - name: Fail on over cap or unreadable
+      # 2 and 4 (a repo could not be read) and 64 (a script error) mean the check is broken and
+      # fail the run. 1 (over the cap) and 3 (near) are its results: the report
+      # job raises those, and a red run here would only make the health audit
+      # open a second issue for the same fact (_agent-guidance#800).
+      - name: Fail when the minutes could not be measured
         env:
           CODE: ${{ steps.run.outputs.code }}
         run: |
           case "$CODE" in
-            0|3) exit 0 ;;
+            0|1|3) exit 0 ;;
             *) echo "::error::Actions minutes check exited $CODE"; exit 1 ;;
           esac
 
@@ -92,36 +96,53 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       issues: write
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "20"
+
+      # The same self-alert App as health-escalation.yml
+      # (docs/health-escalation.md). Without it the issue is the only alert.
+      - name: Is the self-alert email needed and set up
+        id: email
+        env:
+          CODE: ${{ needs.measure.outputs.code }}
+          APP_ID: ${{ vars.SELF_ALERT_APP_ID }}
+          HAS_KEY: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY != '' }}
+        run: |
+          if { [ "$CODE" = 1 ] || [ "$CODE" = 4 ]; } && [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint the self-alert token
+        id: alert
+        if: steps.email.outputs.on == 'true'
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.SELF_ALERT_APP_ID }}
+          private-key: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY }}
+          owner: Adam-S-Daniel
+          repositories: fastmail-actions
+          permission-actions: write
+
+      # Runs even if the mint failed, so the issue is always written; the
+      # failed mint still turns the run red.
       - name: Open, update or close the tracking issue
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           CODE: ${{ needs.measure.outputs.code }}
           SUMMARY: ${{ needs.measure.outputs.summary }}
-        run: |
-          set -euo pipefail
-          title="Fleet Actions minutes near or over the monthly cap"
-          existing=$(gh issue list --state open --label half-built-or-broken \
-            --search "\"$title\" in:title" --json number,title \
-            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
-          case "$CODE" in
-            0)
-              if [ -n "$existing" ]; then
-                gh issue close "$existing" --comment "Back under the warn line; closing. The month is measured again tomorrow."
-              fi
-              ;;
-            1|2|3)
-              printf '%s\n\nTotals only; the rule and what to do are in docs/actions-minutes-cap.md. Run: %s/%s/actions/runs/%s\n' \
-                "$SUMMARY" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/body.md"
-              if [ -n "$existing" ]; then
-                gh issue edit "$existing" --body-file "$RUNNER_TEMP/body.md"
-              else
-                gh issue create --title "$title" --label half-built-or-broken --body-file "$RUNNER_TEMP/body.md"
-              fi
-              ;;
-            *)
-              echo "::warning::script error (exit $CODE); the issue is left as it is"
-              ;;
-          esac
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SELF_ALERT_REPO: Adam-S-Daniel/fastmail-actions
+          SELF_ALERT_TOKEN: ${{ steps.alert.outputs.token }}
+        run: node scripts/actions-minutes-report.js
