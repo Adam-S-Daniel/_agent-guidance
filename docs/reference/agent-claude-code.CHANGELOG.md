@@ -30,6 +30,33 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-22 — 2.1.354 through 2.1.354
+
+- **Checked:** 2026-12-22T02:30Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354), published 2026-12-21T19:35Z
+- **Window:** v2.1.354 (published 2026-12-21T19:35Z), the first stable release after v2.1.353: 1 release, 160 bullets (the 5 in group 1 are indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone; the section is the top one; tag `v2.1.354` listed by `git ls-remote --tags`); the tag page was fetched (HTTP 200, not marked Pre-release) for its publish time.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each fetched at its remote default-branch head (reached: `_agent-guidance` 6dfca22, `acsi-kit` 83a4af0, `adam-agentskills` a72c86f, `adam-agentskills-private` adeea201, `adamdaniel.ai` 1b120843, `ai-usage-dashboard` 28c5d5b, `aws-estate` 638c560, `claude-memory-map` 25fec7d, `claude-plan-usage-estimator` 26ca83d, `claude-platform` 95c9ab8, `cms-platform` d78d5a10, `fastmail-actions` a1f0264, `jodidaniel.com` dd956fe (owner `jodidaniel`), `repo-settings` 29ef6dd, `rss-inator` 59dfc41, `security-alerts` 6fbfda7, `skills-evals` 9617c148f, `verify-actions-lock` 8a7c4a3, `wsl-automation` 208a679; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the fetched heads.
+
+#### 1. Prompt-audit sweep trigger
+
+- [v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354), published 2026-12-21T19:35Z (bullet 2.1.354/0)
+  > Added Claude Opus 5.6 (`claude-opus-5-6`), now the default Opus model on most plans and providers — 1M context, $4/$20 per Mtok
+- [v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354), published 2026-12-21T19:35Z (bullet 2.1.354/1)
+  > Added Claude Sonnet 5.6 (`claude-sonnet-5-6`), now the default Sonnet model on most plans and providers — 1M context, $2/$10 per Mtok
+- [v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354), published 2026-12-21T19:35Z (bullet 2.1.354/2)
+  > Changed Opus 5.5 and Sonnet 5.5 picks saved to your account to move to 5.6 (on Enterprise, once an admin allows it); model IDs in settings stay. To go back, use `/model claude-opus-5-5`
+- [v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354), published 2026-12-21T19:35Z (bullet 2.1.354/8)
+  > Changed the default Opus to one that requires data retention, unless your organization is confirmed for zero data retention with it; to stay on Opus 5.5, set `ANTHROPIC_DEFAULT_OPUS_MODEL`
+- [v2.1.354](https://github.com/anthropics/claude-code/releases/tag/v2.1.354), published 2026-12-21T19:35Z (bullet 2.1.354/116)
+  > Improved `/doctor prompt-audit` to check saved memories and find writing-style rules, such as "sacrifice grammar", that make Claude's writing worse
+
+**Issues:** none filed. [_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) is an open `Prompt-audit sweep trigger:` issue, so no second one is filed and nothing fires (step 4a, item 2); the sweep it asked for has not finished.
+
+No other group met the name-the-surface bar. Considered and dropped: the move of the default Opus and Sonnet to 5.6 (2.1.354/0 to /2) for fleet files that name a model: the Cross-post watcher and Security alert triage routines pin `claude-sonnet-5-5` by name, `cms-platform`'s media discovery pins `claude-opus-5-5` in `scripts/media_discovery/llm.py`, and `skills-evals`' `evals/roster.yml` seats models from its own probe under ADR 0002, so none follows a changed alias; `ai-usage-dashboard`'s `Get-CallPoints` prices a model the weights table lacks from its family's newest row and counts all of it as assumed, so the 5.6 rows missing from `claude-plan-usage-estimator`'s dated table are handled in code and no earlier model launch filed an issue there; the effort start at medium on 5.6 (2.1.354/3), because `skills-evals` records `harness.effort` null as the CLI default and no fixture seats a 5.6 model yet; the `MEMORY.md` over-limit warning (the 200-line or 25 KB claims in `claude-memory-map`, `_agent-guidance` and `acsi-kit` stay true, the warning is additive); the CLAUDE.md-import symlink fix (2.1.354/95; no fleet `CLAUDE.md` or `AGENTS.md` is a symlink); `sandbox.filesystem.ask` (`skills-evals` validates `sandbox.filesystem` keys but no fleet file sets it); the `claude -p` fixes (`skills-evals` reads the `result` field and no documented behavior depends on the old exits); and the SessionStart read-only config folder fix (the `skills-bootstrap` hook is unaffected when the folder is writable). A grep of the fleet for `SubagentStop`, `/goal`, `forceLoginOrgUUID`, `CLAUDE_CODE_EXTRA_BODY`, `ANTHROPIC_DEFAULT_OPUS_MODEL` and npm plugin sources found no fleet file the other bullets change. Codex: no stable release after 0.179.0 (pages 1 and 2 of the release list hold 0.179.0 as the newest stable, and 0.180.0 alphas above it). The open discrepancies are unchanged: no bullet fixes the first-session plugin miss (the closest, a plugin newly enabled in server-managed settings staying off in VS Code and the desktop app, is another surface), the Remote Control startup case or the `cd` skills case.
+
+**Prompt-audit sweep:** not requested. Bullets 2.1.354/0, /1, /2 and /8 add Opus 5.6 and Sonnet 5.6 and change the default Opus and Sonnet, and bullet 2.1.354/116 changes `/doctor prompt-audit`, but the trigger issue [_agent-guidance#742](https://github.com/Adam-S-Daniel/_agent-guidance/issues/742) is still open, so no second one is filed (step 4a).
+
 ### 2026-12-19 — 2.1.353 through 2.1.353
 
 - **Checked:** 2026-12-19T02:20Z, [release log](https://github.com/anthropics/claude-code/releases)
