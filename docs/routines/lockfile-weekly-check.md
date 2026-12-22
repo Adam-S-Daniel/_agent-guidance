@@ -1,7 +1,7 @@
 # Routine: lockfile weekly check
 
 **Fires:** weekly, Monday 9:59 AM US Eastern
-(`CRON_TZ=America/New_York 59 8 * * 1`), from a claude.ai scheduled task
+(`CRON_TZ=America/New_York 59 9 * * 1`), from a claude.ai scheduled task
 named `Lockfile weekly check`, made on the Routines page (account level, not
 in a project). Each fire starts a fresh session with no memory of earlier
 runs, so everything it needs is here or in the repos. The prompt is short and
