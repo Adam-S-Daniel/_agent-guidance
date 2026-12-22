@@ -8,7 +8,7 @@ not in a project) with the GitHub connector and push notifications on. Each
 fire starts a fresh session. The prompt is short and points here, so the
 procedure changes by pull request.
 
-**Model:** Sonnet 5.5, set on the task. Keep it set: a blank model runs the
+**Model:** Sonnet 5.6, set on the task. Keep it set: a blank model runs the
 account default, Fable 5.2. Until 2026-11-18 this was a project task, `Fleet
 health audit` (`trig_01Cdy6b6F8SBpe5DD6z8NLgX`, now deleted), and project
 tasks run as project threads on Opus whatever their model setting says (its

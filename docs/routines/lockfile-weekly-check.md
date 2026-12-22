@@ -1,6 +1,6 @@
 # Routine: lockfile weekly check
 
-**Fires:** weekly, Monday 8:59 AM US Eastern
+**Fires:** weekly, Monday 9:59 AM US Eastern
 (`CRON_TZ=America/New_York 59 8 * * 1`), from a claude.ai scheduled task
 named `Lockfile weekly check`, made on the Routines page (account level, not
 in a project). Each fire starts a fresh session with no memory of earlier
@@ -16,8 +16,8 @@ routine does the work that issue asks for, up to a pull request.
 
 ## The trigger
 
-- **Scheduled task settings.** Schedule weekly, Monday 8:59 AM,
-  America/New_York. Model: Opus 5.5, set explicitly on the task, never left
+- **Scheduled task settings.** Schedule weekly, Monday 9:59 AM,
+  America/New_York. Model: Opus 5.6, set explicitly on the task, never left
   to a default: the run reviews an upstream release diff for changes that
   could fail a lockfile. Push notifications on. Connectors: the GitHub
   connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the
