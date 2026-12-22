@@ -55,9 +55,13 @@ report.
   `add_repo` with `access: "push"` (the audit files and closes issues there)
   for each repo on the list, this session only: never pass
   `save_to_project`. Agents may attach repos to a scheduled task's session
-  (ADR 0053). An `add_repo` refusal is that repo's result: record it as not
-  read, with the refusal's reason, and go on. The 2026-12-07 and 2026-12-14
-  runs skipped this step and read 3 of 17 and 1 of 23 repos
+  (ADR 0053). `repos.yml` names carry no owner, so when `add_repo` refuses
+  `Adam-S-Daniel/<repo>`, try `jodidaniel/<repo>` before you record anything:
+  the 2026-12-21 run asked for `squarespacetemp` under the wrong owner and
+  counted it as unread. A refusal under both owners is that repo's result:
+  record it as not read, with the refusal's reason, and go on.
+  The 2026-12-07 and 2026-12-14 runs skipped this step and read 3 of 17 and
+  1 of 23 repos
   ([#774](https://github.com/Adam-S-Daniel/_agent-guidance/issues/774)).
 - **Read every repo with `gh api` REST** (`repos/<o>/<r>/contents/<path>`,
   `.../git/trees/<branch>?recursive=1`, `.../issues`, `.../actions/runs`).
