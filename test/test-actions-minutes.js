@@ -339,7 +339,7 @@ test("report: the first over-cap run opens the issue, emails once and marks the 
   assert.equal(rep.emailedMonth(r.calls[0][1]), null);
   assert.equal(rep.emailedMonth(r.calls[2][1]), "2026-12");
   assert.match(r.calls[1][2], /Billed so far: 70 minutes\. Projected month end: 140\.5\. Cap: 100\./);
-  assert.match(r.calls[1][2], /https:\/\/example\.com\/9/);
+  assert.equal(r.calls[1][2].split("\n")[2].split(" ").at(-1), "https://example.com/9");
 });
 
 test("report: a month already emailed is not emailed again, and the mark survives each update", () => {
