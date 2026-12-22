@@ -61,8 +61,19 @@ status for a read failure, never a repo.
 
 On exit 1, 2 or 3 the workflow opens or updates one issue titled "Fleet
 Actions minutes near or over the monthly cap" (label `half-built-or-broken`),
-and closes it when a later run is back under the warn line. Exit 1 and 2 also
-fail the run. The fix is to cut minutes (fewer or shorter jobs, narrower
+and closes it when a later run is back under the warn line. On exit 1 it also
+emails the owner, once per month, through the self-alert App
+([health-escalation.md](health-escalation.md) has its setup); a marker in the
+issue's body records the month. [`scripts/actions-minutes-report.js`](../scripts/actions-minutes-report.js)
+does both.
+
+Exit 1 leaves the run **green**. The issue and the email are the alert, and a
+red run made the health audit open a second issue for the same month and email
+that one a week later ([#800](https://github.com/Adam-S-Daniel/_agent-guidance/issues/800)).
+A red run means the check is broken: exit 2, a script error, or an issue or
+email that could not be written or sent.
+
+The fix for an over-cap month is to cut minutes (fewer or shorter jobs, narrower
 triggers, caching, fewer matrix legs), not to raise the cap: only the owner
 changes it.
 
