@@ -273,7 +273,7 @@ no merge.
   secret come from that task's API trigger: `FLEET_WORKER_FIRE_URL` and
   `FLEET_WORKER_FIRE_BEARER` for the Fleet worker, `LOOP_WORKER_FIRE_URL` and
   `LOOP_WORKER_FIRE_BEARER` for the Loop worker. Fresh session per fire.
-  Environment: `My Whitelist`. Model: Sonnet 5.5, set explicitly on the task,
+  Environment: `My Whitelist`. Model: Sonnet 5.6, set explicitly on the task,
   never left to a default. Push notifications on, email off. "Auto-fix pull
   requests" on: it is the only automated path that repairs a failing check
   on a worker's PR, since no step of this file does (owner decision
@@ -370,7 +370,7 @@ no merge.
   `fleet-worker-fire.yml` does not fire it, so neither
   `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies to it (owner decision
   2026-12-11, [ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
-  Fresh session per fire. Environment: `My Whitelist`. Model: Sonnet 5.5, set
+  Fresh session per fire. Environment: `My Whitelist`. Model: Sonnet 5.6, set
   explicitly. Push notifications on, email off. Connectors: none. The
   session's own GitHub access (`gh api`) covers the attached repos; the first
   run, on 2026-12-12, read all of them that way. Repos: those under

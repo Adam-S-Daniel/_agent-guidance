@@ -582,7 +582,7 @@ test('fleet worker splits into a loop role and a maintenance role (ADR 0046)', (
   const two = prose(section(worker, 'Three tasks'));
   includes(two, ['**A run whose prompt names no role does all of them**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
   const trigger = prose(section(worker, 'The trigger'));
-  includes(trigger, ['Model: Sonnet 5.5, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
+  includes(trigger, ['Model: Sonnet 5.6, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
   // The maintenance prompt is not authorized for the loop's extra writes.
   const maintenance = trigger.slice(trigger.indexOf('This run\'s role is maintenance.'), trigger.indexOf('This run\'s role is loop.'));
   for (const word of ['retire-skill', 'loop-withdrawn', 'auto-merge']) assert.ok(!maintenance.includes(word), `maintenance prompt must not authorize ${word}`);
@@ -636,7 +636,7 @@ test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
     for (const name of cited) assert.ok(headings.has(name), `a stored prompt names a heading the file does not have: ${name}`);
   }
   const memory = trigger.slice(trigger.indexOf('This run\'s role is memory.'));
-  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
+  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.6, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
   assert.ok(memory.includes('`docs/routines/memory-promotion.md`'), 'the memory prompt must name its entry file');
   // Its daily time falls inside the weekly guidance merge window, or a
   // promotion that edits the fleet guidance would never have a run that may

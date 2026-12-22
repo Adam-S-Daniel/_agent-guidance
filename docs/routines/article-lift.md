@@ -19,7 +19,7 @@ needs an anthropic.com URL in the fire text.
 "Automatic Continuous Self Improvement and Evals" project. Its prompt is short and points here, so the procedure is
 reviewed as a pull request.
 
-**Model:** Sonnet 5.5 is set on the task (Adam, 2026-11-13), but it does not
+**Model:** Sonnet 5.6 is the choice for the task (Sonnet since 2026-11-13, Adam), but it does not
 take effect: a task created from a project thread starts a project thread, and
 those run on Opus whatever the task page says (the Fleet health audit, set the
 same way, ran Opus on 2026-11-16). Sonnet would only apply to a task created
