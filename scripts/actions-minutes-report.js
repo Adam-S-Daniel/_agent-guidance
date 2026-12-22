@@ -30,7 +30,7 @@ const { execFileSync } = require("node:child_process");
 
 const TITLE = "Fleet Actions minutes near or over the monthly cap";
 const LABEL = "half-built-or-broken";
-const OVER = "1";
+const OVER = ["1", "4"]; // 4: over the cap, and a repo could not be read
 const MARK = /<!-- over-cap-emailed: (\d{4}-\d{2}) -->/;
 
 /** The YYYY-MM the summary measures, from its heading. */
@@ -75,7 +75,7 @@ function renderEmail(month, summary, issueUrl) {
 
 /** Apply one result. `api` is injected so tests never touch the network. Returns the exit code. */
 function report({ api, code, summary, runUrl, emailOn, log }) {
-  if (!["0", "1", "2", "3"].includes(code)) {
+  if (!["0", "1", "2", "3", "4"].includes(code)) {
     log(`::warning::script error (exit ${code}); the issue is left as it is`);
     return 0;
   }
@@ -85,12 +85,15 @@ function report({ api, code, summary, runUrl, emailOn, log }) {
     return 0;
   }
   const month = summaryMonth(summary);
-  const emailed = existing ? emailedMonth(existing.body) : null;
+  // A month that dips under the warn line closes its issue; the mark is still
+  // on that closed issue if the month goes over again.
+  const marked = existing || api.findClosedIssue();
+  const emailed = marked ? emailedMonth(marked.body) : null;
   const body = renderBody(summary, runUrl, emailed);
   let issue = existing;
   if (issue) api.writeIssue(issue.number, body);
   else issue = api.createIssue(body);
-  if (code !== OVER || emailed === month) return 0;
+  if (!OVER.includes(code) || emailed === month) return 0;
   if (!emailOn) {
     log("::notice::over the cap, but the self-alert email is not set up; the issue is the only alert");
     return 0;
@@ -129,6 +132,13 @@ function buildApi(env) {
         if (hit) return hit;
         if (rows.length < 100) return null;
       }
+    },
+    // The most recently closed one: a month closes it only days before, so the
+    // first page, newest first, holds it.
+    findClosedIssue() {
+      const rows = gh(`${issues}?state=closed&labels=${LABEL}&sort=updated&direction=desc&per_page=100`, env.GH_TOKEN);
+      return rows.filter((i) => i.title === TITLE && !i.pull_request)
+        .sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at))[0] || null;
     },
     createIssue: (body) => gh(issues, env.GH_TOKEN, "POST", { title: TITLE, labels: [LABEL], body }),
     writeIssue: (n, body) => gh(`${issues}/${n}`, env.GH_TOKEN, "PATCH", { body }),

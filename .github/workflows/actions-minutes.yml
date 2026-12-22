@@ -77,7 +77,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "actions-minutes exit code: $code"
 
-      # 2 (not measurable) and 64 (a script error) mean the check is broken and
+      # 2 and 4 (a repo could not be read) and 64 (a script error) mean the check is broken and
       # fail the run. 1 (over the cap) and 3 (near) are its results: the report
       # job raises those, and a red run here would only make the health audit
       # open a second issue for the same fact (_agent-guidance#800).
@@ -116,7 +116,7 @@ jobs:
           APP_ID: ${{ vars.SELF_ALERT_APP_ID }}
           HAS_KEY: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY != '' }}
         run: |
-          if [ "$CODE" = 1 ] && [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then
+          if { [ "$CODE" = 1 ] || [ "$CODE" = 4 ]; } && [ -n "$APP_ID" ] && [ "$HAS_KEY" = true ]; then
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
             echo "on=false" >> "$GITHUB_OUTPUT"

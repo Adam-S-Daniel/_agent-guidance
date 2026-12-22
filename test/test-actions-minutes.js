@@ -71,7 +71,7 @@ test("classify: precedence over, incomplete, near, ok", () => {
   assert.equal(c(cap + 1, 0), 1);
   assert.equal(c(0, 0, true), 2);
   assert.equal(c(0, cap * cfg.warn_at + 1, true), 2);
-  assert.equal(c(0, cap + 1, true), 1);
+  assert.equal(c(0, cap + 1, true), 4);
 });
 
 test("checkConfig refuses missing, extra and out-of-range keys", () => {
@@ -316,11 +316,12 @@ test("measure: a public count at the listing ceiling is a floor, shown as 'or mo
 
 const summaryFor = (month) => `## Fleet Actions minutes, ${month} (UTC)\n\n**OVER CAP**\n\n| Billed minutes, month to date | 70 |\n| Projected month end | 140.5 |\n| Cap | 100 |\n`;
 
-function reportWith({ code, issue = null, month = "2026-12", emailOn = true, sendFails = false }) {
+function reportWith({ code, issue = null, closed = null, month = "2026-12", emailOn = true, sendFails = false }) {
   const calls = [];
   const logs = [];
   const api = {
     findIssue: () => issue,
+    findClosedIssue: () => closed,
     createIssue: (body) => { calls.push(["create", body]); return { number: 9, html_url: "https://example.com/9" }; },
     writeIssue: (n, body) => calls.push(["write", body, n]),
     closeIssue: (n) => calls.push(["close", n]),
@@ -342,11 +343,23 @@ test("report: the first over-cap run opens the issue, emails once and marks the 
 });
 
 test("report: a month already emailed is not emailed again, and the mark survives each update", () => {
-  for (const code of ["1", "2", "3"]) {
+  for (const code of ["1", "2", "3", "4"]) {
     const r = reportWith({ code, issue: issueWith("x\n<!-- over-cap-emailed: 2026-12 -->\n") });
     assert.deepEqual(r.kinds, ["write"], `code ${code}`);
     assert.equal(rep.emailedMonth(r.calls[0][1]), "2026-12");
   }
+});
+
+test("report: a month that closed its issue and goes over again is not emailed twice", () => {
+  const closed = issueWith("<!-- over-cap-emailed: 2026-12 -->");
+  const again = reportWith({ code: "1", closed });
+  assert.deepEqual(again.kinds, ["create"]);
+  assert.equal(rep.emailedMonth(again.calls[0][1]), "2026-12");
+  assert.deepEqual(reportWith({ code: "1", month: "2027-01", closed }).kinds, ["create", "email", "write"]);
+});
+
+test("report: over the cap with a repo unread still emails", () => {
+  assert.deepEqual(reportWith({ code: "4" }).kinds, ["create", "email", "write"]);
 });
 
 test("report: the next month over the cap is emailed again on the same issue", () => {
@@ -390,6 +403,6 @@ test("the workflow is green over the cap and red only when the check is broken",
   const { spawnSync } = require("node:child_process");
   const status = (code) => spawnSync("bash", ["-c", step.run], { env: { PATH: process.env.PATH, CODE: code } }).status;
   for (const ok of ["0", "1", "3"]) assert.equal(status(ok), 0, `code ${ok}`);
-  for (const bad of ["2", "64", ""]) assert.equal(status(bad), 1, `code ${bad}`);
+  for (const bad of ["2", "4", "64", ""]) assert.equal(status(bad), 1, `code ${bad}`);
   assert.ok(wf.jobs.report.steps.some((s) => s.run === "node scripts/actions-minutes-report.js"));
 });

@@ -21,7 +21,8 @@
  * Exit codes: 0 under the warn line; 1 OVER CAP (actual or projected billed
  * minutes above the cap); 2 INCOMPLETE (a private repo could not be read, so
  * the total is a floor, not a result); 3 NEAR CAP (projected above
- * warn_at * cap). Precedence: 1, then 2, then 3.
+ * warn_at * cap); 4 OVER CAP and INCOMPLETE (over even without the repos that
+ * could not be read). Precedence: 4, 1, 2, 3.
  *
  * This repo is public: output names an owner and an HTTP status for a read
  * failure, never a private repo, and gives private repos as totals only.
@@ -110,7 +111,7 @@ function projectMonthEnd(mtd, bounds, minDays) {
 /** The verdict and exit code for a result (see the header for the precedence). */
 function classify({ billed, projected, incomplete }, cfg) {
   const cap = cfg.monthly_billed_minutes_cap;
-  if (billed > cap || projected > cap) return { label: "OVER CAP", code: 1 };
+  if (billed > cap || projected > cap) return { label: "OVER CAP", code: incomplete ? 4 : 1 };
   if (incomplete) return { label: "INCOMPLETE", code: 2 };
   if (projected > cfg.warn_at * cap) return { label: "NEAR CAP", code: 3 };
   return { label: "OK", code: 0 };
