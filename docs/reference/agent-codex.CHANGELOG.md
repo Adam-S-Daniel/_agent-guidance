@@ -30,6 +30,29 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-23 — 0.180.0 through 0.180.0
+
+- **Checked:** 2026-12-23T02:10Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0), published 2026-12-23T01:47Z
+- **Window:** 0.180.0 (2026-12-23T01:47Z), the first stable release after 0.179.0: 1 stable release, 182 bullets (16 note bullets in new features, bug fixes and documentation and chores, plus a pull request list; the 2 in group 1 are indexed). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 to 3 (page 3 holds `rust-v0.179.0`, the previous entry's last version) and the tag page. Pre-release tags above and below 0.180.0 were excluded.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each fetched at its remote default-branch head (reached: `_agent-guidance` 2298c70, `acsi-kit` 06c4fe2, `adam-agentskills` a72c86f, `adam-agentskills-private` c2b1f94, `adamdaniel.ai` 7c2d8bf, `ai-usage-dashboard` 40472c2, `aws-estate` 4d552f1, `claude-memory-map` f6efa79, `claude-plan-usage-estimator` 26ca83d, `claude-platform` 86f1db4, `cms-platform` 3530b88, `fastmail-actions` a1f0264, `jodidaniel.com` cf1d957 (owner `jodidaniel`), `repo-settings` 29ef6dd, `rss-inator` 980aa63, `security-alerts` 277103e, `skills-evals` 107ca21, `verify-actions-lock` 8a7c4a3, `wsl-automation` 208a679; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed from two read-only inventories of those heads.
+
+#### 1. Eligible workspace-write sessions default to auto review
+
+- [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0), published 2026-12-23T01:47Z (bullet 0.180.0/2)
+  ```text
+  Eligible workspace-write sessions now default to automatic approval review, while respecting explicit reviewer choices and managed policies. (#68884)
+  ```
+- [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0), published 2026-12-23T01:47Z (bullet 0.180.0/128)
+  ```text
+  #68884 Default to auto review for eligible workspace-write sessions @jif-oai
+  ```
+
+**Issues:** [wsl-automation#183](https://github.com/Adam-S-Daniel/wsl-automation/issues/183). `wsl-automation` marks folders trusted in `~/.codex/config.toml` and keeps a Codex remote-control daemon, and no file in it sets `approvals_reviewer`, so approval requests there may now be decided by a model. Not measured here.
+
+No other group met the name-the-surface bar. Considered and dropped: the Linux sandbox symlink and bind-mount fixes (0.180.0/11 and /134; no fleet file claims anything about Codex's sandbox there); the skill catalog items (0.180.0/97 and /147; in the source they act on the read-by-name catalog, and the parser in `_agent-guidance`'s `scripts/check-codex-cloud-skills.py` is already tracked for catalog shape changes in [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729)); the new `codex exec` flags (0.180.0/0 and /1; no fleet script passes them or needs them); diagnostic logs on by default (0.180.0/15; no fleet file documents those logs); and `incremental_exec_tools` on by default (0.180.0/78; no fleet file depends on the tool declaration shape).
+
 ### 2026-12-18 — 0.179.0 through 0.179.0
 
 - **Checked:** 2026-12-18T02:14Z, [release log](https://github.com/openai/codex/releases)
