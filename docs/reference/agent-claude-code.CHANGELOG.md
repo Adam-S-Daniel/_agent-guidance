@@ -30,6 +30,16 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-23 — 2.1.355 through 2.1.356
+
+- **Checked:** 2026-12-23T02:10Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.356](https://github.com/anthropics/claude-code/releases/tag/v2.1.356), published 2026-12-22T18:45Z
+- **Window:** v2.1.355 (published 2026-12-22T05:55Z) through v2.1.356: 2 releases, 2 bullets (none indexed). The publish times are the `datetime` attributes on the tag pages, in UTC.
+- **Source text:** the matching `CHANGELOG.md` sections in `anthropics/claude-code` (shallow clone) and both tag pages, which match; tags `v2.1.355` and `v2.1.356` listed by `git ls-remote --tags`.
+- **Repos considered:** all 19, the same heads as the Codex entry of this date.
+
+No group. Each release's only bullet reads "Bug fixes and reliability improvements" ([v2.1.355](https://github.com/anthropics/claude-code/releases/tag/v2.1.355), [v2.1.356](https://github.com/anthropics/claude-code/releases/tag/v2.1.356)), so there is nothing to triage and no prompt-audit sweep bullet. The open discrepancies are unchanged.
+
 ### 2026-12-22 — 2.1.354 through 2.1.354
 
 - **Checked:** 2026-12-22T02:30Z, [release log](https://github.com/anthropics/claude-code/releases)
