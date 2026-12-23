@@ -49,7 +49,7 @@ window ([process](agent-discrepancy-process.md), last section).
   #68884 Default to auto review for eligible workspace-write sessions @jif-oai
   ```
 
-**Issues:** PENDING
+**Issues:** [wsl-automation#183](https://github.com/Adam-S-Daniel/wsl-automation/issues/183). `wsl-automation` marks folders trusted in `~/.codex/config.toml` and keeps a Codex remote-control daemon, and no file in it sets `approvals_reviewer`, so approval requests there may now be decided by a model. Not measured here.
 
 No other group met the name-the-surface bar. Considered and dropped: the Linux sandbox symlink and bind-mount fixes (0.180.0/11 and /134; no fleet file claims anything about Codex's sandbox there); the skill catalog items (0.180.0/97 and /147; in the source they act on the read-by-name catalog, and the parser in `_agent-guidance`'s `scripts/check-codex-cloud-skills.py` is already tracked for catalog shape changes in [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729)); the new `codex exec` flags (0.180.0/0 and /1; no fleet script passes them or needs them); diagnostic logs on by default (0.180.0/15; no fleet file documents those logs); and `incremental_exec_tools` on by default (0.180.0/78; no fleet file depends on the tool declaration shape).
 
