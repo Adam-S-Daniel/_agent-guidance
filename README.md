@@ -655,11 +655,10 @@ loop iteration: for owner `$ORG` they look for `GH_TOKEN_<OWNER>`, where
 not, they fall back to the plain `GH_TOKEN` captured before the loop started
 (restored on every iteration, so one owner's per-owner token never leaks into
 another's). The workflows populate `GH_TOKEN_<OWNER>` by minting a short-lived
-token per owner from a GitHub App at runtime — **mode (a) below, now active**.
-Modes (b) and (c) remain documented alternatives; using them means swapping the
-`create-github-app-token` mint steps back for `secrets.*` env references.
+token per owner from a GitHub App at runtime. A PAT also works if you replace
+those mint steps: the scripts take `GH_TOKEN_<OWNER>` or `GH_TOKEN`.
 
-### a) GitHub App (active — no rotation, ever)
+### GitHub App (no rotation)
 
 The workflows run in this mode. One GitHub App (`agents-md-sync`) with
 permissions `Contents: read & write`, `Pull requests: read & write`, and
@@ -679,43 +678,9 @@ and there is no PAT to rotate. The mint steps are `continue-on-error`, so a
 missing installation on one owner only skips that owner's repos; sync hard-fails
 only if **neither** token can be minted.
 
-### b) Alternative: two fine-grained PATs (single-owner scope each)
-
-A fine-grained PAT is scoped to a single GitHub resource owner, which maps
-cleanly onto the per-owner token resolution above. Create one fine-grained
-PAT per account with `contents:write` + `pull-requests:write` on all target
-repos, and add them as repository secrets:
-
-- `AGENTS_SYNC_READWRITE_TOKEN_ADAM_S_DANIEL`
-- `AGENTS_SYNC_READWRITE_TOKEN_JODIDANIEL`
-
-Optionally add a read-only pair for the nightly drift report (`contents:read`
-+ `pull-requests:read`):
-
-- `AGENTS_SYNC_READONLY_TOKEN_ADAM_S_DANIEL`
-- `AGENTS_SYNC_READONLY_TOKEN_JODIDANIEL`
-
-GitHub has no API to create or regenerate a PAT, so regeneration on expiry is
-manual by design — GitHub emails the token owner before it expires. After
-regenerating, update the secret with:
-
-```
-gh secret set <NAME> --repo Adam-S-Daniel/_agent-guidance
-```
-
-### c) Alternative: one classic PAT with `repo` scope (shared, coarser-grained)
-
-Classic PATs aren't resource-owner-scoped, so a single token can cover repos
-across both accounts (as long as the token's owner has access to both). Add
-it as `AGENTS_SYNC_READWRITE_TOKEN` (and, for the drift report,
-`AGENTS_SYNC_READONLY_TOKEN` with read-only scopes). This is the shared
-fallback used by any owner that has no per-owner token of its own — the two
-modes can be mixed, e.g. a per-owner PAT for one account and the shared
-classic PAT covering the other.
-
-Add the App credentials (or the alternative PAT secrets) under Settings →
+Add the App credentials under Settings →
 Secrets and variables → Actions on this repo — `APP_CLIENT_ID` as a **variable**,
-`APP_PRIVATE_KEY` as a **secret**. In App mode, `sync.yml`'s "Verify at least
+`APP_PRIVATE_KEY` as a **secret**. `sync.yml`'s "Verify at least
 one installation token was minted" step emits a `::warning::` for any owner
 whose token could not be minted (App not installed there) and continues,
 skipping that owner's repos; it hard-fails the whole job only if **neither**
