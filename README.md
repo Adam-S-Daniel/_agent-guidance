@@ -714,8 +714,9 @@ with Contents: write for the publish.
 
 ## Cron coverage
 
-A `schedule:`-triggered workflow fails silently — no PR goes red, nothing
-notifies. This repo's own `drift-report.yml` was red for 26 consecutive nights
+This repo's crons live in `.github/scheduler.yml`, not in `on.schedule:`; the
+fleet's workflow scheduler dispatches each workflow at its slot. A scheduled
+workflow fails silently — no PR goes red, nothing notifies. This repo's own `drift-report.yml` was red for 26 consecutive nights
 before anyone noticed. `scripts/check-cron-coverage.js` is the gate that says a
 repo running crons actually calls a `scheduled-run-health` reusable, and that
 the caller it has can fire and can file. A repo without an `actions.lock` calls
