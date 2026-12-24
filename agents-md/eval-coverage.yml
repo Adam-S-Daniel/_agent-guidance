@@ -278,6 +278,10 @@
     Rechecked 2026-11-08, holds: fails criteria 3 and 5 (the section's body is
     unchanged since this row was written and is still account facts). No
     freshness check reads base.md yet; that lighter check is still to build.
+    Rechecked 2026-12-24, holds: fails criteria 3 and 5 (the body is still
+    byte for byte the 2026-11-03 text and still account facts). Its plugin
+    names and setup.sh flags were checked by hand against adam-agentskills and
+    are current; no scheduled freshness check covers base.md yet.
   since: 2026-11-03
   bytes: 1228
 
