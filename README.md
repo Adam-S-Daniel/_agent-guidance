@@ -671,7 +671,7 @@ key as the repository **secret** `APP_PRIVATE_KEY`.
 `sync.yml` and `drift-report.yml` each mint a short-lived installation token
 **per owner** at runtime with
 [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
-(pinned to a full commit SHA) — one step per owner, writing into
+(exact tag, locked in `actions.lock`) — one step per owner, writing into
 `GH_TOKEN_ADAM_S_DANIEL` / `GH_TOKEN_JODIDANIEL`. Each token lives ~1 hour, is
 scoped to that owner's repos, and is minted fresh every run, so nothing expires
 and there is no PAT to rotate. The mint steps are `continue-on-error`, so a
