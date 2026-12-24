@@ -6,7 +6,7 @@ name: Anthropic article watch
 # docstring has the rules. Seen items live in article-watch/state.json on the
 # branch persistent/article-watch, written through the contents API.
 #
-# * schedule and workflow_dispatch only: no pull_request or push, so no path
+# * workflow_dispatch only (the workflow scheduler starts it): no pull_request or push, so no path
 #   filter and not a required check. scheduled-run-health.yml reports failed
 #   scheduled runs.
 # * Configuration lives in one place each, with no default: the feed URL and

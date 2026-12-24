@@ -8,7 +8,7 @@ name: Fire fleet worker
 # that mostly found nothing to do (2026-11-08 measurement), so the schedule
 # lives here and each task keeps only its API trigger.
 #
-# * schedule and workflow_dispatch only. No pull_request or push, so no path
+# * workflow_dispatch only (the workflow scheduler starts it). No pull_request or push, so no path
 #   filter and not a required check. scheduled-run-health.yml reports failed
 #   scheduled runs.
 # * One matrix job fires both tasks, so the gating below is written once. Each
@@ -43,8 +43,8 @@ name: Fire fleet worker
 #   LOOP_WORKER_EVERY_HOURS; 3, 6, 12, 24 or 168) thins that task's schedule
 #   for a smaller Claude plan. For the Fleet worker the variable is optional:
 #   unset, every scheduled run fires (every 3 hours); set, a scheduled run
-#   fires only when its cron line is on that cadence. Each cron line below
-#   names the longest cadence its slots belong to, and the line
+#   fires only when its cron line is on that cadence. Each cron line in
+#   .github/scheduler.yml names the longest cadence its slots belong to, and the line
 #   (the scheduler's schedule_line input) is the test. For the
 #   Loop worker the variable is required, with no default, because the loop's
 #   spend must fit the weekly eval cap: unset fails the fire naming it. A
