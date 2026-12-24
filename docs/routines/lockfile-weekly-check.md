@@ -66,10 +66,11 @@ credential could see. A repo it names as NOT REACHED is a finding, never a
 pass, and a 404 is never "gone". Two kinds of name are not findings. The
 script tries each name under both owners, so ignore a pairing when the same
 name was read under the other owner. `superoutrigger` belongs to a third
-owner (`repos.yml`, `cron_coverage.out_of_scope`) and is out of scope. Read repos the script could not reach
-anonymously (`git ls-remote`, a shallow clone) and say which you could not
-read. Use its rows for steps 1 and 2 instead of re-reading each repo, and
-attach a repo with `add_repo` only when a step needs to change it.
+owner (`repos.yml`, `cron_coverage.out_of_scope`) and is out of scope. Read
+repos the script could not reach anonymously (`git ls-remote`, a shallow
+clone) and say which you could not read. Use its rows for steps 1 and 2
+instead of re-reading each repo, and attach any other repo with `add_repo`
+only when a step needs to change it.
 
 **A listing that was refused is a finding, not a pass.** If the session
 cannot list an owner's repos (a cloud session may be refused anything
