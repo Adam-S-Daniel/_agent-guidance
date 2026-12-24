@@ -140,59 +140,14 @@ Normal hook runs keep the freshest delivered block per destination and report
 when a checkout is older; see [ADR 0016](docs/decisions/0016-the-freshest-delivery-wins-the-shared-global-block.md).
 
 The [delivery hook](.claude/hooks/fleet-memory.sh) also appends one best-effort
-JSON line to `fleet-delivery.jsonl` in the existing Claude config directory
-(`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`); Cloud mode uses `CODEX_HOME`
-instead. `FLEET_GUIDANCE_RECEIPT=0` disables observation. A receipt records
-`ts`, `hook`, `mode`, `load_reason: delivery`, and a `deliveries` array with
-fixed relative `file_path` labels, `memory_type: User`, `outcome`, `bytes`, and
-full `sha256`. The digest and byte count describe the exact managed block
-read from the successfully written destination or computed from Cloud's
-in-memory block. The detached read can race with later edits to that destination.
-A stamp-only refresh can record bytes with outcome `current`. A `current` run
-without replacement, `kept`, `skipped`,
-or `degraded` records null digest and zero bytes: that invocation delivered no
-guidance block. No personal content, resolved paths, or session identifiers
-are recorded. These are delivery observations, not evidence of what an agent
-loaded; [issue 123](https://github.com/Adam-S-Daniel/_agent-guidance/issues/123)
-still covers load-time verification.
-
-Each line is strictly below the opened descriptor's `PIPE_BUF` and 4 KiB,
-and uses one `O_APPEND` write with no locks, retries, read/modify/write, or
-rotation. Platforms without the required descriptor-relative operations and
-POSIX primitives silently skip observation, including native Windows Python
-under Git Bash without `O_DIRECTORY`, `O_NOFOLLOW`, or `geteuid`. A symlink
-anywhere in the receipt
-parent path (including `~/.claude`, `CLAUDE_CONFIG_DIR`, or Cloud `CODEX_HOME`)
-also skips silently; guidance delivery still follows its existing path rules.
-Descriptor-based checks reject symlink leaves, FIFOs, nonregular files,
-foreign ownership, and hard links. The 1 MiB cap is
-an advisory prewrite size check: a file already at the cap skips quietly,
-and concurrent writers can overshoot it by their pending lines. Receipt
-failures are silent and preserve delivery, stdout, and exit status. A missing,
-unsafe, or ambiguous delivered source skips the receipt altogether. The hook launches one detached
-Python receipt writer after its verdict and workspace notice are complete;
-it never waits for that writer. The writer arms a five-second lifetime deadline
-before Python startup customization, so a blocked observation exits silently.
-The writer resets an inherited ignored alarm disposition and unblocks SIGALRM
-before arming that deadline. A hook file owned by another user is also refused
-silently: its embedded receipt logic cannot be trusted, and the detached
-writer's streams stay closed so it cannot change the session's verdict. No
-receipt or identifying diagnostic is emitted for that refusal.
-Normal and workspace modes launch no foreground
-Python process; Cloud retains its existing delivery process and launches the
-same detached writer afterward. Metadata travels through bounded arguments,
-never prompt text or the external hook event on stdin. The hook remains compatible
-with Bash 3.2.
-
-Observation creates no temporary files or directories and does not use `TMPDIR`.
-The detached writer opens delivered files through validated parent descriptors,
-rejects files larger than 4 MiB, and hashes only the managed block. Larger files
-still deliver normally and skip observation. A missing receipt line can mean
-observation was skipped because Python was unavailable or the platform was
-unsupported, as well as that the hook never ran.
-A failed or short append is not retried and can leave a torn trailing line;
-consumers must tolerate it. The [receipt tests](test/test_codex_cloud_receipt.py)
-exercise failure isolation, descriptor races, and concurrent whole-line writes.
+JSON line per run to `fleet-delivery.jsonl` in the Claude config directory
+(`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`; `CODEX_HOME` in Cloud mode).
+`FLEET_GUIDANCE_RECEIPT=0` turns it off. It records what the hook delivered,
+not what an agent loaded;
+[issue 123](https://github.com/Adam-S-Daniel/_agent-guidance/issues/123) still
+covers load-time verification. A failed receipt never changes delivery, and a
+line can be missing or torn. The
+[receipt tests](test/test_codex_cloud_receipt.py) cover the details.
 
 Codex runs that hook through a **user-level** `SessionStart` entry, registered
 once per machine with `scripts/register-codex-hook.sh` (default target
@@ -216,19 +171,9 @@ the same launcher under Git Bash by explicit path (override with
 registration in place, including either earlier command that ran a repo's own
 `fleet-memory.sh`; re-trust the changed definition in `/hooks`.
 
-**2026-09-28 — parent-directory launches (historical):** `fleet-memory.sh
---workspace <dir>` still selects the freshest immediate child's payload and
-prints a `fleet-workspace:` line naming the child repos whose `AGENTS.md` must
-be read, because Codex does not load child instructions from a parent (nor
-through `--add-dir`). Since ADR 0043 the registered local-Codex command runs the
-per-user launcher, which does not call that mode, so a Codex session started
-from a multi-repo parent gets no such list; the guidance itself still arrives
-through the plugin hook. **Upgrade once per machine:** run
+**Upgrade once per machine:** run
 [`scripts/register-codex-hook.sh`](scripts/register-codex-hook.sh) after
 `setup.sh --owner-machine`, then re-trust the changed definition in `/hooks`.
-Both earlier defaults, and a command naming the deleted
-`.claude/hooks/codex-session-start.sh`, are upgraded in place; other
-hand-written variants stay untouched.
 
 The Codex Cloud cold-start path is verified with **Manual** environment setup
 and persistent `CODEX_HOME=/opt/codex`: preserve `npm ci`, then run
@@ -655,11 +600,10 @@ loop iteration: for owner `$ORG` they look for `GH_TOKEN_<OWNER>`, where
 not, they fall back to the plain `GH_TOKEN` captured before the loop started
 (restored on every iteration, so one owner's per-owner token never leaks into
 another's). The workflows populate `GH_TOKEN_<OWNER>` by minting a short-lived
-token per owner from a GitHub App at runtime — **mode (a) below, now active**.
-Modes (b) and (c) remain documented alternatives; using them means swapping the
-`create-github-app-token` mint steps back for `secrets.*` env references.
+token per owner from a GitHub App at runtime. A PAT also works if you replace
+those mint steps: the scripts take `GH_TOKEN_<OWNER>` or `GH_TOKEN`.
 
-### a) GitHub App (active — no rotation, ever)
+### GitHub App (no rotation)
 
 The workflows run in this mode. One GitHub App (`agents-md-sync`) with
 permissions `Contents: read & write`, `Pull requests: read & write`, and
@@ -672,50 +616,16 @@ key as the repository **secret** `APP_PRIVATE_KEY`.
 `sync.yml` and `drift-report.yml` each mint a short-lived installation token
 **per owner** at runtime with
 [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
-(pinned to a full commit SHA) — one step per owner, writing into
+(exact tag, locked in `actions.lock`) — one step per owner, writing into
 `GH_TOKEN_ADAM_S_DANIEL` / `GH_TOKEN_JODIDANIEL`. Each token lives ~1 hour, is
 scoped to that owner's repos, and is minted fresh every run, so nothing expires
 and there is no PAT to rotate. The mint steps are `continue-on-error`, so a
 missing installation on one owner only skips that owner's repos; sync hard-fails
 only if **neither** token can be minted.
 
-### b) Alternative: two fine-grained PATs (single-owner scope each)
-
-A fine-grained PAT is scoped to a single GitHub resource owner, which maps
-cleanly onto the per-owner token resolution above. Create one fine-grained
-PAT per account with `contents:write` + `pull-requests:write` on all target
-repos, and add them as repository secrets:
-
-- `AGENTS_SYNC_READWRITE_TOKEN_ADAM_S_DANIEL`
-- `AGENTS_SYNC_READWRITE_TOKEN_JODIDANIEL`
-
-Optionally add a read-only pair for the nightly drift report (`contents:read`
-+ `pull-requests:read`):
-
-- `AGENTS_SYNC_READONLY_TOKEN_ADAM_S_DANIEL`
-- `AGENTS_SYNC_READONLY_TOKEN_JODIDANIEL`
-
-GitHub has no API to create or regenerate a PAT, so regeneration on expiry is
-manual by design — GitHub emails the token owner before it expires. After
-regenerating, update the secret with:
-
-```
-gh secret set <NAME> --repo Adam-S-Daniel/_agent-guidance
-```
-
-### c) Alternative: one classic PAT with `repo` scope (shared, coarser-grained)
-
-Classic PATs aren't resource-owner-scoped, so a single token can cover repos
-across both accounts (as long as the token's owner has access to both). Add
-it as `AGENTS_SYNC_READWRITE_TOKEN` (and, for the drift report,
-`AGENTS_SYNC_READONLY_TOKEN` with read-only scopes). This is the shared
-fallback used by any owner that has no per-owner token of its own — the two
-modes can be mixed, e.g. a per-owner PAT for one account and the shared
-classic PAT covering the other.
-
-Add the App credentials (or the alternative PAT secrets) under Settings →
+Add the App credentials under Settings →
 Secrets and variables → Actions on this repo — `APP_CLIENT_ID` as a **variable**,
-`APP_PRIVATE_KEY` as a **secret**. In App mode, `sync.yml`'s "Verify at least
+`APP_PRIVATE_KEY` as a **secret**. `sync.yml`'s "Verify at least
 one installation token was minted" step emits a `::warning::` for any owner
 whose token could not be minted (App not installed there) and continues,
 skipping that owner's repos; it hard-fails the whole job only if **neither**
@@ -804,8 +714,9 @@ with Contents: write for the publish.
 
 ## Cron coverage
 
-A `schedule:`-triggered workflow fails silently — no PR goes red, nothing
-notifies. This repo's own `drift-report.yml` was red for 26 consecutive nights
+This repo's crons live in `.github/scheduler.yml`, not in `on.schedule:`; the
+fleet's workflow scheduler dispatches each workflow at its slot. A scheduled
+workflow fails silently — no PR goes red, nothing notifies. This repo's own `drift-report.yml` was red for 26 consecutive nights
 before anyone noticed. `scripts/check-cron-coverage.js` is the gate that says a
 repo running crons actually calls a `scheduled-run-health` reusable, and that
 the caller it has can fire and can file. A repo without an `actions.lock` calls

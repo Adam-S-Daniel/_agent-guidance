@@ -7,8 +7,7 @@ list its sections with `grep -n '^##' /tmp/cl.md`, and read it in slices
 (`sed -n '<from>,<to>p' /tmp/cl.md`); a slice that comes back as a preview was
 too long, so read it again in halves. Before acting, read in full, in file
 order: the opening above the first `##` heading, then "Constraints", "The
-trigger", "Repos considered", "Switches", "First run", "Each run" and "Known
-traps". **A section not read has not been followed.**
+trigger", "Repos considered", "Switches", "Each run" and "Known traps". **A section not read has not been followed.**
 
 Instructions for a scheduled Claude Code routine that repeats the 2026-09-25
 review for each new batch of Claude Code and Codex releases. Each run:
@@ -47,14 +46,14 @@ superseded by
 passed and the session's permission classifier denied the merge call, and
 the owner merged
 [#222](https://github.com/Adam-S-Daniel/_agent-guidance/pull/222) by hand.
-Every issue a run files carries the `agent-ready` label, so the laptop
-issue worker ([`agent-issue-worker.md`](agent-issue-worker.md)) can take it
-to a PR. The one exception is the prompt-audit sweep trigger issue
+Every issue a run files carries the `agent-ready` label, so the fleet
+worker's issue pass ([`agent-issue-worker.md`](agent-issue-worker.md)) can
+take it to a PR. The one exception is the prompt-audit sweep trigger issue
 (step 4a), which carries no label.
 
 The routine passed three dry runs
 (2026-09-28), a negative-control dry run (#205) and one live single-repo
-pass (#206; see **First run**). The live pass filed no issue, because its
+pass (#206). The live pass filed no issue, because its
 one group was already tracked, so filing and reading back a new issue has
 not yet run live.
 
@@ -198,26 +197,6 @@ time:
 
 Neither switch is inferred from anything else. Absent both, the run covers
 both agents and every repo **Repos considered** lists.
-
-## First run
-
-Do this once, by hand, before the paused Routine is ever unpaused:
-
-1. **`DRY_RUN` with `SCOPE=codex`.** Check: the run pushed only its
-   assigned branch, whose name has no `<`/`>`; the PR title starts with
-   `Vendor changelog routine: ` and carries a real date; the window and filters
-   match step 1, below; the reached/`NOT REACHED` list is complete for every
-   repo in **Repos considered**; the diff touches only the paths listed in
-   **Constraints**; and that no issue was created in either owner.
-2. **A negative control.** Either make one listed repo unreachable (detach
-   it, or point the run at a stale credential), or name a repo in `SCOPE`
-   that is not attached. The run must stop loudly and say which repo and
-   why — a run that continues quietly has failed the control, not passed it.
-3. **One live pass, limited to one repo** (`SCOPE=codex,<repo>`, no
-   `DRY_RUN`). Confirm the filed issue reads back correctly (step 4's
-   verification) before running the Routine unrestricted.
-
-Only after all three pass may the pause be lifted.
 
 ## Each run
 
@@ -490,7 +469,7 @@ fixed before anything is filed.
    before sending the rest. Then print each body just before posting it.
    Create each issue with the label `agent-ready` in the create call itself
    (REST `POST /repos/{owner}/{repo}/issues` with `"labels": ["agent-ready"]`
-   in the JSON body), never as a later edit, so the laptop issue worker
+   in the JSON body), never as a later edit, so the fleet worker's issue pass
    ([`agent-issue-worker.md`](agent-issue-worker.md)) never sees an
    unlabeled half-filed issue. No other label. Record
    `<agent>/<entry date>/<group> <owner>/<repo>#<n>` in

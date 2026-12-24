@@ -18,8 +18,8 @@ name: Impact report
 # every later step is skipped and the run still succeeds, so
 # scheduled-run-health.yml sees a green run. Unset fails naming it.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:

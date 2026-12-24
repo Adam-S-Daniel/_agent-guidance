@@ -45,8 +45,7 @@ fleet-worker-fire.yml:
       inputs: {schedule_line: "20 3,9,15,21 * * *"}
 
 health-escalation.yml:
-  # An odd minute; delivery runs hours late anyway, and nothing here
-  # depends on when a run starts.
+  # An odd minute; nothing here depends on when a run starts.
   schedules:
     - cron: "41 14 * * *"
 
@@ -62,10 +61,7 @@ impact-report.yml:
     - cron: "53 6 * * *"
 
 scheduled-run-health.yml:
-  # Off-peak offset minute (house precedent). GitHub delivers this cron
-  # late: over the 60 scheduled runs before 2026-12-14, a median of 8 h
-  # after the slot, p90 15 h, max 21 h (the drift report's daily cron
-  # measured the same). The reusable's 48h scan window absorbs that.
+  # Off-peak offset minute (house precedent).
   schedules:
     - cron: "47 8 * * *"
 
@@ -73,10 +69,8 @@ skills-lock-bump.yml:
   # Off-peak, offset minute (house precedent — see scheduled-run-health.yml).
   # Placed away from this repo's other crons (the drift report, the
   # Dependabot sweep, the scheduled-run health audit and the rest) by
-  # preference, not as a non-overlap guarantee: scheduled-run-health.yml
-  # records measured GitHub cron lag of 8 h median (p90 15 h) on daily
-  # crons, which swamps 41 minutes of nominal separation. Nothing breaks if two of these do overlap;
-  # they are separate workflows on separate runners.
+  # preference. Nothing breaks if two of these do overlap; they are separate
+  # workflows on separate runners.
   #
   # EVERY SIX HOURS, not daily. A registry skill edit re-pins the registry's
   # own skills.lock in the same pull request, but reaches a consumer only

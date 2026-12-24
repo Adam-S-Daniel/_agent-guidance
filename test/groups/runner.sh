@@ -10,20 +10,19 @@
 # ci.yml's suite shards and gates skip their steps when this says the change
 # does not need them, so every answer that lets a step skip is pinned here:
 # an unread doc skips everything, a doc a script reads runs only the groups
-# that test it, and anything else (code, an extra reader, the adoption kit, an
+# that test it, and anything else (code, an extra reader, an
 # unreadable range, a dispatch) runs everything.
 test_ci_scope() {
     echo ""
     echo "=== Test: ci-scope.sh decides which CI steps a change needs ==="
     local dir="$TEST_DIR/ci-scope" ev="$TEST_DIR/ci-scope-event.json" base out
-    rm -rf "$dir"; mkdir -p "$dir/docs/reference/adopt-the-whole-system" "$dir/scripts" "$dir/test"
+    rm -rf "$dir"; mkdir -p "$dir/docs" "$dir/scripts" "$dir/test"
     git -C "$dir" init -q
     git -C "$dir" config user.email ci@example.com
     git -C "$dir" config user.name ci
     printf '# unread\n' > "$dir/docs/unread.md"
     printf '# read\n' > "$dir/docs/read-by-code.md"
     printf '# ledger\n' > "$dir/docs/agent-checks-lessons.md"
-    printf '# kit\n' > "$dir/docs/reference/adopt-the-whole-system/kit.md"
     printf 'see read-by-code.md\n' > "$dir/scripts/reader.sh"
     printf 'p = "docs/agent-checks-lessons.md"\n' > "$dir/scripts/agent_check_lane.py"
     printf 'x = 1\n' > "$dir/scripts/code.py"
@@ -68,8 +67,6 @@ test_ci_scope() {
     scope_case "a doc a script names runs everything" "scope=full run=true" "bump" docs/read-by-code.md
     scope_case "code runs everything" "scope=full run=true" "bump" scripts/code.py
     scope_case "docs plus code runs everything" "scope=full run=true" "bump" docs/unread.md scripts/code.py
-    scope_case "the adoption kit runs everything" "scope=full run=true" "bump" \
-        docs/reference/adopt-the-whole-system/kit.md
     scope_case "an empty diff runs everything" "scope=full run=true" "bump"
     scope_case "a vendor changelog file runs only self_hosted" \
         "scope=self_hosted run=true" "drift sweep_retry self_hosted" docs/reference/agent-codex.CHANGELOG.md

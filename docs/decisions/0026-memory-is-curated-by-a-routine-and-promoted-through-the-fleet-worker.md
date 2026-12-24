@@ -2,7 +2,7 @@
 
 **Status:** Accepted (2026-10-26). Amended 2026-12-11 by
 [0055](0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md):
-curation runs daily, and text promotions go through the Memory promotion task.
+curation runs daily, and text promotions go through the Memory promotion task. Amended by [0038](0038-memory-curation-checks-claims-against-evidence.md).
 
 ## Context
 

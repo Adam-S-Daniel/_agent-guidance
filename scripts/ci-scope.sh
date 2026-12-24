@@ -104,7 +104,6 @@ changed=$(git -C "$repo" diff --no-renames --name-only "$from" "$head" 2>/dev/nu
 groups=""
 while IFS= read -r f; do
     [[ "$f" == docs/* ]] || emit full
-    [[ "$f" == docs/reference/adopt-the-whole-system/* ]] && emit full
     name="${f##*/}"
     # Tracked files at the head commit, outside docs/, that name this file.
     # Exit 1 is "no file names it"; anything higher is an error (a missing

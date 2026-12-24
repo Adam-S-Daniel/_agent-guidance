@@ -12,8 +12,8 @@ name: Health reusable parity
 # is opened with the agents-md-sync App's token, as skills-lock-bump.yml's
 # are, because a GITHUB_TOKEN push would not start the required checks.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:

@@ -85,5 +85,4 @@ line.
 ## Cost and measurement
 
 Its runs show under the routine name `Memory promotion`. The estimate at the
-decision was 0.4 to 1.2% of the account's weekly allowance a week. The first
-measured report is due 2026-12-18.
+decision was 0.4 to 1.2% of the account's weekly allowance a week.

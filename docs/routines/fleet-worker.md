@@ -108,7 +108,7 @@ the [memory curation routine](memory-curation.md) and the daily
 scheduled-run health audit file. The audit is the fleet's one detector for
 failing workflow runs: scheduled runs, plus push, dispatch and other runs on
 the default branch. It labels its `ci` tracking issue `agent-ready`, so a
-failure the audit finds reaches a fix PR within 3 hours. A memory-promotion
+failure the audit finds reaches a fix PR within 6 hours. A memory-promotion
 issue (`Memory promotion <date>: ...`) proposes facts from agent memory for
 the repo's own files. When its target is the repo-specific half of an
 `AGENTS.md`, a `CLAUDE.md`, a `SKILL.md` body or the fleet guidance, its fix
@@ -142,8 +142,7 @@ its own that the pace hold does not pause (owner decision 2026-12-11, [ADR
 
 **A run's role is the one its prompt names** (see "The trigger"): `loop`,
 `maintenance` or `memory`. **A run whose prompt names no role does all of
-them**, exactly as the single task did before the split, so the existing task
-keeps working until the owner pastes the new prompts. Every rule below that
+them**. Every rule below that
 does not name a role applies to a run of any role, to the steps it runs.
 
 | Step | Loop role | Maintenance role | Memory role |
@@ -358,8 +357,7 @@ no merge.
   edit a task another surface created, but since
   [ADR 0053](../decisions/0053-agents-create-delete-and-attach-repos-to-scheduled-tasks.md)
   it may create the task from these prompts itself (from a laptop session,
-  model set explicitly, within the loop's cap). Until one is created, the existing `Fleet worker` task keeps its old prompt, which names no
-  role, so it runs every role's steps (see "Three tasks").
+  model set explicitly, within the loop's cap).
 
 - **Memory promotion task settings.** Name `Memory promotion`. It has its
   own schedule on the Routines page, daily,
@@ -1435,9 +1433,9 @@ The run's final message has, in this order:
    run. So does `<k>` below 3 with a candidate left that the summary does not
    name with a skip reason: the pass ended early.
 6. **Always, as the last line, even when all three numbers are zero:**
-   (a loop run or a run with no role; a maintenance run has none)
+   (a loop run or a run with no role; maintenance and memory runs have none)
    `Lessons: read <n>, new <k>, handled <m>`, with the counts defined under the
    lesson-check pass's inputs. When the `persistent/lessons` branch could not
    be read, append `; persistent/lessons NOT REACHED`. A loop or no-role summary without
    this line means the lesson-check pass did not run, which is a defect in
-   the run. A maintenance run has no lesson-check pass and no such line.
+   the run. Maintenance and memory runs have no lesson-check pass and no such line.

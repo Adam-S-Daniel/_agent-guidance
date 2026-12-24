@@ -68,8 +68,8 @@
 #
 # - the patterns in `PRIVACY_DENYLIST_FILE`, else `~/.config/privacy-denylist.txt`
 #   (one Python regular expression per line, `#` comments and blank lines
-#   skipped, matched case-insensitively: the format of adam-agentskills'
-#   `scripts/check_privacy_denylist.py`);
+#   skipped, matched case-insensitively: the format
+#   `.githooks/privacy-denylist.py` reads);
 # - this machine's account name inside a home-directory path, and its hostname
 #   as a whole word, under the identity rules of agent-checks' `local-identity`
 #   (`AGENT_CHECKS_LOCAL_USER`/`AGENT_CHECKS_LOCAL_HOST` override the lookup,
