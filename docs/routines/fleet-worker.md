@@ -142,8 +142,7 @@ its own that the pace hold does not pause (owner decision 2026-12-11, [ADR
 
 **A run's role is the one its prompt names** (see "The trigger"): `loop`,
 `maintenance` or `memory`. **A run whose prompt names no role does all of
-them**, exactly as the single task did before the split, so the existing task
-keeps working until the owner pastes the new prompts. Every rule below that
+them**. Every rule below that
 does not name a role applies to a run of any role, to the steps it runs.
 
 | Step | Loop role | Maintenance role | Memory role |
@@ -358,8 +357,7 @@ no merge.
   edit a task another surface created, but since
   [ADR 0053](../decisions/0053-agents-create-delete-and-attach-repos-to-scheduled-tasks.md)
   it may create the task from these prompts itself (from a laptop session,
-  model set explicitly, within the loop's cap). Until one is created, the existing `Fleet worker` task keeps its old prompt, which names no
-  role, so it runs every role's steps (see "Three tasks").
+  model set explicitly, within the loop's cap).
 
 - **Memory promotion task settings.** Name `Memory promotion`. It has its
   own schedule on the Routines page, daily,
