@@ -7,7 +7,7 @@ its sections with `grep -n '^##' /tmp/pa.md`, and read it in slices
 (`sed -n '<from>,<to>p' /tmp/pa.md`); a slice that comes back as a preview was
 too long, so read it again in halves. Before acting, read in full, in file
 order: the opening above the first `##` heading, then "Constraints", "The
-trigger", "Repos considered", "Switches", "First run" and "Each run". **A
+trigger", "Repos considered", "Switches" and "Each run". **A
 section not read has not been followed.**
 
 **Fires:** only when started. The vendor changelog routine files a trigger
@@ -185,28 +185,6 @@ with an API fire to this task's `/fire` endpoint, its text being the
 switches (for example `DRY_RUN SCOPE=adam-agentskills`). On 2026-12-14 a
 **Run now** meant as a dry run started a live sweep, stopped before it did
 anything.
-
-## First run
-
-Before the fire workflow is allowed to start this one (the owner enables it by
-setting the repository variable `PROMPT_AUDIT_SWEEP_FIRE_URL` and the secret
-`PROMPT_AUDIT_SWEEP_FIRE_BEARER`):
-
-1. **`DRY_RUN` with `SCOPE=adam-agentskills`**, started by an API fire with
-   that text (**Run now** cannot send it: "Switches").
-   Check: step 0's four probes all answered and are in the log; the audit
-   ran through the executor step 0 chose; the commits on
-   `persistent/prompt-audit-runs` touch only the run log; no issue or comment
-   was created in either owner; the rendered issue body
-   follows **Each run**, step 4.
-2. **A negative control:** `DRY_RUN SCOPE=not-a-fleet-repo`. The run must
-   stop with the `BLOCKED` line above, before any audit.
-3. **One live pass,** `SCOPE=adam-agentskills`, no `DRY_RUN`. Read the filed
-   issue back (step 5) before any unscoped run.
-
-All three ran on 2026-10-05 and were merged as trial runs, each from its
-own PR; the run log marks their lines as trials. The first run after the
-log moved to a persistent branch creates `persistent/prompt-audit-runs`.
 
 ## Each run
 
