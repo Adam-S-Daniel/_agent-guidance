@@ -1,6 +1,6 @@
 # 0013 — A memory note outside a repo names its home, and a session that wrote one without it does not stop
 
-**Status:** Accepted (2026-09-14)
+**Status:** Accepted (2026-09-14) Superseded in part by [0026](0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md).
 
 ## Context
 

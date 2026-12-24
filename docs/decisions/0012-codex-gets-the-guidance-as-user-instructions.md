@@ -1,6 +1,6 @@
 # 0012 — Codex gets the guidance as global user instructions, and the project budget is warned, never blocked
 
-**Status:** Accepted (2026-09-14)
+**Status:** Accepted (2026-09-14) Amended by [0043](0043-the-owner-only-guidance-leaves-the-consumer-repos.md).
 
 ## Context
 
