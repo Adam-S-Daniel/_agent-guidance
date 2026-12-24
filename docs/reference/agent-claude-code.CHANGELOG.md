@@ -30,6 +30,16 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-24 — 2.1.357 through 2.1.357
+
+- **Checked:** 2026-12-24T02:10Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.357](https://github.com/anthropics/claude-code/releases/tag/v2.1.357), published 2026-12-23T03:05Z
+- **Window:** v2.1.357 (published 2026-12-23T03:05Z), the first stable release after v2.1.356: 1 release, 1 bullet (none indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone) and the tag page, which match; tag `v2.1.357` listed by `git ls-remote --tags`.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head (reached: `_agent-guidance` 7917d51, `acsi-kit` 06c4fe2, `adam-agentskills` 4dc9c62, `adam-agentskills-private` c2b1f94, `adamdaniel.ai` a193a3b, `ai-usage-dashboard` 582a54a, `aws-estate` 4d552f1, `claude-memory-map` f6efa79, `claude-plan-usage-estimator` 26ca83d, `claude-platform` 86f1db4, `cms-platform` 3530b88, `fastmail-actions` a1f0264, `jodidaniel.com` 3107041 (owner `jodidaniel`), `repo-settings` 29ef6dd, `rss-inator` 980aa63, `security-alerts` 277103e, `skills-evals` ebe575b, `verify-actions-lock` 8a7c4a3, `wsl-automation` 208a679).
+
+No group. The release's only bullet reads "Bug fixes and reliability improvements" ([v2.1.357](https://github.com/anthropics/claude-code/releases/tag/v2.1.357)), so there is nothing to triage and no prompt-audit sweep bullet. The open discrepancies are unchanged.
+
 ### 2026-12-23 — 2.1.355 through 2.1.356
 
 - **Checked:** 2026-12-23T02:10Z, [release log](https://github.com/anthropics/claude-code/releases)
