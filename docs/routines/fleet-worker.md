@@ -1433,9 +1433,9 @@ The run's final message has, in this order:
    run. So does `<k>` below 3 with a candidate left that the summary does not
    name with a skip reason: the pass ended early.
 6. **Always, as the last line, even when all three numbers are zero:**
-   (a loop run or a run with no role; a maintenance run has none)
+   (a loop run or a run with no role; maintenance and memory runs have none)
    `Lessons: read <n>, new <k>, handled <m>`, with the counts defined under the
    lesson-check pass's inputs. When the `persistent/lessons` branch could not
    be read, append `; persistent/lessons NOT REACHED`. A loop or no-role summary without
    this line means the lesson-check pass did not run, which is a defect in
-   the run. A maintenance run has no lesson-check pass and no such line.
+   the run. Maintenance and memory runs have no lesson-check pass and no such line.
