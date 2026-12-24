@@ -15,8 +15,8 @@ name: Dependabot config health
 # itself also carries Contents: write and Pull requests: write for the
 # AGENTS.md sync — this workflow must never actually hold either.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:

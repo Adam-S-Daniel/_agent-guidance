@@ -7,8 +7,8 @@ name: Scheduled-run health audit
 # `ci`-labelled tracking issue (opened on first failure, new runs commented,
 # auto-closed after a clean window) — the issue notification is the alert.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:
