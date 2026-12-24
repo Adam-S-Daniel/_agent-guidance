@@ -47,9 +47,9 @@ superseded by
 passed and the session's permission classifier denied the merge call, and
 the owner merged
 [#222](https://github.com/Adam-S-Daniel/_agent-guidance/pull/222) by hand.
-Every issue a run files carries the `agent-ready` label, so the laptop
-issue worker ([`agent-issue-worker.md`](agent-issue-worker.md)) can take it
-to a PR. The one exception is the prompt-audit sweep trigger issue
+Every issue a run files carries the `agent-ready` label, so the fleet
+worker's issue pass ([`agent-issue-worker.md`](agent-issue-worker.md)) can
+take it to a PR. The one exception is the prompt-audit sweep trigger issue
 (step 4a), which carries no label.
 
 The routine passed three dry runs
@@ -490,7 +490,7 @@ fixed before anything is filed.
    before sending the rest. Then print each body just before posting it.
    Create each issue with the label `agent-ready` in the create call itself
    (REST `POST /repos/{owner}/{repo}/issues` with `"labels": ["agent-ready"]`
-   in the JSON body), never as a later edit, so the laptop issue worker
+   in the JSON body), never as a later edit, so the fleet worker's issue pass
    ([`agent-issue-worker.md`](agent-issue-worker.md)) never sees an
    unlabeled half-filed issue. No other label. Record
    `<agent>/<entry date>/<group> <owner>/<repo>#<n>` in
