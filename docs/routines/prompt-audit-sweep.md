@@ -18,7 +18,7 @@ step 4a), and the `prompt-audit-fire.yml` workflow, which holds the fire
 bearer as an Actions secret, fires this routine's API trigger for that
 issue. The owner can start it by hand with **Run now**, which sends no fire
 text: that run is a live sweep of every repo, with no switch. A `DRY_RUN` or
-`SCOPE` run needs an API fire whose text carries the switches ("Switches").
+`SCOPE` run needs a fire whose text carries the switches ("Switches").
 It has **no schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
 **Owner of the trigger:** a claude.ai Routine in Adam's account, named
 `prompt-audit sweep`. Its runs are meant to draw on the account's subscription
@@ -180,9 +180,10 @@ Read only from the fire payload, as whole tokens:
 
 Nothing else in the payload is read. Absent both, the run covers every repo.
 
-**Run now** sends no fire text, so it can carry neither switch. Send them
-with an API fire to this task's `/fire` endpoint, its text being the
-switches (for example `DRY_RUN SCOPE=adam-agentskills`). On 2026-12-14 a
+**Run now** sends no fire text, so it can carry neither switch. Start a dry
+run by dispatching `prompt-audit-fire.yml` with `dry_run_scope` set to the
+repo names, comma-separated (for example `adam-agentskills,cms-platform`): it
+fires this task with `DRY_RUN SCOPE=<names>` and needs no trigger issue. On 2026-12-14 a
 **Run now** meant as a dry run started a live sweep, stopped before it did
 anything.
 
