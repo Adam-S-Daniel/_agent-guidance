@@ -498,6 +498,27 @@ records the measured gap and recommendation; it neither chooses for the
 owner nor changes the auditor, accepted Decision, or automatic-gating
 policy.
 
+## Addendum — the importer is on by default from 0.179.0 (2026-12-25)
+
+The control in the addendum above ("a default-disabled control detected the
+fabricated session but no memory item") holds only through 0.178.0. The same
+credential-free check, run on three versions with the feature unset, found:
+
+| Codex | Memory item detected | Note copied |
+| --- | --- | --- |
+| 0.178.0 | no | no |
+| 0.179.0 | yes | yes |
+| 0.180.0 | yes | yes |
+
+From 0.179.0 an import that selects memory copies raw notes with no setting.
+`external_agent_memory_import = false` turns it off on all three versions. The
+importer also writes a second copy under `memories_v2/`, which 0.161.0 did not.
+[Evidence](../evidence/codex-memory-129.md#2026-12-25-the-importer-default-changed-in-01790).
+
+The recommendation in the addendum above still awaits the owner, and matters
+more now: raw imported notes stay outside the auditor's coverage, and no
+opt-in stands in front of them. The Decision and the auditor are unchanged.
+
 ## References
 
 - [_agent-guidance issue 129](https://github.com/Adam-S-Daniel/_agent-guidance/issues/129)

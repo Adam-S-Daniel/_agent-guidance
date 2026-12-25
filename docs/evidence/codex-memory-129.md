@@ -657,3 +657,33 @@ exit **1**. A fresh restored import passed **28 assertions**, exit **0**.
 The separate default-disabled detection control passed **7 assertions**,
 exit **0**. Every run used the namespace and sentinel boundary above, and
 all children were reaped; no consolidation or real memory was evaluated.
+
+## 2026-12-25: the importer default changed in 0.179.0
+
+For [issue 828](https://github.com/Adam-S-Daniel/_agent-guidance/issues/828).
+The detection and import calls of the 2026-10-08 section were repeated on the
+npm builds of three versions. The isolation, `config.toml`, `note.md` and
+`synthetic.jsonl` were as described there (the transcript's date aside), without
+the second note. Each run used a new profile. No real memory or credential was
+used, and no model turn was requested.
+
+| Codex | `external_agent_memory_import` | Items detected | Notes copied |
+| --- | --- | --- | --- |
+| 0.178.0 | unset | `SESSIONS` | 0 |
+| 0.178.0 | `true` | `SESSIONS`, `MEMORY` | 2 |
+| 0.178.0 | `false` | `SESSIONS` | 0 |
+| 0.179.0 | unset | `SESSIONS`, `MEMORY` | 2 |
+| 0.179.0 | `true` | `SESSIONS`, `MEMORY` | 2 |
+| 0.179.0 | `false` | `SESSIONS` | 0 |
+| 0.180.0 | unset | `SESSIONS`, `MEMORY` | 2 |
+| 0.180.0 | `true` | `SESSIONS`, `MEMORY` | 2 |
+| 0.180.0 | `false` | `SESSIONS` | 0 |
+
+One run per row. "2" is the one 183-byte note written twice, byte for byte:
+under `memories/extensions/external_agent_import/resources/fabricated-project/`
+and under the same path in `memories_v2/`. The 0.161.0 run found no copy under
+`memories_v2/`; which version added it was not looked for. Every app server
+exited 0, and the `claude` sentinel recorded no call.
+
+Not tested: the `/import` screen itself, and whether anything imports without a
+person selecting the memory item.
