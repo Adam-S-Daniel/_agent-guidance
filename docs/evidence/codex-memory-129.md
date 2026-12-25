@@ -687,3 +687,18 @@ exited 0, and the `claude` sentinel recorded no call.
 
 Not tested: the `/import` screen itself, and whether anything imports without a
 person selecting the memory item.
+
+## 2026-12-25: the auditor covers imported notes
+
+A profile made by the 0.180.0 "unset" run above (one fabricated 183-byte note
+naming a home, no real memory or credential) was audited with each version:
+
+| Auditor | Result |
+| --- | --- |
+| Before this change | exit 2, `unknown memory store layout or database version`: 0.180.0 had created an empty `memories.lock` |
+| With both locks accepted and imported notes covered | exit 1, two `imported` records, both unattested: the `memories/` and `memories_v2/` copies |
+
+In the test suite, the new imported-note checks fail against the old auditor
+(10 failures) and pass against the new one.
+
+Not tested: a profile where consolidation has run after an import.

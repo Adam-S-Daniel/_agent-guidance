@@ -3,7 +3,7 @@
 - **Vendor repo:** `anthropics/claude-code`
 - **Form:** comment on [#114707](https://github.com/anthropics/claude-code/issues/114707)
 - **Discrepancy:** [agent-claude-code.DISCREPANCIES.md](../../agent-claude-code.DISCREPANCIES.md), entry "2026-12-15 — A plugin enabled in user settings but not yet on the computer still doesn't load in the session that installs it"
-- **Status:** draft
+- **Status:** submitted https://github.com/anthropics/claude-code/issues/114707#issuecomment-8077010354 (2026-12-25, with a recheck on 2.1.358 added)
 
 ## Fields
 

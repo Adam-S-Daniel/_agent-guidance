@@ -247,8 +247,9 @@ python3 scripts/memory_audit.py <memory-dir> --clone-root ~/repos --summary summ
 #### Codex memory has an operator-run provenance audit
 
 [`scripts/audit-codex-memory.py`](scripts/audit-codex-memory.py) reviews
-Codex 0.160.0's Phase 1 rows, ad hoc notes, generated Markdown sections,
-rollout summaries, and skills in both memory namespaces. It reads memory
+Codex 0.160.0's Phase 1 rows, ad hoc notes, notes imported from another
+agent, generated Markdown sections, rollout summaries, and skills in both
+memory namespaces. It reads memory
 without changing it and stores operator attestations in
 `$CODEX_HOME/memory-homes.json`, outside the managed trees. It is an explicit
 audit, not a hook or Stop gate. Run it after generation has settled:

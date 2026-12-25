@@ -173,6 +173,31 @@ PY_HEADER
     cma_run --sidecar "$d/sidecar-alias/forbidden.json" attest --record "$id" --exempt-user
     cma_status 2 "sidecar symlink alias into managed root is refused"
 
+    local ns imported="extensions/external_agent_import/resources/fixture-project"
+    for ns in memories memories_v2; do
+        cma_fixture "imported-$ns" imported "$ns"
+        cma_run
+        cma_status 1 "$ns: raw imported notes are enumerated, even one that names a home"
+        count=$(cma_count imported)
+        if [[ "$count" == 2 && "$(cma_count imported "$ns/$imported/homed.md")" == 1 \
+            && "$(cma_count imported "$ns/$imported/nested/scope.json")" == 1 ]]; then
+            pass "codex-memory-audit: $ns: each imported file is one record; only the importer's own scope.json and instructions are skipped"
+        else fail "codex-memory-audit: $ns: imported record set — got $count"; fi
+        assert_not_contains "$out" "PRIVATE_FIXTURE" "codex-memory-audit: $ns: default output omits imported content"
+        while IFS= read -r id; do
+            cma_run attest --record "$id" --home "Adam-S-Daniel/_agent-guidance:README.md"
+            cma_status 0 "$ns: imported note can be attested"
+        done <<< "$(cma_ids imported)"
+        cma_run
+        cma_status 0 "$ns: reviewed imported notes are clean"
+        printf 'mutation\n' >> "$CMA_HOME/$ns/$imported/homed.md"
+        cma_run
+        cma_status 1 "$ns: a changed imported note needs a new review"
+        count=$(cma_count imported "" unattested)
+        if [[ "$count" == 1 ]]; then pass "codex-memory-audit: $ns: only the changed imported note loses its attestation";
+        else fail "codex-memory-audit: $ns: only the changed imported note loses its attestation — got $count"; fi
+    done
+
     cma_fixture sections consolidated
     before=$(md5sum "$CMA_HOME/memories/MEMORY.md")
     cma_run
@@ -250,6 +275,14 @@ PY_SCOPE
     mkdir "$CMA_HOME/memories_v2.lock"
     cma_run
     cma_status 2 "a memories_v2.lock that is not a regular file is unsupported"
+    cma_fixture v1-lock
+    : > "$CMA_HOME/memories.lock"
+    cma_run
+    cma_status 0 "Codex 0.180.0's empty memories.lock is accepted"
+    cma_fixture v1-lock-dir
+    mkdir "$CMA_HOME/memories.lock"
+    cma_run
+    cma_status 2 "a memories.lock that is not a regular file is unsupported"
     cma_fixture missing-table
     cma_sql "DROP TABLE stage1_outputs"
     cma_run

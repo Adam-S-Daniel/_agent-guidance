@@ -2,7 +2,7 @@
 
 > Note: ADR 0015 is also used by [0015-bump-prs-never-ask-for-native-auto-merge.md](0015-bump-prs-never-ask-for-native-auto-merge.md) (bump pull requests never ask for native auto-merge); the two are distinct decisions, numbered in parallel by mistake.
 
-**Status:** Accepted (2026-10-02). Superseded in part by [0026](0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md).
+**Status:** Accepted (2026-10-02). Superseded in part by [0026](0026-memory-is-curated-by-a-routine-and-promoted-through-the-fleet-worker.md). Extended 2026-12-25 to cover raw imported notes (last addendum).
 
 ## Context
 
@@ -518,6 +518,28 @@ importer also writes a second copy under `memories_v2/`, which 0.161.0 did not.
 The recommendation in the addendum above still awaits the owner, and matters
 more now: raw imported notes stay outside the auditor's coverage, and no
 opt-in stands in front of them. The Decision and the auditor are unchanged.
+
+## Addendum — raw imported notes are audited (2026-12-25)
+
+The owner accepted the recommendation above on 2026-12-25. The auditor now has
+a fifth surface, which replaces the Decision's exclusion for this one directory:
+
+| Surface | Identity and revision | Exact content digested |
+| --- | --- | --- |
+| `imported` | Path relative to the selected home, including namespace, beneath `extensions/external_agent_import/resources/`; no native revision | Whole file bytes, for every file except the importer's own `<project>/scope.json`. |
+
+- **A home named inside an imported note does not clear it.** It is the source's
+  claim. The note needs an attestation like any other record.
+- **One note imported once gives two records**, one under `memories/` and one
+  under `memories_v2/`. Each needs its own attestation, because the namespace is
+  part of a record's identity.
+- **`instructions.md` stays out**, as importer tooling. Other extension and
+  plugin surfaces are still outside the audit.
+- **It is still run by hand.** Nothing audits an import automatically.
+
+The auditor also accepts an empty `memories.lock`, which 0.180.0 creates beside
+`memories_v2.lock`. Without that it refused every profile that had it, exit 2.
+[Evidence](../evidence/codex-memory-129.md#2026-12-25-the-auditor-covers-imported-notes).
 
 ## References
 
