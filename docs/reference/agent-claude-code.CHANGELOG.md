@@ -30,6 +30,20 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-25 — 2.1.358 through 2.1.358
+
+- **Checked:** 2026-12-25T02:05Z, [release log](https://github.com/anthropics/claude-code/releases)
+- **Latest version in the change log:** [v2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358), published 2026-12-24T03:55Z
+- **Window:** v2.1.358 (published 2026-12-24T03:55Z), the first stable release after v2.1.357: 1 release, 1 bullet (none indexed). The publish time is the `datetime` attribute on the tag page, in UTC.
+- **Source text:** the matching `CHANGELOG.md` section in `anthropics/claude-code` (shallow clone) and the tag page, which match; tag `v2.1.358` listed by `git ls-remote --tags`.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head (reached: `_agent-guidance` 604d64e, `acsi-kit` 2d35b78, `adam-agentskills` 9768e52, `adam-agentskills-private` 73ac0f6, `adamdaniel.ai` b9869d1, `ai-usage-dashboard` 08dd0d5, `aws-estate` 720b091, `claude-memory-map` fd90806, `claude-plan-usage-estimator` adfba0c, `claude-platform` 731bb3f, `cms-platform` 3530b88, `fastmail-actions` 2eeb33d, `jodidaniel.com` 5bab830 (owner `jodidaniel`), `repo-settings` fcc2353, `rss-inator` 6c3a391, `security-alerts` 3112a47, `skills-evals` b98771f, `verify-actions-lock` b2bb6bc, `wsl-automation` 57ed49a).
+
+No group. The release's only bullet ([v2.1.358](https://github.com/anthropics/claude-code/releases/tag/v2.1.358)) reads:
+
+> Windows: Improved auto mode to check an `rm` in Git Bash whose target isn't written out, such as `cd out && rm -rf *`, instead of asking or refusing
+
+It changes how auto mode treats one `rm` form on Windows. A search of the 19 heads for claims about auto mode with Git Bash or `rm` found none for it to change. It is not a prompt-audit sweep bullet, and the open discrepancies are unchanged.
+
 ### 2026-12-24 — 2.1.357 through 2.1.357
 
 - **Checked:** 2026-12-24T02:10Z, [release log](https://github.com/anthropics/claude-code/releases)
