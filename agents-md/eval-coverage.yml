@@ -95,7 +95,7 @@
   audience: owner
   status: covered
   fixture: evals/guidance/turn-lessons-into-checks/
-  bytes: 705
+  bytes: 711
 
 - id: workstation-layout
   heading: Workstation layout

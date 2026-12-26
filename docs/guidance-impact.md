@@ -50,6 +50,12 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-22 — turn-lessons-into-checks — edit
+- Motivation: issue 848: the section gave the trailer as `Captures: check|skill|section <id>`, but agent-checks' `captures-cause` check (PR #673) refuses one without `asked`, `approved` or `unasked`, so a push written from the guidance was refused (2026-12-22, a claude-memory-map commit). The 2026-11-04 entry below describes the same short form; this entry corrects it.
+- Change: the trailer reads `Captures: check|skill|section <id> asked|approved|unasked [memory]`, with a short gloss of `approved` and `memory`; the clause saying the evals dashboard counts these is dropped, to stay under base.md's 26,624-byte cap; the captures-cause test now fails if base.md and the check's own message disagree
+- Eval: not re-run (no eval harness in the authoring session); the explorer shows 0 runs on the section's text before this edit, and the fixtures' trailer check accepts both forms; `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
 ## 2026-11-19 — dependency-updates — edit
 - Motivation: Adam's policy (2026-11-19): third-party action bumps auto-merge after the Dependabot cooldown, a bump that resolves a security alert merges at once, and the owner's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`) skip the cooldown; the section still said only cms-platform is `exclude`d, which contradicted the github-actions configs merged fleet-wide on 2026-11-18
 - Change: the cms-platform note became "advisories and own actions (`exclude` `Adam-S-Daniel/*`, `jodidaniel/*`) skip it" and "Action bumps auto-merge once it passes" was added; the advisories, 3-day, minor/patch and harness-CLI notes are kept, with words trimmed (534 to 526 bytes) to hold base.md under its 26,624-byte cap
