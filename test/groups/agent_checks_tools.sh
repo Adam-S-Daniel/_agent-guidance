@@ -896,6 +896,18 @@ JSON
     wr_case "a required check with a time limit" refuse:required-check "$(wr_wf limited)"
     wr_case "a required check with no timeout" pass "$(wr_wf no-timeout)"
     wr_case "a workflow that adds a GitHub cron" refuse:schedule "$(wr_wf cron)"
+    # The scheduler's manual is in a private repo, so the refusal must carry the
+    # whole entry: an agent that had to guess its shape left out `schedules:`.
+    local entry; entry=$(sed -n 's/.*in exactly this form: \(.*\)\. Keep a workflow_dispatch.*/\1/p' <<< "$wr_got")
+    if node -e '
+        const d = require(process.argv[1]).parse(process.argv[2]);
+        const c = d["w.yml"].schedules[0].cron;
+        process.exit(typeof c === "string" && c.split(" ").length === 5 ? 0 : 1);
+    ' "$REPO_ROOT/node_modules/yaml" "$entry" 2>/dev/null; then
+        pass "workflow-rules: the cron refusal shows a scheduler.yml entry that parses"
+    else
+        fail "workflow-rules: the cron refusal shows a scheduler.yml entry that parses — got: $entry"
+    fi
     if [[ "$wr_got" != *"job test has no timeout-minutes"* ]]; then
         pass "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
     else
