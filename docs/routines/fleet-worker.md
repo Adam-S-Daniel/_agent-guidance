@@ -1026,7 +1026,15 @@ reviews per run.
 **The merge.** With `expected_head_sha` set to the reviewed head: a merge
 commit in adam-agentskills, a squash in cms-platform and adamdaniel.ai.
 Comment `Merged by the fleet worker: a skill removal its eval verdict
-decided (ADR 0044). Restore it by reverting this merge.` Then confirm the
+decided (ADR 0044). Restore it by reverting this merge.` Then record the
+review where the lock bumper looks for it: re-read the PR body and add, on a
+line of its own above the footer, `Adversarial-review: pass <link to this
+run's CLEAN comment>`, changing nothing else. Without that line
+`scripts/bump-consumer-locks.sh` holds every `skills.lock` update of each
+repo that installs the skill (#488). Never write it for a removal this run's
+own subagent did not review. (adam-agentskills' one-way-door check reads the
+same line before the merge, so there add it once the review answers `CLEAN`
+and merge only after the checks are green again.) Then confirm the
 skills-evals issue closed; if the closing keyword did not close it, close
 it as completed with a comment linking the merged PR. A refused merge or a
 `FINDINGS` review goes to the owner under step 3.
