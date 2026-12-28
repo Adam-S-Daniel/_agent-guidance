@@ -58,8 +58,11 @@ the lockfile repos `repos.yml` does not name (on 2026-12-15, only `4A`;
 `scratch-claude-001` left the list when the owner deleted it); a run that
 finds another names it in its report, and the owner adds it here. The script
 then prints one row per lockfile repo: the pinned verify-actions-lock tag, its
-open lockfile or Dependabot github-actions PRs, and each such head's
-check-run conclusions and combined status. Its last line is
+open lockfile or Dependabot github-actions PRs, each such head's
+check-run conclusions and combined status, and the check-run conclusions on
+the default branch's latest commit. Below the rows it prints gh-actions-lock's
+newest release tag beside the version we install, and verify-actions-lock's
+open issue numbers. Its last line is
 `Lockfile repos: <n>; NOT REACHED: <names or none>`; exit 2 means a repo was
 not reached, and an `Unreadable (404...)` line names candidates no owner's
 credential could see. A repo it names as NOT REACHED is a finding, never a
@@ -68,9 +71,13 @@ script tries each name under both owners, so ignore a pairing when the same
 name was read under the other owner. `superoutrigger` belongs to a third
 owner (`repos.yml`, `cron_coverage.out_of_scope`) and is out of scope. Read
 repos the script could not reach anonymously (`git ls-remote`, a shallow
-clone) and say which you could not read. Use its rows for steps 1 and 2
-instead of re-reading each repo, and attach any other repo with `add_repo`
-only when a step needs to change it.
+clone) and say which you could not read. Its output is steps 1 and 2: do not
+read any of it again. Nothing changed when it shows no newer tag, no open
+issue, no open PR older than two days, and only `success`, `neutral`,
+`skipped`, `cancelled` or unfinished checks: go straight to step 5, and give
+any `cancelled` count from its row without reading the runs. A quiet week
+takes four tool calls at most (this file, the two `add_repo` calls, the scan).
+Attach any other repo with `add_repo` only when a step needs to change it.
 
 **A listing that was refused is a finding, not a pass.** If the session
 cannot list an owner's repos (a cloud session may be refused anything
@@ -85,16 +92,12 @@ design (ADR 0024).
 
 ## Each run
 
-1. **Upstream.** List gh-actions-lock tags with
-   `git ls-remote --tags https://github.com/github/gh-actions-lock`
-   (dereference annotated tags with `^{}`). Compare with `VERSION` in
-   verify-actions-lock's `scripts/install.sh`.
-2. **Our side.** In verify-actions-lock: tags, open issues (including any
-   upstream-release-watch issue) and open PRs. In each lockfile repo: which
-   verify-actions-lock tag `actions.lock` pins, open Dependabot or lockfile
-   PRs, and the check-run conclusions on `main`'s latest commit
-   (`gh api repos/<owner>/<repo>/commits/<sha>/check-runs`; report any
-   conclusion other than `success`, `neutral` or `skipped`). A Dependabot
+1. **Upstream.** The scan's `Upstream gh-actions-lock` line. When the newest
+   tag is newer than ours, step 4 applies.
+2. **Our side.** The scan's rows and its issues line; read an open issue it
+   names (an upstream-release-watch issue is step 4). On a default branch,
+   report any conclusion other than `success`, `neutral` or `skipped`; an
+   unfinished run is not a finding. A Dependabot
    bump of an own action takes no cooldown and the daily
    `dependabot-auto-merge.yml` sweep merges it once CI passes; one left open
    for more than two days is a finding, with the reason from the sweep's

@@ -147,13 +147,16 @@ test("role split: loop prefixes, hook-proposal in skills-evals only, memory issu
       issue(6, "Retire skill bar: held", [...READY, "on-hold"], "2026-12-01T00:00:06Z"),
       issue(7, "Not ready", ["agent-working"], "2026-12-01T00:00:07Z"),
       issue(8, "Prompt-audit sweep 2026-12-10: 4 findings", READY, "2026-12-01T00:00:08Z"),
+      issue(10, "Diagnose skill-foo: three runs scored zero", READY, "2026-12-01T00:00:10Z"),
+      issue(11, "Trace part-7: it changed", READY, "2026-12-01T00:00:11Z"),
+      issue(12, "Diagnose why the sweep is slow", READY, "2026-12-01T00:00:12Z"),
     ] },
     "example-owner/alpha": { issues: [issue(9, "Add a hook", [...READY, "hook-proposal"], "2026-12-01T00:00:09Z")] },
   };
   const fleet = ["skills-evals", "alpha"];
   const nums = (role) => exec(world, { role, fleet, owners: "Adam-S-Daniel example-owner" }).stdout.split("\n").filter((l) => l.includes("#")).map((l) => l.split(" ")[0].split("#")[1]);
-  assert.deepEqual(nums("loop"), ["1", "2"]);
-  assert.deepEqual(nums("maintenance"), ["3", "8", "9"]);
+  assert.deepEqual(nums("loop"), ["1", "2", "10", "11"]);
+  assert.deepEqual(nums("maintenance"), ["3", "8", "9", "12"]);
   assert.deepEqual(nums("memory"), ["4"]);
 });
 
