@@ -723,6 +723,16 @@ CASES
     else
         fail "agent-checks captures-cause: pre-push of a merge of main does not re-check main's commits — exit $rc: $(cat "$TEST_DIR/ac-captures.err")"
     fi
+    # The guidance has to show the form the check accepts, or a push written
+    # from the guidance is refused (issue 848). The form is read from the
+    # check's own message, so a change to either side fails here.
+    local form
+    form=$(sed -n 's/.*captures-cause "commit(s).*Write \\`\(Captures: [^\\]*\)\\`.*/\1/p' "$runner")
+    if [[ -n $form ]] && grep -qF -- "\`$form\`" "$REPO_ROOT/agents-md/base.md"; then
+        pass "agent-checks captures-cause: base.md gives the trailer form the check accepts"
+    else
+        fail "agent-checks captures-cause: base.md does not give the trailer form the check accepts: '$form'"
+    fi
 }
 
 test_agent_checks_agents_md_size() {

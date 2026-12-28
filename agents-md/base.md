@@ -87,8 +87,9 @@ what was asked" allows), in its own commit:
 - **Else a skill** for a multi-step procedure, in the skills registry.
 - **Else a guidance section** in `_agent-guidance`'s `agents-md/base.md`.
 
-Name each in a commit trailer, `Captures: check|skill|section <id>`; the
-evals dashboard counts these and their blocks, uses and eval verdicts.
+Name each in a commit trailer:
+`Captures: check|skill|section <id> asked|approved|unasked [memory]`
+(approved: you proposed it; memory: from a note).
 
 ## Workstation layout
 
