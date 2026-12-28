@@ -50,6 +50,12 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-28 — automation-vs-branch-protection — edit
+- Motivation: the `workflow-path-audit` skill is being removed (skills-evals issue 1566: its tests showed no measurable difference), and the salient-paths bullet sent agents to it
+- Change: the pointer to the skill is dropped; the rule itself is unchanged
+- Eval: not re-run (a dead pointer, no rule change); `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
 ## 2026-12-28 — turn-lessons-into-checks — edit
 - Motivation: issue 870 (prompt-audit sweep, 2026-12-28): the list sent every lesson that is neither a check nor a skill into `base.md`, one repo's fact included, though each repo keeps those below its own `## Repo-specific additions` heading
 - Change: the last bullet names both places; the preamble keeps the 26 KiB limit but drops its reason (Codex cutting a full-mode AGENTS.md at 32 KiB), which stopped applying when consumer repos went to the stub (ADR 0043)

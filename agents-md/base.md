@@ -175,9 +175,9 @@ Fleet repos are PR-only on the default branch via ruleset, managed in
 - **Every CI job on pull requests is a required check** unless the repo's
   `AGENTS.md` documents why not. Ship the job and its ruleset change in one
   PR (`PUT` checked-in ruleset JSON; read back what is live).
-- **Every `pull_request`/`push` workflow filters on its salient paths**
-  (`/adam-coding-anywhere:workflow-path-audit`); update them when a step or
-  dependency moves; table them in the repo's `AGENTS.md`.
+- **Every `pull_request`/`push` workflow filters on its salient paths**;
+  update them when a step or dependency moves; table them in the repo's
+  `AGENTS.md`.
   **A required check cannot use `on.paths`** — a missing check blocks the
   merge. Keep the trigger broad, detect salient changes in an early step,
   gate every later step on its output: the job still reports success.
