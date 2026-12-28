@@ -153,3 +153,9 @@ The fire bearer sat in the variables of the `Changelog Routine` cloud environmen
 ## Addendum (2026-11-25): the sweep names its model
 
 The Decision says the sweep "runs on the account's default model, which is the model it should judge for". That no longer holds, and the spec now says so. Since 2026-11-18 the spec has told the routine's owner to set the model on the task (Sonnet 5.5) and never clear it, because a blank model runs the account default, which had become a model that weighs several times as much per token. The nested `claude -p` is a CLI process of its own and did not follow the task's setting: the runs of 2026-11-17 and 2026-11-18 audited on Haiku, and the runs of 2026-11-24 and 2026-11-25 passed `--model` as a logged deviation from the spec (the run log on `persistent/prompt-audit-runs`, [`docs/reference/prompt-audit-runs.md`](../reference/prompt-audit-runs.md)). The spec's audit command now passes `--model sonnet`, so every repo is audited by the model the task runs on, whatever the account default is that day. The audit stays advisory, and each run still logs the model it ran on.
+
+## Addendum (2026-12-28): only a change to the audit itself starts a sweep
+
+The owner narrowed the Decision's trigger list ([issue 760](https://github.com/Adam-S-Daniel/_agent-guidance/issues/760#issuecomment-8163201788)). A release now starts a sweep only when it changes what `/doctor prompt-audit` itself checks or how it reports. New models, default model or alias changes, and changes to how instruction files load no longer do: a static audit cannot answer how a session behaves, so those bullets go through the changelog routine's ordinary triage.
+
+A manual live run now skips a repo whose instruction files have not changed since its last completed live audit, and logs it as unchanged, never as clean. A run started by a trigger issue still audits every repo, because its release changed the checks.

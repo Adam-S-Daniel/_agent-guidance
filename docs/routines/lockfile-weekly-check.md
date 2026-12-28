@@ -17,9 +17,8 @@ routine does the work that issue asks for, up to a pull request.
 ## The trigger
 
 - **Scheduled task settings.** Schedule weekly, Monday 9:59 AM,
-  America/New_York. Model: Opus 5.6, set explicitly on the task, never left
-  to a default: the run reviews an upstream release diff for changes that
-  could fail a lockfile. Push notifications on. Connectors: the GitHub
+  America/New_York. Model: Sonnet 5.6, set explicitly on the task, never left
+  to a default (Adam's choice, 2026-12-28). Push notifications on. Connectors: the GitHub
   connector only. Repositories: the lockfile repos `scripts/lockfile-scan.sh`
   reports ([Scope](#scope)), 19 on 2026-12-24 with
   `Adam-S-Daniel/_agent-guidance` among them, plus four fleet repos without a

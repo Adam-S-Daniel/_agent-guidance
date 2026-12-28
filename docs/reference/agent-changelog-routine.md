@@ -19,8 +19,8 @@ review for each new batch of Claude Code and Codex releases. Each run:
 - re-checks open discrepancies per
   [`agent-discrepancy-process.md`](agent-discrepancy-process.md);
 - files the prompt-audit sweep's trigger issue (which starts the sweep) when
-  a Claude Code release changes models, `/doctor` or instruction-file
-  loading (step 4a);
+  a Claude Code release changes what the prompt audit itself checks or how
+  it reports (step 4a);
 - appends one line to `agent-changelog-runs.md`, even when nothing else
   changed.
 
@@ -503,25 +503,21 @@ exists and why it is fired rather than scheduled:
 The sweep's own spec is
 [`prompt-audit-sweep.md`](../routines/prompt-audit-sweep.md).
 
-1. **When.** During triage (step 3), mark any Claude Code bullet in the
-   window that:
-   - adds a model, or changes the default model or what a model alias
-     (`opus`, `sonnet`, `haiku`) resolves to;
-   - changes `/doctor`, `/doctor prompt-audit`, `/checkup prompt-audit` or
-     `/skill-doctor`;
-   - changes how instruction files load: `CLAUDE.md`, `AGENTS.md`,
-     `@`-imports, `.claude/rules/`, skill or `SKILL.md` loading or listing,
-     or memory files.
+1. **When.** During triage (step 3), mark a Claude Code bullet in the
+   window only if it changes what `/doctor prompt-audit` (or
+   `/checkup prompt-audit`) itself checks, or how it reports: a pattern
+   added, dropped or judged differently, other files covered, a new output
+   format or verdict.
 
-   Read the bullet itself, as for any group (step 3). A bullet that only
-   fixes a display or a crash in those features does not count. A fix that
-   changes **what loads** does count: an instruction file, memory file or
-   skill that failed to load, loaded stale or only in part, or went missing
-   or was re-fetched (the 2.1.311 and 2.1.312 sweeps fired on such fixes).
-   Count it only when the surface it fixes is one this fleet uses: the
-   terminal or cloud CLI, claude.ai-synced skills, plugins. A fix limited
-   to a surface the fleet does not use (an SDK control request, Bedrock,
-   Vertex, Foundry) does not count. No marked
+   Read the bullet itself, as for any group (step 3). These do not count:
+   - a new model, or a change to the default model or a model alias;
+   - a change to how instruction files, skills or memory files load. The
+     audit reads files, so it cannot answer how a session behaves;
+   - a change to another part of `/doctor`, or to `/skill-doctor`;
+   - a crash fix that leaves the audit's checks and report as they were.
+
+   A bullet that does not count still goes through ordinary triage: where it
+   affects a repo, it gets its own group and issue (step 4). No marked
    bullet: skip this step, and the run log records `sweep: none`.
 2. **One group, one issue.** All marked bullets form one group in the
    entry, titled `Prompt-audit sweep trigger`, whose only affected repo is
@@ -546,9 +542,9 @@ The sweep's own spec is
      result in
      [`prompt-audit-runs.md`](https://github.com/Adam-S-Daniel/_agent-guidance/blob/persistent/prompt-audit-runs/docs/reference/prompt-audit-runs.md)
      on the `persistent/prompt-audit-runs` branch. Add one more box for each
-     open question the issue's **Why it may matter here** raises (a file
-     that may stop loading, a setting whose state is not measured), naming
-     the hands-on check that answers it. The audit reads files; it cannot
+     open question the issue's **Why it may matter here** raises (a new
+     audit option this fleet has not tried, a report format the sweep's
+     script may not read), naming the hands-on check that answers it. The audit reads files; it cannot
      answer how a live session behaves, so such a question needs its own
      box or nothing tracks it once the sweep closes the issue.
 4. **No fire from here.** This routine holds no fire URL or bearer and

@@ -108,6 +108,14 @@ const mutations = {
   kitprivate: [worker, 'It changes neither `export/manifests/agentskills-private.yml` nor any', 'It may change `export/manifests/agentskills-private.yml` or any'],
   kitpins: [worker, 'A sha that is not on the\n   source\'s default branch goes to the owner.', 'A sha need not be on the\n   source\'s default branch.'],
   kitmarker: [worker, '<!-- kit-only:end -->\n', ''],
+  oldtriggers: [routine, 'window only if it changes what `/doctor prompt-audit`', 'window if it adds a model or changes what `/doctor prompt-audit`'],
+  loadcounts: [routine, 'These do not count:', 'These count too:'],
+  skiptriggered: [spec, 'started audits every repo, because its release', 'started skips them too, although its release'],
+  skipdry: [spec, 'and a `DRY_RUN` skips nothing', 'and a `DRY_RUN` skips them too'],
+  skipowed: [spec, 'A manual run also skips nothing\n   while', 'A manual run skips them even\n   while'],
+  skipchain: [spec, 'is not an audit: look past it', 'counts as an audit'],
+  skipunread: [spec, 'or a commit that cannot be read', 'but not a commit that cannot be read'],
+  skipclean: [spec, 'A `NOT REACHED` or `unchanged since` repo is never', 'A `NOT REACHED` repo is never'],
   argv: ['.github/workflows/prompt-audit-fire.yml', "curl -sS --config - -o", 'curl -sS -H "Authorization: Bearer $FIRE_BEARER" -o'],
 };
 
@@ -208,7 +216,47 @@ test('earlier-sweep dedupe matches sweep issues but never the trigger issue', ()
   assert.ok(title, 'no sweep issue title');
   assert.ok(re.test(`Prompt-audit sweep 2026-10-05: ${title[1].replace('<n>', '3')}`), 'pattern misses a sweep issue');
   const trigger = prose(section(routine, '4a. Fire the prompt-audit sweep')).match(/\*\*Title:\*\* `([^`]+)`/)[1];
-  assert.ok(!re.test(trigger.replace('<version or range>', '2.1.290').replace('<what changed>', 'adds a model')), 'pattern defers on the trigger issue');
+  assert.ok(!re.test(trigger.replace('<version or range>', '2.1.290').replace('<what changed>', 'adds a prompt-audit check')), 'pattern defers on the trigger issue');
+});
+
+test('only a change to the audit itself starts a sweep; other bullets go through ordinary triage', () => {
+  const step = prose(section(routine, '4a. Fire the prompt-audit sweep'));
+  includes(step, [
+    'only if it changes what `/doctor prompt-audit` (or `/checkup prompt-audit`) itself checks, or how it reports',
+    'These do not count: a new model, or a change to the default model or a model alias; a change to how instruction files, skills or memory files load.',
+    'it cannot answer how a session behaves',
+    'still goes through ordinary triage: where it affects a repo, it gets its own group and issue',
+    'the run log records `sweep: none`',
+  ]);
+  for (const [doc, text] of [[routine, prose(tokens(routine))], [spec, prose(tokens(spec))]]) {
+    includes(text, ['Claude Code release changes what the prompt audit itself checks or how it reports']);
+    for (const gone of ['changes models, `/doctor` or instruction-file loading', 'changes something this audit measures against', 'A fix that changes **what loads** does count']) {
+      assert.ok(!text.includes(gone), `${doc} still describes the old trigger list: ${gone}`);
+    }
+  }
+  includes(prose(section(adr, 'Addendum (2026-12-28): only a change to the audit itself starts a sweep')), ['narrowed the Decision\'s trigger list', 'still audits every repo']);
+});
+
+test('a manual live run skips a repo unchanged since its last real audit; a triggered run and a DRY_RUN skip none', () => {
+  const start = prose(section(spec, '0. Before anything else'));
+  includes(start, [
+    '**Skip unchanged repos, in a manual live run only.**',
+    'A run a trigger issue started audits every repo, because its release changed the audit\'s own checks',
+    'a `DRY_RUN` skips nothing',
+    'A manual run also skips nothing while an open trigger issue has no `Swept:` comment',
+    'newest run-log line that is live (no `DRY_RUN`), ended plain `done`, and gives the repo a `reached <sha>` with no `not audited` path',
+    'An `unchanged since <sha>` entry is not an audit: look past it.',
+    '`git diff --name-only --no-renames <sha> HEAD`',
+    'exits 0 and names no file on step 1\'s list, a deleted one included',
+    'log `unchanged since <sha>, not audited again`, with that same sha',
+    'audit the repo: no such line, no sha (private repos record none), or a commit that cannot be read',
+    'smallest reached repo that item 3 did not skip',
+  ]);
+  // The probe is a repo's audit, so the skip has to be decided before it.
+  assert.ok(start.indexOf('**Skip unchanged repos') < start.indexOf('**Probe the executor,**'), 'the skip is decided after the probe audit');
+  includes(prose(section(spec, 'Repos considered')), ['`unchanged since <sha>, not audited again`: reached, and skipped', 'A `NOT REACHED` or `unchanged since` repo is never treated as clean']);
+  includes(prose(section(spec, '2. Audit, read-only')), ['and any that step 0, item 3 skipped']);
+  includes(prose(section(spec, '6. Write the run log')), ['An unchanged repo gets no `reached <sha>` and no finding count']);
 });
 
 test('private repos appear in public outputs as name and count only', () => {
@@ -291,7 +339,7 @@ else if (args[0] === 'api') process.stdout.write(JSON.stringify(st.issue));
     return { result, calls, curl: calls.filter(c => c.tool === 'curl'), posted: calls.filter(c => c.tool === 'gh' && c.args[0] === 'issue') };
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
-const triggerIssue = (over = {}) => ({ number: 7, title: 'Prompt-audit sweep trigger: Claude Code 2.1.999 adds a model', user: { login: 'Adam-S-Daniel' }, author_association: 'OWNER', html_url: 'https://github.com/Adam-S-Daniel/_agent-guidance/issues/7', ...over });
+const triggerIssue = (over = {}) => ({ number: 7, title: 'Prompt-audit sweep trigger: Claude Code 2.1.999 adds a prompt-audit check', user: { login: 'Adam-S-Daniel' }, author_association: 'OWNER', html_url: 'https://github.com/Adam-S-Daniel/_agent-guidance/issues/7', ...over });
 const commentBody = call => call.args[call.args.indexOf('--body') + 1];
 
 test('the fire workflow sends only the issue URL, keeps the bearer off argv and out of every output, and comments once', () => {
