@@ -8,7 +8,7 @@ not in a project) with the GitHub connector and push notifications on. Each
 fire starts a fresh session. The prompt is short and points here, so the
 procedure changes by pull request.
 
-**Model:** Sonnet 5.5, set on the task. Keep it set: a blank model runs the
+**Model:** Sonnet 5.6, set on the task. Keep it set: a blank model runs the
 account default, Fable 5.2. Until 2026-11-18 this was a project task, `Fleet
 health audit` (`trig_01Cdy6b6F8SBpe5DD6z8NLgX`, now deleted), and project
 tasks run as project threads on Opus whatever their model setting says (its
@@ -45,10 +45,27 @@ report.
   Take the list from `repos.yml` on `main` (read it with `gh api`) and from a
   live listing of each owner (`gh api --paginate users/<owner>/repos`, one
   call per owner). Never use a search scoped to one owner. Skip forks and
-  archived repos, and record that you skipped them.
+  archived repos, and record that you skipped them. A cloud session is bound
+  to the repos attached to it, so the owner listings usually answer 403
+  ("sessions are bound to their configured repositories"): then `repos.yml`
+  is the list, and the summary says the live listings were not available.
+- **Attach each repo before you read it.** The task's session starts with
+  only `_agent-guidance`, and `gh api` answers "GitHub access to this
+  repository is not enabled for this session" for every other repo. Call
+  `add_repo` with `access: "push"` (the audit files and closes issues there)
+  for each repo on the list, this session only: never pass
+  `save_to_project`. Agents may attach repos to a scheduled task's session
+  (ADR 0053). `repos.yml` names carry no owner, so when `add_repo` refuses
+  `Adam-S-Daniel/<repo>`, try `jodidaniel/<repo>` before you record anything:
+  the 2026-12-21 run asked for `squarespacetemp` under the wrong owner and
+  counted it as unread. A refusal under both owners is that repo's result:
+  record it as not read, with the refusal's reason, and go on.
+  The 2026-12-07 and 2026-12-14 runs skipped this step and read 3 of 17 and
+  1 of 23 repos
+  ([#774](https://github.com/Adam-S-Daniel/_agent-guidance/issues/774)).
 - **Read every repo with `gh api` REST** (`repos/<o>/<r>/contents/<path>`,
   `.../git/trees/<branch>?recursive=1`, `.../issues`, `.../actions/runs`).
-  Do not attach repos with `add_repo`. A 404 or 403 means "not visible to this
+  A 404 or 403 on an attached repo means "not visible to this
   credential", not "gone": probe `repos/<o>/<r>/pulls` before you report it,
   and say which credential could not read it. A seed or carried-over finding
   in a repo you can read is re-verified this run, never carried again.

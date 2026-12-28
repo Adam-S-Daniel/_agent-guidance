@@ -1,7 +1,7 @@
 # 0047 — The sync owns an actions-only repo's dependabot.yml
 
 **Status:** Accepted (2026-11-20). Builds on
-[`docs/reference/dependabot-grouping.md`](../reference/dependabot-grouping.md).
+[`docs/reference/dependabot-grouping.md`](../reference/dependabot-grouping.md). Amended by [0058](0058-a-private-repos-dependabot-looks-for-action-updates-weekly.md).
 
 ## Context
 

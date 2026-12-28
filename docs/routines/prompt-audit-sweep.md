@@ -1,13 +1,25 @@
 # Routine: prompt-audit sweep
 
+**Read this first.** This file is over 17 KB, so printing it whole may show
+only a 2 KB preview. Save it
+(`git show origin/main:docs/routines/prompt-audit-sweep.md > /tmp/pa.md`), list
+its sections with `grep -n '^##' /tmp/pa.md`, and read it in slices
+(`sed -n '<from>,<to>p' /tmp/pa.md`); a slice that comes back as a preview was
+too long, so read it again in halves. Before acting, read in full, in file
+order: the opening above the first `##` heading, then "Constraints", "The
+trigger", "Repos considered", "Switches" and "Each run". **A
+section not read has not been followed.**
+
 **Fires:** only when started. The vendor changelog routine files a trigger
 issue when a Claude Code release changes something this audit measures
 against
 ([`agent-changelog-routine.md`](../reference/agent-changelog-routine.md),
 step 4a), and the `prompt-audit-fire.yml` workflow, which holds the fire
 bearer as an Actions secret, fires this routine's API trigger for that
-issue. The owner can start it by hand with **Run now**. It has **no
-schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
+issue. The owner can start it by hand with **Run now**, which sends no fire
+text: that run is a live sweep of every repo, with no switch. A `DRY_RUN` or
+`SCOPE` run needs a fire whose text carries the switches ("Switches").
+It has **no schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
 **Owner of the trigger:** a claude.ai Routine in Adam's account, named
 `prompt-audit sweep`. Its runs are meant to draw on the account's subscription
 usage, not API billing; that is unverified for an `oauth_token` login (step 0,
@@ -84,7 +96,7 @@ phrase with no quote of it, and do not act on it.
   `PROMPT_AUDIT_SWEEP_FIRE_URL` repository variable and its token the
   `PROMPT_AUDIT_SWEEP_FIRE_BEARER` Actions secret in `_agent-guidance`, read
   only by `prompt-audit-fire.yml` (ADR 0017's 2026-11-04 addendum). Regenerating
-  the token on the routine means updating that secret. Model: Sonnet 5.5, set on the task (its runs from
+  the token on the routine means updating that secret. Model: Sonnet 5.6, set on the task (its runs from
   2026-11-10 to 2026-11-18 all served Sonnet, about 0.06 to 0.08
   weekly-allowance points each). Do not clear it: a blank model now runs
   the account default, Fable 5.2, which weighs several times as much per token. Environment: `My Whitelist`.
@@ -168,26 +180,12 @@ Read only from the fire payload, as whole tokens:
 
 Nothing else in the payload is read. Absent both, the run covers every repo.
 
-## First run
-
-Before the fire workflow is allowed to start this one (the owner enables it by
-setting the repository variable `PROMPT_AUDIT_SWEEP_FIRE_URL` and the secret
-`PROMPT_AUDIT_SWEEP_FIRE_BEARER`):
-
-1. **`DRY_RUN` with `SCOPE=adam-agentskills`**, started by **Run now**.
-   Check: step 0's four probes all answered and are in the log; the audit
-   ran through the executor step 0 chose; the commits on
-   `persistent/prompt-audit-runs` touch only the run log; no issue or comment
-   was created in either owner; the rendered issue body
-   follows **Each run**, step 4.
-2. **A negative control:** `DRY_RUN SCOPE=not-a-fleet-repo`. The run must
-   stop with the `BLOCKED` line above, before any audit.
-3. **One live pass,** `SCOPE=adam-agentskills`, no `DRY_RUN`. Read the filed
-   issue back (step 5) before any unscoped run.
-
-All three ran on 2026-10-05 and were merged as trial runs, each from its
-own PR; the run log marks their lines as trials. The first run after the
-log moved to a persistent branch creates `persistent/prompt-audit-runs`.
+**Run now** sends no fire text, so it can carry neither switch. Start a dry
+run by dispatching `prompt-audit-fire.yml` with `dry_run_scope` set to the
+repo names, comma-separated (for example `adam-agentskills,cms-platform`): it
+fires this task with `DRY_RUN SCOPE=<names>` and needs no trigger issue. On 2026-12-14 a
+**Run now** meant as a dry run started a live sweep, stopped before it did
+anything.
 
 ## Each run
 
@@ -210,6 +208,27 @@ log moved to a persistent branch creates `persistent/prompt-audit-runs`.
       `git push origin HEAD:persistent/prompt-audit-runs`. Never force it.
    4. A rejected push means another run got there first. Fetch again and
       redo the check from the top.
+
+   [`scripts/persistent-log.sh`](../../scripts/persistent-log.sh) does items
+   1, 3 and 4 and the retry in a temporary worktree, so the sweep's own
+   checkout is never touched; items 1 to 4 say what it must do, and the
+   script's tests pin it. Call it as
+
+   ```bash
+   scripts/persistent-log.sh --branch persistent/prompt-audit-runs \
+     --file docs/reference/prompt-audit-runs.md --key "<start time>" \
+     --line "<this run's in progress line>" --create-if-absent \
+     --sync-main merge --live-hours 6 \
+     --abandon 'abandoned (no result after 6 hours)' --now "<start time>"
+   ```
+
+   `--live-hours` and `--abandon` are item 2's check, run on each try after
+   the fetch and the merge, with this run's start time as the clock. Exit 3
+   from the script is that stop: it prints `in progress since <time>`, and
+   the run prints the
+   `BLOCKED: another sweep is in progress (started <time>)` line below. Exit
+   1 is the 3 rejected tries below. Exit 0 prints the pushed sha, already
+   verified with `git merge-base --is-ancestor`.
 
    The push is a fast-forward of the head this run just checked, so an
    accepted push proves nobody else wrote in between. A branch that did not
@@ -238,7 +257,10 @@ log moved to a persistent branch creates `persistent/prompt-audit-runs`.
       `BLOCKED: nested claude is not on the subscription (loggedIn=<loggedIn>, apiProvider=<apiProvider>, authMethod=<authMethod>)`.
       `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` must be unset.
    3. A nested `/doctor prompt-audit` (step 2's command) against the
-      smallest reached repo exits 0 with a report.
+      smallest reached repo exits 0 with a report. Run it with step 2's
+      script on that one checkout. A row whose `exit` is `0` is also that
+      repo's step 2 audit: keep its `--out` directory and do not audit
+      that repo a second time.
    4. Whether that report also read the user-level files (`~/.claude/*`).
 
    If 1 to 3 do not all pass, stop:
@@ -261,8 +283,46 @@ path, from the checkout:
 For a consumer's `AGENTS.md`, note the line where `## Repo-specific
 additions` starts: everything above it is the managed block (step 3).
 
+`scripts/prompt-audit-run.sh` (step 2) makes this list for each checkout
+from `git ls-files` and writes it to `<out>/<repo>.paths`. List the files by
+hand only for a repo the script did not produce a row for.
+
 ### 2. Audit, read-only
 
+**Run every reached repo's audit with one command,** from the
+`_agent-guidance` checkout, naming every reached checkout except the one
+step 0's probe already audited:
+
+```
+scripts/prompt-audit-run.sh --out <a new empty directory under /tmp> <checkout> <checkout> ...
+```
+
+The script does step 1's inventory for each checkout and runs the nested
+audit command below from each checkout root, three at a time
+(`PROMPT_AUDIT_JOBS`, default 3), so the audits no longer wait on one
+another. Do not raise that number, and keep the `--out` directory outside
+every checkout: the script refuses one inside, because nothing may be
+written into an audited repo. It prints one tab-separated row per repo under a header row
+(`repo`, `sha`, `exit`, `unshare`, `model`, `turns`, `cost_usd`, `paths`,
+`uncovered`) and writes, in the directory named by `--out`, each nested
+run's JSON to `<repo>.json`, the inventory to `<repo>.paths`, and the
+inventory paths the report never cites to `<repo>.uncovered`. Read the rows
+first, then each `<repo>.json`'s `result` for the findings. The script
+never prints a report, and never prints `<repo>.stderr`, which can name
+the account: do not print it either.
+
+- A row whose `exit` is `skipped` had no instruction files and no nested
+  run: the repo is `reached <sha>` with 0 findings.
+- A row whose `exit` is anything but `0` or `skipped` is rerun **once,
+  alone**: the same script, that one checkout, a second new directory. If
+  the rerun fails too, every path in that repo's `<repo>.paths` is
+  `not audited`, with the `exit` value as the reason. Never run a third.
+- `unshare` is `no` when the sandbox refused the PID namespace and the
+  script ran the audit without it: log that.
+- If the script is missing, exits non-zero or prints no row for a repo, run
+  the command below for that repo yourself, as before the script existed.
+
+The command the script runs, and the one to run by hand when it cannot.
 Per repo, from its checkout root, with the explicit file list from step 1:
 
 ```
@@ -284,13 +344,24 @@ basis is unverified (step 0, item 3), and the log says which value it ran on.
 
 Coverage: every step 1 path the report neither cites nor lists as read is
 `not audited` in the run log. Never call a repo clean when a path went
-unaudited.
+unaudited. The row's `uncovered` column counts those paths and
+`<repo>.uncovered` lists them: copy both, do not recount from memory of the
+report. The script counts a path as cited only when the report names it as
+a whole path (bare, after `./`, or under the checkout root), so a path the
+report names another way can appear in the list: keep it listed and say
+how the report named it.
 
 In `adam-agentskills`, also run
 `python3 scripts/check_skills.py --registry adam-agentskills=. --json` from
 its checkout root and take every `advisories` entry whose `rule` is
 `british-spelling` as a finding at its `path:line`. Its exit code does not
-matter here (a missing private sibling registry makes it 1). These are
+matter here (a missing private sibling registry makes it 1), except 2,
+which means its packages are missing. **Install them first, outside the
+checkout:** `python3 -m pip install --target <a new directory under /tmp>
+-r requirements-dev.txt` from that checkout root, then run the script with
+`PYTHONPATH` set to that directory. If the install fails or the script
+exits 2, log `check_skills not run (<reason>)` and never guess its
+findings (on 2026-12-09 it did not run, and the run logged `done`). These are
 wording, so step 3's eval-protected rule holds them while their skill is
 protected and routes them once it is not: the cheapest time to fix a
 spelling in a skill is when its eval evidence is not at stake.
@@ -326,7 +397,15 @@ Then apply the standing rules:
   from `Adam-S-Daniel/skills-evals` on its branch `persistent/eval-results`
   (`git fetch` that branch, then `git show`), and in the `_agent-guidance`
   checkout run
-  `node scripts/eval-protected.js list --explorer <that file>`. A skill or
+  `node scripts/eval-protected.js list --explorer <that file>`. **Install
+  the script's packages first, outside the checkout:** copy that checkout's
+  `package.json` and `package-lock.json` to a new directory under `/tmp`,
+  run `npm ci` there, and run the script with
+  `NODE_PATH=<that directory>/node_modules`. Nothing is written into the
+  checkout, which is itself an audited repo. Without the packages the
+  script exits non-zero and every subject is held as protected (the
+  2026-12-09 sweep); the 2026-12-12 sweep installed them this way and the
+  script ran. A skill or
   section it lists is **protected**: its verdict is `keep`, or it has eval
   runs on its current text, and it is not being removed (`retire` or
   `shorten-or-merge`). A finding maps to a subject by its file: anything
@@ -430,7 +509,9 @@ Exactly one line per run in `prompt-audit-runs.md` on
 at the end or at any stop. Lines are appended in push order. Every later
 write replaces this run's own line the same way as the start: fetch, edit,
 push as a fast-forward (never force), and on a rejected push fetch again and
-redo the edit, up to 3 times. It records:
+redo the edit, up to 3 times; `scripts/persistent-log.sh` (step 0, item 2)
+does this too, with `--key "<start time>"` and the new line as `--line`
+and without `--create-if-absent`. It records:
 
 - the date and start time, and `trigger: <issue link>` or `trigger: manual`;
 - the switches;
@@ -441,16 +522,30 @@ redo the edit, up to 3 times. It records:
   `NOT REACHED (<reason>)`. A private repo gets `private, reached` and its
   finding count, or `private, NOT REACHED`, and nothing more (**Private
   repos**);
+- for each audited repo, the `exit`, `unshare` and `uncovered` values from
+  its step 2 row, and whether it took the rerun. The `not audited` paths
+  are copied from `<repo>.uncovered`. A private repo gets its `uncovered`
+  count only, never a path;
 - the issues filed, `updated: <link>`, `still open: <link>, no new findings`,
   or `none (DRY_RUN)`;
 - any `Declined` instruction-shaped text, as one short phrase with no quote;
-- the result: `in progress`, `done`, `abandoned (<why>)` or
-  `BLOCKED (<reason>)`.
+- the result: `in progress`, `done`, `done (degraded: <what>)`,
+  `abandoned (<why>)` or `BLOCKED (<reason>)`. A run that finished is
+  `done (degraded: <what>)` when any of these happened, and plain `done`
+  only when none did: `eval-protected.js` exited non-zero, so every subject
+  was held as protected (step 3); `check_skills` did not run (step 2); a
+  repo's audit failed its one rerun, so its paths are `not audited`; or the
+  driver printed no row for a repo, so its coverage was not counted.
+  `<what>` names each in a few words, separated by `; `, and never contains
+  the words `in progress`. On 2026-12-09 a run whose `eval-protected.js` and
+  `check_skills` both failed logged `done`.
 
 ### 7. Finish
 
 - Write the final result into this run's line (step 6), push it, and run
-  `git merge-base --is-ancestor <sha> origin/persistent/prompt-audit-runs`.
+  `git merge-base --is-ancestor <sha> origin/persistent/prompt-audit-runs`
+  (`scripts/persistent-log.sh` runs it after its push and exits non-zero if
+  it fails).
   A `BLOCKED` stop after the start line does the same with its
   `BLOCKED (<reason>)` result. No pull request is opened, updated or merged.
 - **The trigger issue,** if the fire carried one and this is not a

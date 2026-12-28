@@ -17,6 +17,10 @@ name: Fire prompt-audit sweep
 # * Only an issue titled `Prompt-audit sweep trigger: ` that the owner's own
 #   account opened fires; a dispatch re-checks the same facts by reading the
 #   issue. A comment holding the marker below makes a second attempt a no-op.
+# * A dispatch with `dry_run_scope` instead of an issue number starts a dry run
+#   of the named repos: the fire text is `DRY_RUN SCOPE=<names>`, the only text
+#   besides an issue URL this workflow can send. It needs no trigger issue and
+#   comments nowhere. Run now on the task cannot do this: it sends no text.
 # * No `uses:` step, so actions.lock is untouched.
 
 on:
@@ -25,8 +29,12 @@ on:
   workflow_dispatch:
     inputs:
       issue_number:
-        description: Number of the trigger issue to fire the sweep for
-        required: true
+        description: Number of the trigger issue to fire the sweep for (leave empty for a dry run)
+        required: false
+        type: string
+      dry_run_scope:
+        description: Dry run instead - repo names, comma-separated, e.g. adam-agentskills,cms-platform
+        required: false
         type: string
 
 permissions: {}
@@ -43,10 +51,10 @@ jobs:
     permissions:
       issues: write
     concurrency:
-      group: prompt-audit-fire-${{ github.event.issue.number || inputs.issue_number }}
+      group: prompt-audit-fire-${{ github.event.issue.number || inputs.issue_number || 'dry-run' }}
       cancel-in-progress: false
     steps:
-      - name: Fire the sweep once for the trigger issue
+      - name: Fire the sweep once for the trigger issue, or a dry run
         env:
           GH_TOKEN: ${{ github.token }}
           FIRE_URL: ${{ vars.PROMPT_AUDIT_SWEEP_FIRE_URL }}
@@ -55,8 +63,48 @@ jobs:
           set -euo pipefail
           marker='<!-- prompt-audit-fired -->'
           repo=$(jq -r '.repository.full_name' "$GITHUB_EVENT_PATH")
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+
+          # Sends one fire with the given text; sets $code, body in $response.
+          # The bearer reaches curl on stdin through --config -, never argv.
+          fire() {
+            local body
+            body=$(jq -n --arg t "$1" '{text: $t}')
+            code=$(printf 'header = "Authorization: Bearer %s"\n' "$FIRE_BEARER" |
+              curl -sS --config - -o "$response" -w '%{http_code}' -X POST \
+                "$FIRE_URL" \
+                -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+                -H "anthropic-version: 2023-06-01" \
+                -H "Content-Type: application/json" \
+                -d "$body") || code="curl-error"
+          }
+
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             number=$(jq -r '.inputs.issue_number // ""' "$GITHUB_EVENT_PATH")
+            scope=$(jq -r '.inputs.dry_run_scope // ""' "$GITHUB_EVENT_PATH")
+            if [[ -n "$scope" ]]; then
+              if [[ -n "$number" ]]; then
+                echo "::error::give issue_number or dry_run_scope, not both"
+                exit 1
+              fi
+              # Names only: no space or other character can add to the text.
+              if [[ ! "$scope" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]]; then
+                echo "::error::dry_run_scope is not a comma-separated list of repo names"
+                exit 1
+              fi
+              if [[ -z "$FIRE_URL" || -z "$FIRE_BEARER" ]]; then
+                echo "::error::fire URL or bearer not configured"
+                exit 1
+              fi
+              fire "DRY_RUN SCOPE=$scope"
+              if [[ "$code" != 200 ]]; then
+                echo "::error::dry run fire failed (HTTP $code)"
+                exit 1
+              fi
+              echo "::notice::dry run started"
+              exit 0
+            fi
           else
             number=$(jq -r '.issue.number' "$GITHUB_EVENT_PATH")
           fi
@@ -95,25 +143,14 @@ jobs:
             exit 1
           fi
 
-          # The bearer reaches curl on stdin through --config -, never argv.
-          body=$(jq -n --arg t "$url" '{text: $t}')
-          response=$(mktemp)
-          code=$(printf 'header = "Authorization: Bearer %s"\n' "$FIRE_BEARER" |
-            curl -sS --config - -o "$response" -w '%{http_code}' -X POST \
-              "$FIRE_URL" \
-              -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
-              -H "anthropic-version: 2023-06-01" \
-              -H "Content-Type: application/json" \
-              -d "$body") || code="curl-error"
+          fire "$url"
 
           if [[ "$code" == 200 ]]; then
             session=$(jq -r '.claude_code_session_url // ""' "$response")
-            rm -f "$response"
             gh issue comment "$number" --repo "$repo" --body \
               "$marker
           Prompt-audit sweep started: $session"
           else
-            rm -f "$response"
             gh issue comment "$number" --repo "$repo" --body \
               "Prompt-audit sweep fire failed (HTTP $code)"
             echo "::error::fire failed (HTTP $code)"

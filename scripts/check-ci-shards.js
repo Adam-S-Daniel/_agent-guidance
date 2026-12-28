@@ -31,13 +31,21 @@
  * only place it may arrive, since a `${{ }}` inside a `run:` block is
  * rendered into the command GitHub echoes.
  *
+ * EACH LIST IS WRITTEN IN START ORDER. run-tests.sh starts a shard's groups
+ * in the canonical order, a fixed number at a time, whatever order the list
+ * is written in. So a list in any other order misleads the person balancing
+ * the shards: a long group written first can in fact start last and wait for
+ * a slot, which is how the longest group came to start 45 s late and set the
+ * suite's wall clock. A list whose groups are not in canonical order fails,
+ * and the message gives the order to write.
+ *
  * Usage: node scripts/check-ci-shards.js [--workflow <ci.yml>] [--groups <file>]
  *   --workflow  default: .github/workflows/ci.yml beside this script's repo
  *   --groups    a file with the canonical list, one per line (tests use this);
  *               default: run test/run-tests.sh --list-groups
- * Exit 0 when the shards partition the groups; exit 1 with one line per
- * violation; exit 2 on an input it cannot read (a check that cannot find its
- * inputs must not certify).
+ * Exit 0 when the shards partition the groups and each list is in start
+ * order; exit 1 with one line per violation; exit 2 on an input it cannot
+ * read (a check that cannot find its inputs must not certify).
  */
 "use strict";
 
@@ -88,19 +96,32 @@ function check(workflowText, canonical) {
 
   const lines = [];
   const seen = new Map(); // group -> shard labels
+  const listed = []; // { label, names } per shard, as written
   include.forEach((entry, i) => {
     const label = entry && entry.shard !== undefined ? `shard ${entry.shard}` : `matrix entry ${i + 1}`;
     if (!entry || typeof entry.groups !== "string" || entry.groups.trim() === "") {
       lines.push(`${label} names no groups (a \`groups\` string is required)`);
       return;
     }
-    for (const g of entry.groups.trim().split(/\s+/)) {
+    const names = entry.groups.trim().split(/\s+/);
+    listed.push({ label, names });
+    for (const g of names) {
       if (!seen.has(g)) seen.set(g, []);
       seen.get(g).push(label);
     }
   });
 
   const known = new Set(canonical);
+  // Start order. Names that are not test groups are reported below and left
+  // out here, so one typo does not also read as an ordering fault.
+  const position = new Map(canonical.map((g, i) => [g, i]));
+  for (const { label, names } of listed) {
+    const real = names.filter((g) => known.has(g));
+    const sorted = [...real].sort((a, b) => position.get(a) - position.get(b));
+    if (real.join(" ") !== sorted.join(" ")) {
+      lines.push(`${label} does not list its groups in the order run-tests.sh starts them — write it as: ${sorted.join(" ")}`);
+    }
+  }
   for (const g of canonical) {
     if (!seen.has(g)) lines.push(`group ${g} is in no shard — add it to one of jobs.${SUITE_JOB}'s matrix entries, or it never runs in CI`);
   }
@@ -152,6 +173,6 @@ if (require.main === module) {
   }
   const { code, lines } = check(wfText, canonical);
   for (const l of lines) console.error(`::error::${l}`);
-  if (code === 0) console.log(`ci shards: the ${SUITE_JOB} matrix runs each of the ${canonical.length} test groups exactly once`);
+  if (code === 0) console.log(`ci shards: the ${SUITE_JOB} matrix runs each of the ${canonical.length} test groups exactly once, every shard listed in start order`);
   process.exit(code);
 }

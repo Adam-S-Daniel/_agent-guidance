@@ -51,6 +51,8 @@ jobs:
   # context, and a job named `scan` there would publish a bare `scan` too.
   privacy-comment-alert:
     runs-on: ubuntu-latest
+    # Runs finish in seconds; without this a hung run could last 360 minutes.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

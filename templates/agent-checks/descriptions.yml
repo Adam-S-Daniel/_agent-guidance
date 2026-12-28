@@ -9,6 +9,7 @@ checks:
   agents-md-size: Refuses a commit that grows the root AGENTS.md past the byte limit where Codex silently cuts off project instructions.
   bump-branch-push: Refuses a push to the skills.lock bumper's own branch, where one extra commit would strand its pull request and break its later runs.
   captures-cause: Refuses a commit whose Captures trailer does not say who chose the target (asked, approved or unasked), so the explorer can tell what the owner asked for from what agents made on their own.
+  claude-md-pointer: Refuses a change that adds a Markdown heading, list item or code fence line to the root CLAUDE.md of a repo with an AGENTS.md, because every agent tool reads AGENTS.md and CLAUDE.md should only import it.
   dated-phrasing: Warns, and never refuses, when Markdown that agents load as instructions holds dated history or phrasing relative to a migration.
   gha-template-injection: Refuses a workflow that pastes a ${{ }} expression an outsider can steer straight into a run or script block, where its value could run as code.
   lesson-memory-485-1: Refuses a guidance eval fixture scored by a command_succeeds check, which fails in every arm inside the eval containers and so can never tell the arms apart.
@@ -22,3 +23,4 @@ checks:
   secret-file: Refuses a file that looks like a secret or credential file, because git history in a public repo is public.
   skill-shell: Refuses a skill line that would run a shell command the moment the skill loads, before anyone reads it.
   staged-index: Refuses a push while staged changes sit in no commit, so a commit a hook refused cannot slip out with the one before it.
+  workflow-rules: In CI, fails a pull request whose workflow runs twice for one push, has no top-level permissions, leaves an action unpinned, puts a ${{ }} expression in a run block, or gives a required check a concurrency group, a time limit or a paths filter.

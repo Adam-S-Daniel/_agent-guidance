@@ -1,7 +1,7 @@
 # Routine: lockfile weekly check
 
-**Fires:** weekly, Monday 8:59 AM US Eastern
-(`CRON_TZ=America/New_York 59 8 * * 1`), from a claude.ai scheduled task
+**Fires:** weekly, Monday 9:59 AM US Eastern
+(`CRON_TZ=America/New_York 59 9 * * 1`), from a claude.ai scheduled task
 named `Lockfile weekly check`, made on the Routines page (account level, not
 in a project). Each fire starts a fresh session with no memory of earlier
 runs, so everything it needs is here or in the repos. The prompt is short and
@@ -16,12 +16,21 @@ routine does the work that issue asks for, up to a pull request.
 
 ## The trigger
 
-- **Scheduled task settings.** Schedule weekly, Monday 8:59 AM,
-  America/New_York. Model: Opus 5.5, set explicitly on the task, never left
+- **Scheduled task settings.** Schedule weekly, Monday 9:59 AM,
+  America/New_York. Model: Opus 5.6, set explicitly on the task, never left
   to a default: the run reviews an upstream release diff for changes that
   could fail a lockfile. Push notifications on. Connectors: the GitHub
-  connector only. Repositories: `Adam-S-Daniel/_agent-guidance` plus the 20
-  lockfile repos listed in [Scope](#scope).
+  connector only. Repositories: the lockfile repos `scripts/lockfile-scan.sh`
+  reports ([Scope](#scope)), 19 on 2026-12-24 with
+  `Adam-S-Daniel/_agent-guidance` among them, plus four fleet repos without a
+  lockfile, attached so that the scan can read them:
+  `Adam-S-Daniel/claude-plan-usage-estimator`, `Adam-S-Daniel/cms-platform`,
+  `Adam-S-Daniel/adamdaniel.ai` and `jodidaniel/jodidaniel.com`.
+- **Take a deleted repo off the task the day it is deleted.** The session
+  clones every attached repo before it starts, and one that no longer exists
+  stops the run: the 2026-12-21 run failed with
+  `ROUTINE_RUN_FAILURE_REASON_REPO_SETUP_FAILED` on `scratch-claude-001`,
+  which its owner had deleted.
 - **Prompt, exactly:**
 
   > Read and follow `docs/routines/lockfile-weekly-check.md` in
@@ -31,34 +40,44 @@ routine does the work that issue asks for, up to a pull request.
 
 The lockfile repos are every fleet repo, under both owners, whose
 `.github/workflows/actions.lock` pins `adam-s-daniel/verify-actions-lock`,
-plus verify-actions-lock itself. On 2026-12-01 there were 20:
+plus verify-actions-lock itself.
 
-- `Adam-S-Daniel/verify-actions-lock`
-- `Adam-S-Daniel/_agent-guidance`
-- `Adam-S-Daniel/4A`
-- `Adam-S-Daniel/acsi-kit`
-- `Adam-S-Daniel/adam-agentskills`
-- `Adam-S-Daniel/adam-agentskills-private`
-- `Adam-S-Daniel/ai-usage-dashboard`
-- `Adam-S-Daniel/claude-memory-map`
-- `Adam-S-Daniel/fastmail-actions`
-- `Adam-S-Daniel/jc`
-- `Adam-S-Daniel/repo-settings`
-- `Adam-S-Daniel/rss-inator`
-- `Adam-S-Daniel/scratch-claude-001`
-- `Adam-S-Daniel/scratch-jules-001`
-- `Adam-S-Daniel/security-alerts`
-- `Adam-S-Daniel/skills-evals`
-- `Adam-S-Daniel/waiting-feed`
-- `Adam-S-Daniel/wsl-automation`
-- `jodidaniel/scratch-claude-002`
-- `jodidaniel/squarespacetemp`
+First call `add_repo` with `access: "push"` for `Adam-S-Daniel/aws-estate` and
+`Adam-S-Daniel/claude-platform`, for this session only (never pass
+`save_to_project`). Both are private and not attached to the task, and the
+scan reads through `gh api`, which refuses an unattached repo. Agents may
+attach repos to a scheduled task's session (ADR 0053). A refusal is that
+repo's result: report it as not read, with the reason.
 
-Each run also checks `repos.yml` on `main` and a live repo listing of both
-owners for a repo that gained or lost a lockfile since, and reports it so
-this list can be updated. Attach each repo with `add_repo` before reading
-it; when that fails, read it anonymously (`git ls-remote`, a shallow clone)
-and say which repos you could not read. Never treat a 404 as "gone".
+Then run
+`SYNC_OWNERS="Adam-S-Daniel jodidaniel" scripts/lockfile-scan.sh 4A` from a
+checkout of `Adam-S-Daniel/_agent-guidance` (origin/main). It derives the
+repos from `repos.yml`, plus the names on its command line, and a
+contents-API probe of each one's `actions.lock`. The command-line names are
+the lockfile repos `repos.yml` does not name (on 2026-12-15, only `4A`;
+`scratch-claude-001` left the list when the owner deleted it); a run that
+finds another names it in its report, and the owner adds it here. The script
+then prints one row per lockfile repo: the pinned verify-actions-lock tag, its
+open lockfile or Dependabot github-actions PRs, and each such head's
+check-run conclusions and combined status. Its last line is
+`Lockfile repos: <n>; NOT REACHED: <names or none>`; exit 2 means a repo was
+not reached, and an `Unreadable (404...)` line names candidates no owner's
+credential could see. A repo it names as NOT REACHED is a finding, never a
+pass, and a 404 is never "gone". Two kinds of name are not findings. The
+script tries each name under both owners, so ignore a pairing when the same
+name was read under the other owner. `superoutrigger` belongs to a third
+owner (`repos.yml`, `cron_coverage.out_of_scope`) and is out of scope. Read
+repos the script could not reach anonymously (`git ls-remote`, a shallow
+clone) and say which you could not read. Use its rows for steps 1 and 2
+instead of re-reading each repo, and attach any other repo with `add_repo`
+only when a step needs to change it.
+
+**A listing that was refused is a finding, not a pass.** If the session
+cannot list an owner's repos (a cloud session may be refused anything
+outside its attached repos), say so in the report, name the owner, and say
+that a repo which gained a lockfile since this list was written would not
+have been seen. Never report "no new lockfile repos" from a listing that
+did not run.
 
 Repos without an `actions.lock` are out of scope: `cms-platform`,
 `adamdaniel.ai` and `jodidaniel/jodidaniel.com` stay on full SHA pins by

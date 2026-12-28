@@ -50,7 +50,6 @@ LINK_RE = re.compile(r"^https://(www\.)?anthropic\.com/[A-Za-z0-9][A-Za-z0-9/_.-
 FIRE_URL_PREFIX = "https://api.anthropic.com/"
 STATE_VERSION = 1
 
-FEED_VAR = "ARTICLE_WATCH_FEED_URL"
 FIRE_URL_VAR = "ARTICLE_WATCH_FIRE_URL"
 BEARER_SETTING = "ARTICLE_WATCH_FIRE_BEARER"
 

@@ -97,6 +97,16 @@ def build(home, namespace="memories", seed="empty"):
         note = root / "extensions/ad_hoc/notes/fixture.md"
         note.parent.mkdir(parents=True)
         note.write_text("PRIVATE_FIXTURE_AD_HOC_CONTENT\n", encoding="utf-8")
+    if seed == "imported":
+        resources = root / "extensions/external_agent_import/resources"
+        project = resources / "fixture-project"
+        (project / "nested").mkdir(parents=True)
+        (resources.parent / "instructions.md").write_text("Importer tooling\n", encoding="utf-8")
+        (project / "scope.json").write_text('{"cwd":"/fixture"}\n', encoding="utf-8")
+        (project / "homed.md").write_text(
+            "---\nmetadata:\n  home: example/repo:docs/note.md\n---\n# Heading\n"
+            "PRIVATE_FIXTURE_IMPORTED\n", encoding="utf-8")
+        (project / "nested/scope.json").write_text("PRIVATE_FIXTURE_NESTED\n", encoding="utf-8")
     if seed == "consolidated":
         (root / "MEMORY.md").write_text(
             "PRIVATE_FIXTURE_PREAMBLE\n# PRIVATE_FIXTURE_HEADING\n"
@@ -122,6 +132,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("home", type=Path)
     parser.add_argument("--namespace", choices=("memories", "memories_v2"), default="memories")
-    parser.add_argument("--seed", choices=("empty", "phase1", "ad-hoc", "consolidated", "rollout", "skill-binary"), default="empty")
+    parser.add_argument("--seed", choices=("empty", "phase1", "ad-hoc", "consolidated", "rollout", "skill-binary", "imported"), default="empty")
     args = parser.parse_args()
     build(args.home, args.namespace, args.seed)

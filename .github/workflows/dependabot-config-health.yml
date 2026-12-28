@@ -15,15 +15,11 @@ name: Dependabot config health
 # itself also carries Contents: write and Pull requests: write for the
 # AGENTS.md sync — this workflow must never actually hold either.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:
-  schedule:
-    # Before this repo's scheduled-run-health (47 8 * * *), whose 48h scan
-    # window covers this workflow's own runs too — no separate watcher needed.
-    - cron: '29 7 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -58,7 +54,7 @@ jobs:
       - name: Mint installation token for Adam-S-Daniel
         id: token_adam_s_daniel
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -72,7 +68,7 @@ jobs:
       - name: Mint installation token for jodidaniel
         id: token_jodidaniel
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

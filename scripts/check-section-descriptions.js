@@ -8,7 +8,7 @@
  * guidance section asks of agents beside it, from agents-md/descriptions.yml.
  * A section added without an entry there would show nothing, and nothing would
  * flag it. This gate makes the description part of adding the section, as
- * scripts/check-agent-check-descriptions.js does for git hook checks.
+ * scripts/check-agent-check-descriptions.js does for the hard checks in agent-checks.
  *
  * An entry whose manifest row is gone is a NOTE, not a failure: skills-evals'
  * retire_skill.py removes a section by deleting its manifest row and its text,

@@ -125,6 +125,24 @@ test("silenceThresholdDays(null) === null", () => {
   assert.equal(silenceThresholdDays(null), null);
 });
 
+// The sync delivers one of two files (ADR 0058). Both must pass this sweep's
+// own shape and cooldown rules, and the weekly copy's threshold follows its
+// interval with no change here: 10 days where the daily file gets 4.
+test("the delivered templates: both meet the convention; daily is silent after 4 days, weekly after 10", () => {
+  const dir = path.join(__dirname, "..", "templates", "dependabot");
+  const daily = fs.readFileSync(path.join(dir, "dependabot.yml"), "utf8");
+  const weekly = fs.readFileSync(path.join(dir, "dependabot.private.yml"), "utf8");
+  for (const text of [daily, weekly]) {
+    assert.deepEqual(shapeGaps(text), []);
+    assert.deepEqual(cooldownGaps(text), []);
+    assert.deepEqual(parseSchedule(text).unrecognized, []);
+  }
+  assert.deepEqual(parseSchedule(daily).intervals, ["daily", "weekly"]);
+  assert.deepEqual(parseSchedule(weekly).intervals, ["weekly", "weekly"]);
+  assert.equal(silenceThresholdDays(parseSchedule(daily).shortestDays), 4);
+  assert.equal(silenceThresholdDays(parseSchedule(weekly).shortestDays), 10);
+});
+
 // ── 3. candidateShas ────────────────────────────────────────────────────────
 
 test("candidateShas: cms-platform shape returns both the path commit and the PR's merge commit", () => {
@@ -928,10 +946,14 @@ test("NEGATIVE CONTROL: a broken fixture yields a finding (the detector is not a
 const WORKFLOW_PATH = path.join(__dirname, "..", ".github", "workflows", "dependabot-config-health.yml");
 const workflowDoc = () => YAML.parse(fs.readFileSync(WORKFLOW_PATH, "utf8"));
 
-test("workflow shape: triggers are exactly schedule + workflow_dispatch", () => {
+test("workflow shape: the only trigger is workflow_dispatch, scheduled from .github/scheduler.yml", () => {
+  // The fleet's workflow scheduler dispatches it on time; a cron left in the
+  // workflow would only start a second, late run of each slot.
   const doc = workflowDoc();
   const on = Object.prototype.hasOwnProperty.call(doc, "on") ? doc.on : doc.true;
-  assert.deepEqual(Object.keys(on).sort(), ["schedule", "workflow_dispatch"]);
+  assert.deepEqual(Object.keys(on).sort(), ["workflow_dispatch"]);
+  const sched = YAML.parse(fs.readFileSync(path.join(__dirname, "..", ".github", "scheduler.yml"), "utf8"));
+  assert.equal(sched["dependabot-config-health.yml"].schedules.length, 1);
 });
 
 test("workflow shape: top-level permissions is exactly {contents: read}", () => {

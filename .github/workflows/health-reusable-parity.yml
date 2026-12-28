@@ -12,14 +12,11 @@ name: Health reusable parity
 # is opened with the agents-md-sync App's token, as skills-lock-bump.yml's
 # are, because a GITHUB_TOKEN push would not start the required checks.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:
-  schedule:
-    # Off-peak offset minute, ahead of scheduled-run-health (47 8).
-    - cron: '13 8 * * *'
   workflow_dispatch:
   pull_request:
     paths:
@@ -49,7 +46,7 @@ jobs:
       - name: Mint an installation token for the bump PR
         if: github.event_name != 'pull_request'
         id: token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

@@ -18,15 +18,11 @@ name: Impact report
 # every later step is skipped and the run still succeeds, so
 # scheduled-run-health.yml sees a green run. Unset fails naming it.
 run-name: >-
-  ${{ github.event_name == 'schedule'
-        && format('scheduled — {0}', github.event.schedule)
+  ${{ github.actor == 'asd-fleet-workflow-scheduler[bot]'
+        && 'scheduled'
      || format('manual — @{0}', github.actor) }}
 
 on:
-  schedule:
-    # Off-peak offset minute, clear of this repo's other crons (0 6, 17 6,
-    # 29 7, 41 1/7/13/19, 47 8) and ahead of scheduled-run-health.
-    - cron: '53 6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -80,7 +76,7 @@ jobs:
         id: token_adam_s_daniel
         if: steps.gate.outputs.publish == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -95,7 +91,7 @@ jobs:
         id: token_jodidaniel
         if: steps.gate.outputs.publish == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -109,7 +105,7 @@ jobs:
       - name: Mint publish token for skills-evals
         id: token_publish
         if: steps.gate.outputs.publish == 'true'
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

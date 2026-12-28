@@ -46,6 +46,8 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    # Runs finish in seconds; without this a hung run could last 360 minutes.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -89,7 +91,7 @@ jobs:
       - name: Mint a token for the alert repository
         id: token
         if: steps.scan.outputs.scanned == 'true' && steps.route.outputs.configured == 'true'
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.SELF_ALERT_APP_ID }}
           private-key: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY }}

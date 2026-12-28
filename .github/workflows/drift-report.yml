@@ -1,8 +1,6 @@
 name: Nightly drift report
 
 on:
-  schedule:
-    - cron: "0 6 * * *"       # 06:00 UTC daily
   workflow_dispatch:           # manual trigger
 
 permissions:
@@ -12,6 +10,9 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
+    # Runs take about 1.5 minutes (max 4.1 over the last 100). Without a
+    # limit a hung API call would hold the runner for the 6-hour default.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -60,7 +61,7 @@ jobs:
       - name: Mint installation token for Adam-S-Daniel
         id: token_adam_s_daniel
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -69,7 +70,7 @@ jobs:
       - name: Mint installation token for jodidaniel
         id: token_jodidaniel
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}

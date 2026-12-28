@@ -25,11 +25,17 @@ const entries = () => doc().jobs.fire.strategy.matrix.include;
 const entry = role => entries().find(e => e.worker === role);
 // Every slot of a 3-hour schedule, each line on the longest cadence it serves.
 const LINES = ['20 0 * * 2', '20 0 * * 0,1,3-6', '20 12 * * *', '20 6,18 * * *', '20 3,9,15,21 * * *'];
+// The fleet's workflow scheduler dispatches it as this bot, from
+// .github/scheduler.yml, naming the cron line as the schedule_line input.
+const SCHEDULER_BOT = 'asd-fleet-workflow-scheduler[bot]';
 
 test('fires on the schedule or by hand, with no permissions, no uses and no interpolation in run', () => {
   const d = doc();
-  assert.deepEqual(Object.keys(d.on).sort(), ['schedule', 'workflow_dispatch']);
-  assert.deepEqual(d.on.schedule, LINES.map(cron => ({ cron })));
+  assert.deepEqual(Object.keys(d.on), ['workflow_dispatch'], 'no on.schedule: the workflow scheduler dispatches it');
+  assert.deepEqual(d.on.workflow_dispatch.inputs.schedule_line, {
+    description: d.on.workflow_dispatch.inputs.schedule_line.description, type: 'string', default: '' });
+  const sched = YAML.parse(fs.readFileSync(path.join(root, '.github/scheduler.yml'), 'utf8'))['fleet-worker-fire.yml'];
+  assert.deepEqual(sched.schedules, LINES.map(cron => ({ cron, inputs: { schedule_line: cron } })));
   assert.deepEqual(d.permissions, {});
   const job = d.jobs.fire;
   assert.deepEqual(Object.keys(d.jobs), ['fire']);
@@ -52,6 +58,8 @@ test('fires on the schedule or by hand, with no permissions, no uses and no inte
     EVERY_VAR: '${{ matrix.every_var }}',
     EVERY_REQUIRED: '${{ matrix.every_required }}',
     EVALS_REPO: '${{ vars.EVALS_REPO }}',
+    SCHEDULED: `\${{ github.event_name == 'schedule' || github.actor == '${SCHEDULER_BOT}' }}`,
+    SCHEDULE_LINE: '${{ github.event.schedule || inputs.schedule_line }}',
   });
   assert.deepEqual(sendStep().env, {
     FIRE_URL: '${{ vars[matrix.url_var] }}',
@@ -101,7 +109,9 @@ test('actions.lock lists the workflow with no actions', () => {
 });
 
 // A step's env: with the matrix entry and the configured values.
-function stepEnv(which, role, { url, bearer, every, evals }) {
+// event 'scheduler' is the workflow scheduler's dispatch: a workflow_dispatch
+// event whose actor is its bot, with the cron line as an input.
+function stepEnv(which, role, { url, bearer, every, evals, event, line }) {
   const e = entry(role);
   const out = {};
   for (const [name, expr] of Object.entries(which.env)) {
@@ -113,7 +123,11 @@ function stepEnv(which, role, { url, bearer, every, evals }) {
     else if (named) out[name] = named[1] === e.bearer_var ? bearer : 'other-task-value';
     else if (lookup) out[name] = ({ [e.url_var]: url, [e.bearer_var]: bearer, [e.every_var]: every })[e[lookup[2]]];
     else if (plain) out[name] = e[plain[1]];
-    else throw new Error(`unresolved env expression ${expr}`);
+    else if (expr === `\${{ github.event_name == 'schedule' || github.actor == '${SCHEDULER_BOT}' }}`) {
+      out[name] = String(event === 'schedule' || event === 'scheduler');
+    } else if (expr === '${{ github.event.schedule || inputs.schedule_line }}') {
+      out[name] = event === 'schedule' || event === 'scheduler' ? line : '';
+    } else throw new Error(`unresolved env expression ${expr}`);
   }
   return out;
 }
@@ -199,15 +213,16 @@ if (args[0] === 'scripts/allowance_guard.py' && args[1] === 'hold') {
 process.exit(2);
 `, { mode: 0o755 });
     const eventPath = path.join(temp, 'event.json');
-    fs.writeFileSync(eventPath, JSON.stringify(event === 'schedule' ? { schedule: line } : {}));
+    fs.writeFileSync(eventPath, JSON.stringify(event === 'schedule' ? { schedule: line }
+      : event === 'scheduler' ? { inputs: { schedule_line: line } } : {}));
     const outputPath = path.join(temp, 'output.txt');
     fs.writeFileSync(outputPath, '');
     const base = { PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATUS: String(status),
-      GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath,
+      GITHUB_EVENT_NAME: event === 'scheduler' ? 'workflow_dispatch' : event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath,
       GITHUB_REPOSITORY: 'example-org/example-repo', GITHUB_API_URL: 'https://api.example.com',
       TEST_NOW: String(now), TEST_FIXTURES: temp, TEST_API: String(api), TEST_HOLD: hold,
       TEST_GIT_LOG: gitLog, TEST_GIT_STATUS: String(gitStatus) };
-    const vals = { url, bearer, every, evals };
+    const vals = { url, bearer, every, evals, event, line };
     const decide = spawnSync('bash', ['-c', decideStep().run], { encoding: 'utf8',
       env: { ...base, ...stepEnv(decideStep(), role, vals) } });
     const outputs = fs.readFileSync(outputPath, 'utf8');
@@ -275,6 +290,10 @@ test('FLEET_WORKER_EVERY_HOURS thins the fleet worker\'s scheduled fires and nev
     [{ every: '168', line: '20 12 * * *' }, 0],
     [{ every: '168', line: '20 3,9,15,21 * * *', event: 'workflow_dispatch' }, 1],
     [{ every: '24', line: '20 3,9,15,21 * * *', event: 'workflow_dispatch' }, 1],
+    // The workflow scheduler's dispatch is thinned like a schedule event.
+    [{ every: '24', line: '20 3,9,15,21 * * *', event: 'scheduler' }, 0],
+    [{ every: '24', line: '20 0 * * 0,1,3-6', event: 'scheduler' }, 1],
+    [{ every: '168', line: '20 0 * * 2', event: 'scheduler' }, 1],
   ];
   for (const [over, fires] of cases) {
     const { result, curl } = runFire(over);
@@ -599,4 +618,88 @@ test('Send the fire does not run when the deciding step says fire=false', () => 
   assert.equal(outputs, 'fire=false');
   assert.equal(curl.length, 0);
   assert.equal(sendStep().if, "steps.decide.outputs.fire == 'true'");
+});
+
+// ── What the fired run reads: docs/routines/fleet-worker.md ─────────────────
+//
+// A cloud session shows a tool output past its cap as a 2 KB preview, and this
+// spec is over 85 KB, so a run that prints it whole sees only the opening.
+// The 2026-12-14 14:33 UTC maintenance run then read slices by its own
+// judgment, never reached "The issue pass" or "Summary", and still counted as
+// a success. So the reading order has to sit inside the first 2,000 bytes and
+// name every section. The `##` headings come from a real markdown parse
+// (markdown-it, through scripts/lib/markdown-sections.js), never a line scan:
+// a `## ` inside a fenced block is not a section.
+
+const { extractHeadings } = require('../scripts/lib/markdown-sections.js');
+
+const SPEC = 'docs/routines/fleet-worker.md';
+const PREVIEW_BYTES = 2000;
+const FIRES = '**Fires:**';
+const spec = () => fs.readFileSync(path.join(root, SPEC), 'utf8');
+const specHeadings = () => extractHeadings(spec(), SPEC);
+const flat = text => text.replace(/\s+/g, ' ').trim();
+// The reading order is everything between the title line and the paragraph
+// that starts `**Fires:**`.
+const readFirst = () => {
+  const src = spec();
+  const start = src.indexOf('\n') + 1;
+  const end = src.indexOf(FIRES);
+  assert.ok(src.startsWith('# '), `${SPEC} starts with its title`);
+  assert.ok(end > start, `${SPEC} has a ${FIRES} paragraph below its title`);
+  return flat(src.slice(start, end));
+};
+const specSection = name => {
+  const found = specHeadings().find(h => h.heading === name);
+  assert.ok(found, `${SPEC} has a "${name}" section`);
+  return flat(spec().split('\n').slice(found.startLine, found.endLine).join('\n'));
+};
+
+test('the spec opens with its reading order, inside the 2 KB a cloud session is shown', () => {
+  const src = spec();
+  const block = readFirst();
+  assert.ok(block.startsWith('**Read this first.**'), 'the reading order sits directly under the title');
+  const firesAt = Buffer.byteLength(src.slice(0, src.indexOf(FIRES)), 'utf8');
+  assert.ok(firesAt < PREVIEW_BYTES, `${FIRES} starts at byte ${firesAt}: the reading order must end inside the first ${PREVIEW_BYTES}`);
+  assert.ok(Buffer.byteLength(block, 'utf8') < 1800, 'the reading order stays under 1,800 bytes');
+  for (const phrase of [
+    '> /tmp/fw.md', "`grep -n '^##' /tmp/fw.md`", 'Before listing a single issue or PR, read in full, in file order',
+    '[`memory-promotion.md`](memory-promotion.md) first', 'A run with no role reads everything.',
+    'A section not read has not been followed.',
+  ]) assert.ok(block.includes(phrase), `missing: ${phrase}`);
+});
+
+test('the reading order names every ## section of the spec, in file order, and none that is not there', () => {
+  const headings = specHeadings().map(h => h.heading);
+  assert.ok(headings.length >= 7, `expected the spec's sections, got ${headings.length}`);
+  // The block quotes section names, and nothing else, in double quotes.
+  const named = [...readFirst().matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  for (const h of headings) assert.ok(named.includes(h), `the reading order must name "${h}"`);
+  for (const n of named) assert.ok(headings.includes(n), `the reading order names "${n}", which is not a ## heading of ${SPEC}`);
+  assert.deepEqual([...new Set(named)], headings, 'first mentions follow the file order');
+});
+
+test('every summary carries a Repos: line counted against repos.yml, never against the attached repos', () => {
+  const summary = specSection('Summary');
+  for (const phrase of [
+    '**Always, every role, on its own line:** `Repos: reached <n> of <m>`',
+    'the count of names under `cron_coverage.fleet`', '`; NOT REACHED: <names>`',
+    "never comes from the session's attached repos", 'is a defect in the run',
+  ]) assert.ok(summary.includes(phrase), `Summary is missing: ${phrase}`);
+  assert.ok(specSection('Constraints').includes("**The list is `repos.yml`'s, never the session's attached repos.**"),
+    'Constraints says where the repo list comes from');
+  // The memory role's nothing-waiting run reads only its entry file, so the same count is stated there.
+  const promotion = flat(fs.readFileSync(path.join(root, 'docs/routines/memory-promotion.md'), 'utf8'));
+  for (const phrase of [
+    '`Memory promotion: nothing waiting (<n> of <m> repos read)`',
+    "`<m>` is the count of names under `cron_coverage.fleet`, never the count of the session's attached repos",
+    'The summary has the `Repos:` line and the `Issues:` line, and no `Lessons:` line.',
+    // fleet-worker.md's opening hands the memory role to this file, so this
+    // file's read list must include the opening, where the run order lives.
+    '- the opening above the first `##` heading, which states the run order',
+    '- the opening of "The PR pass"',
+  ]) assert.ok(promotion.includes(phrase), `memory-promotion.md is missing: ${phrase}`);
+  // The line's <m> is a real count today, so the rule cannot rot into an empty list.
+  const fleet = YAML.parse(fs.readFileSync(path.join(root, 'repos.yml'), 'utf8')).cron_coverage.fleet;
+  assert.ok(Array.isArray(fleet) && fleet.length >= 10 && new Set(fleet).size === fleet.length);
 });

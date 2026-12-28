@@ -50,6 +50,25 @@ check value was reported. Only counts are given here.
 | `remote_trigger` (scheduled routines and API-fired triggers) | 700 | all | all `full` | 634 of the 697 in November; none of the 3 in October |
 | `sdk-cli` (one session, 2026-11-15, CLI 2.1.285) | 1 | yes | `full` | yes |
 
+**Correction, 2026-12-16.** The "Check value reported" column above counts
+sessions whose loaded memory carried the check value (`check_expected` true),
+not sessions that reported it (`check_reported`). Recounted on 2026-12-16 from
+the October and November files, each session once, through 2026-11-16 (the
+files now hold uploads that arrived after the first count, so the totals are
+larger):
+
+| Surface | Value in loaded memory | Reported `match` | Reported `mismatch` | Reported `none` | `absent` |
+|---|---|---|---|---|---|
+| `remote_projects` | 160 | 4 | 0 | 0 | 156 |
+| `remote_trigger` | 654 | 305 | 1 | 0 | 348 |
+
+Most project-thread reports were not missing. A claude.ai project thread
+answers the user only through a `post_message` tool call, and the Stop hook
+read only assistant text blocks, so it could not see them; from 2026-12-16 it
+also reads that call's `text`. Routines answer in text, which the hook did
+read, so an `absent` routine session had made no report by its first Stop. The "check value on 634 of the 697" in the
+table's routines row means the value was in context, not that it was reported.
+
 What this adds:
 
 - **Scheduled routines pass the gate.** Every `remote_trigger` session

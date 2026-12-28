@@ -41,7 +41,7 @@ file under `agents-md/sections/`) and regenerate. CI regenerates and diffs it, s
 a stub edit without a regenerated `AGENTS.md` fails the build.
 
 **Fleet guidance merges by automation are batched into one weekly window**
-(Monday noon to 2 PM US Eastern, DST included; bounds only in
+(the bounds are written only in
 `scripts/base-md-merge-window.yml`;
 [ADR 0039](docs/decisions/0039-fleet-guidance-merges-are-batched-into-one-weekly-window.md)).
 skills-evals starts no eval run inside the same window, read from the same file.
@@ -116,7 +116,16 @@ as passing. **Adding a test group means adding it to one shard** in `ci.yml`'s
 `suite` matrix, in the same PR: the "CI shards cover every test group" step
 (`scripts/check-ci-shards.js`) fails unless the shards' lists name every group
 from `./test/run-tests.sh --list-groups` exactly once. Balance shards by the
-per-group seconds in the suite's `Groups` table, not by count.
+per-group seconds in the suite's `Groups` table, not by count. Write each list
+in `--list-groups` order (the same step fails otherwise) and keep a shard's
+long groups among its first four in that order: the runner starts a shard's
+groups in that order, four at a time, whatever order the list is written in.
+
+**A group's tests live in `test/groups/<group>.sh`**, which `test/run-tests.sh`
+sources; the runner keeps the shared fixtures, helpers and globals, and each
+group's run order is its `GROUP_<group>` array there. A new `test_*` function
+goes in its group's file and in that array, or the coverage check at startup
+fails. `scripts/split-run-tests.py` made the split.
 
 **Running the suite outside CI needs mikefarah `yq` v4 first on `PATH`**, at
 the `YQ_VERSION` `ci.yml` pins. Cloud images ship the Python `yq` at
@@ -160,7 +169,8 @@ not run on a change, so they have no path filter. The required contexts on
 | `vendor-changelog-merge.yml` | `workflow_run` of `CI` and `agent-checks` | Gates on the completed run | No |
 | `prompt-audit-fire.yml` | `issues` opened | Not applicable | No |
 | `skills-lock-bump.yml` | schedule, `repository_dispatch` | Not applicable | No |
-| `article-watch.yml`, `dependabot-auto-merge.yml`, `dependabot-config-health.yml`, `drift-report.yml`, `fleet-worker-fire.yml`, `impact-report.yml`, `scheduled-run-health.yml` | schedule (and manual) | Not applicable | No |
+| `actions-minutes.yml`, `article-watch.yml`, `dependabot-config-health.yml`, `dependabot-sweep-fire.yml`, `drift-report.yml`, `fleet-worker-fire.yml`, `health-escalation.yml`, `impact-report.yml`, `scheduled-run-health.yml` | schedule (and manual) | Not applicable | No |
+| `dependabot-auto-merge.yml` | weekly schedule (and manual), and the `repository_dispatch` event `dependabot-sweep-fire.yml` sends on a day a Dependabot pull request is open | Not applicable | No |
 | `scheduled-run-health-reusable.yml` | `workflow_call` | Not applicable | No |
 
 **Action pins.** This repo's own workflows name third-party actions by exact

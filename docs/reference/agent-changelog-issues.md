@@ -140,7 +140,7 @@ call through the session proxy keeps a footer, and it needs
 - **Labels:** every issue the routine files carries `agent-ready`, applied
   in the create call, except the prompt-audit sweep trigger issue
   (`agent-changelog-routine.md`, step 4a), which carries no label and is
-  read back as having none. The laptop issue worker
+  read back as having none. The fleet worker's issue pass
   ([`agent-issue-worker.md`](agent-issue-worker.md)) claims an issue by
   swapping it to `agent-working`, and sets `agent-blocked` if it stops. No
   other routine-applied label: the fleet has no vendor-change label.

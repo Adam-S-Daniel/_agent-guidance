@@ -14,8 +14,12 @@
  *
  * PRESENCE IS NOT COVERAGE, so three things are asserted, not one:
  *   1. some job `uses:` the scheduled-run-health reusable;
- *   2. the caller workflow itself has an `on.schedule:` trigger — a caller
- *      that can never fire watches nothing;
+ *   2. the caller workflow itself is scheduled — an `on.schedule:` trigger,
+ *      or schedules under its name in `.github/scheduler.yml` (or a file
+ *      under `.github/scheduler.d/`), which the
+ *      fleet's workflow scheduler dispatches (aws-estate docs/scheduler.md;
+ *      such a workflow carries no `on.schedule:`, so GitHub never starts a
+ *      second, late run) — a caller that can never fire watches nothing;
  *   3. its effective permissions grant `actions: read` + `issues: write`. Per
  *      the reusable's own header, a caller's grant CAPS a reusable's, so
  *      without those the audit 403s and fails loud EVERY night — a brand new
@@ -120,6 +124,55 @@ function onBlock(doc) {
 function hasSchedule(on) {
   if (!on || typeof on !== "object" || Array.isArray(on)) return false;
   return Array.isArray(on.schedule) && on.schedule.length > 0;
+}
+
+// Workflow file names that `.github/scheduler.yml` and the files under
+// `.github/scheduler.d/` schedule: the fleet's workflow scheduler dispatches
+// each on time, through its workflow_dispatch trigger. A top-level
+// `scheduler: off` in scheduler.yml, or a per-workflow one (YAML 1.1 reads a
+// bare off as false), turns entries off. A file that does not parse is an
+// ERROR, like an unparseable workflow, never a silent "no schedules".
+function schedulerFiles(dir) {
+  const off = (v) => v === false || (typeof v === "string" && v.trim().toLowerCase() === "off");
+  const read = (rel) => {
+    try {
+      return { doc: YAML.parse(fs.readFileSync(path.join(dir, rel), "utf8")) };
+    } catch (err) {
+      return { error: `${rel} is unparseable YAML: ${err.message}` };
+    }
+  };
+  const sources = [];
+  if (fs.existsSync(path.join(dir, ".github", "scheduler.yml"))) sources.push(".github/scheduler.yml");
+  const fragDir = path.join(dir, ".github", "scheduler.d");
+  if (fs.existsSync(fragDir) && fs.statSync(fragDir).isDirectory()) {
+    for (const f of fs.readdirSync(fragDir).filter((n) => /\.ya?ml$/.test(n)).sort()) {
+      sources.push(`.github/scheduler.d/${f}`);
+    }
+  }
+  const files = new Set();
+  for (const rel of sources) {
+    const { doc, error } = read(rel);
+    if (error) return { error };
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) continue;
+    if (rel === ".github/scheduler.yml" && off(doc.scheduler)) return { files: new Set() };
+    for (const [name, spec] of Object.entries(doc)) {
+      if (name === "scheduler" || !spec || typeof spec !== "object") continue;
+      if (off(spec.scheduler)) continue;
+      if (Array.isArray(spec.schedules) && spec.schedules.length > 0) files.add(name);
+    }
+  }
+  return { files };
+}
+
+// Scheduled by GitHub's cron, or dispatched by the workflow scheduler (which
+// needs the workflow_dispatch trigger to start it).
+function isScheduled(file, doc, viaScheduler) {
+  const on = onBlock(doc);
+  if (hasSchedule(on)) return true;
+  if (!viaScheduler.has(file)) return false;
+  if (on === "workflow_dispatch") return true;
+  if (Array.isArray(on)) return on.includes("workflow_dispatch");
+  return !!on && typeof on === "object" && Object.prototype.hasOwnProperty.call(on, "workflow_dispatch");
 }
 
 // GitHub semantics: a job-level `permissions:` REPLACES the workflow-level map
@@ -452,13 +505,13 @@ function checkoutError(dir, gitDir) {
 //                it just cannot be the thing that covers the repo.
 // Callers arrive in sorted-file order, so `problems[0]`/`unfireable[0]` and the
 // chosen watcher are all deterministic.
-function classifyCallers(callers) {
+function classifyCallers(callers, viaScheduler = new Set()) {
   let watcher = null;
   const problems = [];
   const unfireable = [];
   for (const caller of callers) {
-    if (!hasSchedule(onBlock(caller.doc))) {
-      unfireable.push(`${caller.file} has no on.schedule: — the audit can never fire`);
+    if (!isScheduled(caller.file, caller.doc, viaScheduler)) {
+      unfireable.push(`${caller.file} has no on.schedule: and no .github/scheduler.yml schedule — the audit can never fire`);
       continue;
     }
     const missing = missingScopes(effectivePermissions(caller.doc, caller.spec));
@@ -501,6 +554,11 @@ function auditRepo(dir) {
     return { name, status: "SKIP", detail: "no .github/workflows — nothing to watch" };
   }
   const files = fs.readdirSync(wfDir).filter((f) => /\.ya?ml$/.test(f)).sort();
+  const sched = schedulerFiles(dir);
+  if (sched.error) {
+    return { name, status: "ERROR", detail: sched.error };
+  }
+  const viaScheduler = sched.files;
   let scheduled = 0;
   const callers = [];
   for (const file of files) {
@@ -514,7 +572,7 @@ function auditRepo(dir) {
       return { name, status: "ERROR", detail: `${file} is unparseable YAML: ${err.message}` };
     }
     if (!doc || typeof doc !== "object") continue;
-    if (hasSchedule(onBlock(doc))) scheduled++;
+    if (isScheduled(file, doc, viaScheduler)) scheduled++;
     for (const [job, spec] of Object.entries(doc.jobs || {})) {
       if (spec && typeof spec.uses === "string" && spec.uses.includes(REUSABLE)) {
         // EVERY caller is collected, not just the last by filename. Assigning
@@ -541,7 +599,7 @@ function auditRepo(dir) {
       detail: `${scheduled} scheduled workflow(s), no ${REUSABLE} caller`,
     };
   }
-  const { watcher, problems, unfireable } = classifyCallers(callers);
+  const { watcher, problems, unfireable } = classifyCallers(callers, viaScheduler);
   // A scheduled caller that would 403 is itself a new silently-failing cron,
   // so it fails the repo even when a second caller does watch the crons.
   if (problems.length) {

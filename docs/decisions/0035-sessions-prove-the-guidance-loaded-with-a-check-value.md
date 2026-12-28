@@ -38,3 +38,15 @@ Two obvious values do not work. The version id in the verdict is printed by the 
 ## Addendum (2026-11-02): the registry commits
 
 The record gains `sources` and `sources_dropped` ([#398](https://github.com/Adam-S-Daniel/_agent-guidance/issues/398)), placed after `registry_sha`, under point 5's rule: added keys, `v` stays 1. `sources` lists the GitHub `owner/repo` and 40-hex commit of each skills registry that skills-bootstrap.sh's install record names, and is null when that record has no `sources` list. `registry_sha` stays null. These are the first names the record holds; they are registry repos, never paths or content.
+
+## Addendum (2026-12-16): reports made through a reply tool call
+
+Point 5 read the report from the assistant's text blocks only. A claude.ai
+project thread answers the user only through a `post_message` tool call
+(`mcp__<server>__post_message`, its reply in `text`), so its report never
+reached the hook: 192 of 194 project-thread sessions in December 2026 recorded
+`absent`. `check_reported` now takes the first report in the assistant's reply
+text, which is its text blocks and the `text` input of such a call, in
+transcript order. No other tool call counts, and no other field of that call.
+The record's keys and `v` are unchanged. The [surface evidence](../evidence/2026-11-13-hosted-surface-owner-signal.md)
+carries the recount.

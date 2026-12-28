@@ -86,9 +86,10 @@ Consequences:
 - The merge rule, the independent review, the weekly merge window for fleet
   guidance and the eval-protection gate are unchanged; the maintenance
   prompt already authorizes every write these steps make.
-- The sweep routine's own runs are still counted inside the loop
-  (skills-evals `evals/automatic-spend.yml`); this addendum does not move
-  them.
+- The sweep routine's own runs were still counted inside the loop
+  (skills-evals `evals/automatic-spend.yml`) when this addendum was written.
+  The owner moved them out on 2026-12-12
+  ([skills-evals PR 1361](https://github.com/Adam-S-Daniel/skills-evals/pull/1361)).
 
 Owner decision, 2026-12-11.
 

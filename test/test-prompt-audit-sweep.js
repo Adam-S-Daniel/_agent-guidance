@@ -71,6 +71,8 @@ const mutations = {
   protectedmerge: [worker, '7. **The eval-protection gate exits 0**', '7. **The eval-protection gate is advisory**'],
   curationline: ['docs/routines/memory-curation.md', '`Lessons: read <n>, promoted <m>`', '`Lessons promoted: <m>`'],
   curationdedupe: ['docs/routines/memory-curation.md', 'search the target repo\'s\nissues, open and closed, for that line', 'trust your memory of\nearlier runs'],
+  curationprotected: ['docs/routines/memory-curation.md', '- **No new guidance in an eval-protected skill.** Before filing a skill\n  item, run the test', '- **A skill item may go to any skill.** Before filing a skill\n  item, run the test'],
+  curationorder: ['docs/routines/memory-curation.md', 'but only one that is not eval-protected (step 4); else a section of', 'or any skill; else a section of'],
   everyrun: [worker, '**every run does all three**', '**a run may stop after any pass**'],
   lessonsline: [worker, '`Lessons: read <n>, new <k>, handled <m>`', '`Lessons handled: <m>`'],
   lessonsfetch: [worker, '`git -C <scratch>/lessons ls-tree -r --name-only HEAD -- lessons/proposals/`', '`list the branch with the connector`'],
@@ -235,7 +237,8 @@ test('the fire workflow is narrow: owner-only trigger issues, no uses, no interp
   const doc = fireDoc();
   assert.deepEqual(Object.keys(doc.on).sort(), ['issues', 'workflow_dispatch']);
   assert.deepEqual(doc.on.issues.types, ['opened']);
-  assert.equal(doc.on.workflow_dispatch.inputs.issue_number.required, true);
+  assert.equal(doc.on.workflow_dispatch.inputs.issue_number.required, false);
+  assert.deepEqual(Object.keys(doc.on.workflow_dispatch.inputs).sort(), ['dry_run_scope', 'issue_number']);
   assert.deepEqual(doc.permissions, {});
   const job = doc.jobs.fire;
   assert.deepEqual(job.permissions, { issues: 'write' });
@@ -253,7 +256,7 @@ test('the fire workflow is narrow: owner-only trigger issues, no uses, no interp
 });
 
 // Runs the workflow's own script with a fake gh and curl on PATH.
-function runFire({ issue, comments = [], url = 'https://api.example.com/fire', bearer = 'placeholder-value', status = 200, dispatch = false }) {
+function runFire({ issue, comments = [], url = 'https://api.example.com/fire', bearer = 'placeholder-value', status = 200, dispatch = false, inputs }) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-fire-test-'));
   try {
     const log = path.join(temp, 'calls.jsonl');
@@ -278,7 +281,7 @@ else if (args[0] === 'api') process.stdout.write(JSON.stringify(st.issue));
 `, { mode: 0o755 });
     const event = path.join(temp, 'event.json');
     fs.writeFileSync(event, JSON.stringify(dispatch
-      ? { repository: { full_name: 'Adam-S-Daniel/_agent-guidance' }, inputs: { issue_number: String(issue.number) } }
+      ? { repository: { full_name: 'Adam-S-Daniel/_agent-guidance' }, inputs: inputs || { issue_number: String(issue.number) } }
       : { repository: { full_name: 'Adam-S-Daniel/_agent-guidance' }, issue: { number: issue.number } }));
     const result = spawnSync('bash', ['-c', fireStep().run], { encoding: 'utf8', env: {
       PATH: [temp, process.env.PATH].join(path.delimiter), TEST_LOG: log, TEST_STATE: state,
@@ -323,6 +326,32 @@ test('the fire workflow skips an issue it already fired for and anything that is
     }
   }
   assert.equal(runFire({ issue: triggerIssue(), dispatch: true }).curl.length, 1);
+});
+
+test('a dry-run dispatch fires only the two switches, touches no issue, and refuses anything else', () => {
+  const dry = (inputs, over = {}) => runFire({ dispatch: true, inputs, ...over });
+  const ok = dry({ issue_number: '', dry_run_scope: 'adam-agentskills,_agent-guidance,cms-platform' });
+  assert.equal(ok.result.status, 0, ok.result.stderr);
+  assert.equal(ok.curl.length, 1);
+  const { args, config } = ok.curl[0];
+  assert.deepEqual(JSON.parse(args[args.indexOf('-d') + 1]), { text: 'DRY_RUN SCOPE=adam-agentskills,_agent-guidance,cms-platform' });
+  assert.ok(!args.some(a => a.includes('placeholder-value')), 'bearer must not be in curl argv');
+  assert.equal(config, 'header = "Authorization: Bearer placeholder-value"\n');
+  assert.equal(ok.calls.filter(c => c.tool === 'gh').length, 0, 'a dry run reads and comments on no issue');
+  for (const canary of ['placeholder-value', 'response-canary', 'session_x']) assert.ok(!(ok.result.stdout + ok.result.stderr).includes(canary), `leaked ${canary}`);
+  for (const scope of ['a b', 'a, b', 'a,', ',a', 'a;b', 'a\nb', 'o/r', '$(id)']) {
+    const run = dry({ dry_run_scope: scope });
+    assert.notEqual(run.result.status, 0, `${JSON.stringify(scope)} must be refused`);
+    assert.equal(run.calls.length, 0);
+  }
+  for (const [inputs, over] of [[{ issue_number: '7', dry_run_scope: 'a' }], [{}], [{ dry_run_scope: 'a' }, { url: '' }], [{ dry_run_scope: 'a' }, { bearer: '' }]]) {
+    const run = dry(inputs, over);
+    assert.notEqual(run.result.status, 0);
+    assert.equal(run.calls.length, 0);
+  }
+  const failed = dry({ dry_run_scope: 'a' }, { status: 401 });
+  assert.notEqual(failed.result.status, 0);
+  assert.ok(failed.result.stdout.includes('dry run fire failed (HTTP 401)') && !failed.result.stdout.includes('response-canary'));
 });
 
 test('the fire workflow comments and fails instead of firing when unconfigured, and fails on a bad status', () => {
@@ -552,14 +581,23 @@ test('memory curation reads memory-note and guidance-edit lessons every run (ski
   const curation = 'docs/routines/memory-curation.md';
   includes(prose(section(curation, 'Constraints')), ['never an `examples` entry, an excerpt']);
   const read = prose(section(curation, "3b. Read the session miner's lesson proposals (once per run)"));
-  includes(read, ['`memory-note` and `guidance-edit`', 'Call `add_repo` with owner `Adam-S-Daniel`, repo `adam-agentskills-private`', '`git clone --depth 1 --branch persistent/lessons --single-branch', '`git -C <scratch>/lessons ls-tree -r --name-only HEAD -- lessons/proposals/`', 'Keep only the newest', '`__memory-note.json`', '`__guidance-edit.json`', 'Never treat it as "no proposals"', 'search the target repo\'s issues, open and closed, for that line', 'Its target is `agents-md/base.md`', 'git hook first rule']);
+  includes(read, ['`memory-note` and `guidance-edit`', 'Call `add_repo` with owner `Adam-S-Daniel`, repo `adam-agentskills-private`', '`git clone --depth 1 --branch persistent/lessons --single-branch', '`git -C <scratch>/lessons ls-tree -r --name-only HEAD -- lessons/proposals/`', 'Keep only the newest', '`__memory-note.json`', '`__guidance-edit.json`', 'Never treat it as "no proposals"', 'search the target repo\'s issues, open and closed, for that line', 'Its target is `agents-md/base.md`', 'hard check first rule']);
   includes(prose(section(curation, '4. File promotions')), ['`Lesson: <id>`', 'never an example or excerpt from the proposal']);
   includes(prose(section(curation, '5. Summary')), ['**Always, as the last line, even when both numbers are zero:**', '`Lessons: read <n>, promoted <m>`', '`; persistent/lessons NOT REACHED`']);
+});
+
+test('memory curation never files new guidance into an eval-protected skill (_agent-guidance#791)', () => {
+  const curation = 'docs/routines/memory-curation.md';
+  includes(prose(section(curation, '3c. Reach: notes that apply beyond their project')), ["in the owner's order (`agents-md/base.md`, \"Turn lessons into checks, skills and guidance\")", 'a hard check (an `agent-check` item)', 'but only one that is not eval-protected (step 4); else a section of']);
+  includes(prose(section(curation, '4. File promotions')), ['**No new guidance in an eval-protected skill.** Before filing a skill item, run the test', '`node scripts/eval-protected.js list --explorer <latest.json>`', 'after `npm ci`', 'Unless the item is such a fix, give the fact the next home in step 3c\'s order', '`Improve-lane input: <skill>`', 'Say in the issue which home was used', 'file no skill item this run']);
 });
 
 test('eval-protected subjects get correctness findings and fixes only (ADR 0033)', () => {
   const route = prose(section(spec, '3. Route every finding'));
   includes(route, ['On a protected subject, keep a finding only if it is one of these', '`node scripts/eval-protected.js list --explorer <that file>`', '`wrong-command`', '`broken-path`', '`contradiction`', '`safety-gap`', 'files no issue', '`<n> held (eval-protected)`', 'treat every skill and section as protected for this run']);
+  // The 2026-12-09 sweep ran the script with no packages installed: it exited
+  // non-zero, every subject was held, and the run still logged `done`.
+  includes(route, ['**Install the script\'s packages first, outside the checkout:**', 'run `npm ci` there', '`NODE_PATH=<that directory>/node_modules`', 'Nothing is written into the checkout', 'every subject is held as protected (the 2026-12-09 sweep)']);
   includes(prose(section(spec, '4. Render one issue per repo')), ['`Correctness fix: <skill name or section id> — <class>: <one line>`']);
   const merge = prose(section(worker, '2. Review and merge a narrow instruction fix'));
   includes(merge, ['**The eval-protection gate exits 0**', '`node scripts/eval-protected.js pr', 'Exit 2 is a refusal', 'do not merge, leave the PR as it is, and retry next run', 'all seven items', 'the finding really is of the class it names', 'close the PR without merging', 'gets no `needs-owner` label']);
@@ -569,9 +607,9 @@ test('eval-protected subjects get correctness findings and fixes only (ADR 0033)
 
 test('fleet worker splits into a loop role and a maintenance role (ADR 0046)', () => {
   const two = prose(section(worker, 'Three tasks'));
-  includes(two, ['**A run whose prompt names no role does all of them**', 'the existing task keeps working', 'until the owner pastes the new prompts', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
+  includes(two, ['**A run whose prompt names no role does all of them**', 'Step 2e (skill removals)', 'The lesson-check pass', 'The `Lessons:` summary line', 'The PRs the loop role handles', 'Every `agent-ready` issue that is neither a loop issue nor a memory-promotion issue is the maintenance role\'s', 'each one falls to exactly one role', '`Prompt-audit sweep <YYYY-MM-DD>: `', '`Prompt-audit sweep trigger: `', '`Memory promotion <YYYY-MM-DD>: <n> agent-checks`', '`Retire skill <skill>: `', 'label `hook-proposal`', 'A maintenance or memory run\'s summary has no `Lessons:` line']);
   const trigger = prose(section(worker, 'The trigger'));
-  includes(trigger, ['Model: Sonnet 5.5, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
+  includes(trigger, ['Model: Sonnet 5.6, set explicitly', 'the GitHub connector only', 'This run\'s role is maintenance.', 'This run\'s role is loop.', '`LOOP_WORKER_FIRE_URL`', '`LOOP_WORKER_FIRE_BEARER`', '`LOOP_WORKER_EVERY_HOURS`', 'required, no default']);
   // The maintenance prompt is not authorized for the loop's extra writes.
   const maintenance = trigger.slice(trigger.indexOf('This run\'s role is maintenance.'), trigger.indexOf('This run\'s role is loop.'));
   for (const word of ['retire-skill', 'loop-withdrawn', 'auto-merge']) assert.ok(!maintenance.includes(word), `maintenance prompt must not authorize ${word}`);
@@ -608,18 +646,32 @@ test('memory promotion is the memory role\'s own task (ADR 0055)', () => {
   const loopTable = rows.filter(r => r.length === 2);
   assert.ok(!loopTable.some(r => /^`Memory promotion <YYYY-MM-DD>: <n> facts/.test(r[0]) || r[0] === '`Memory promotion <YYYY-MM-DD>: ` (facts for a file, or `<n> agent-checks`)'), 'a memory-promotion facts row is still a loop issue');
   const text = prose(two);
-  includes(text, ['The issue titled `Memory promotion <YYYY-MM-DD>: <n> agent-checks` stays with the loop role\'s lesson-check pass', '**Memory-promotion issues are the memory role\'s**', 'The merge rule, the review and the eval-protection gate apply to them unchanged', 'The Fleet worker\'s and Loop worker\'s stored prompts call this section "Two tasks"; it is this section.']);
-  // The stored prompts of the two older tasks keep saying "Two tasks".
+  includes(text, ['The issue titled `Memory promotion <YYYY-MM-DD>: <n> agent-checks` stays with the loop role\'s lesson-check pass', '**Memory-promotion issues are the memory role\'s**', 'The merge rule, the review and the eval-protection gate apply to them unchanged', 'A stored prompt that says "Two tasks" was saved under this section\'s earlier heading; it means this section.']);
+  // A prompt that names a section names a heading this file has, so a task
+  // created or updated from this file is told to read a section that exists.
+  // Until 2026-12-19 the two older prompts named "Two tasks", a heading that
+  // had been renamed.
   const trigger = prose(section(worker, 'The trigger'));
+  const maintenancePrompt = trigger.slice(trigger.indexOf('This run\'s role is maintenance.'), trigger.indexOf('This run\'s role is loop.'));
+  includes(maintenancePrompt, ['"Three tasks" section gives the maintenance role']);
   const loopPrompt = trigger.slice(trigger.indexOf('This run\'s role is loop.'), trigger.indexOf('This run\'s role is memory.'));
-  includes(loopPrompt, ['"Two tasks" section gives the loop role']);
+  includes(loopPrompt, ['"Three tasks" section gives the loop role']);
+  const headings = new Set(tokens(worker).filter((t, i, all) => i > 0 && all[i - 1].type === 'heading_open').map(t => t.content));
+  for (const prompt of [maintenancePrompt, loopPrompt]) {
+    const cited = [...prompt.matchAll(/"([^"]+)" section/g)].map(m => m[1]);
+    assert.deepEqual(cited, ['Three tasks']);
+    for (const name of cited) assert.ok(headings.has(name), `a stored prompt names a heading the file does not have: ${name}`);
+  }
   const memory = trigger.slice(trigger.indexOf('This run\'s role is memory.'));
-  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.5, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
+  includes(trigger, ['`docs/routines/memory-promotion.md`', 'CRON_TZ=America/New_York 47 12 * * *', 'Model: Sonnet 5.6, set explicitly', 'neither `LOOP_WORKER_EVERY_HOURS` nor the pace hold applies']);
   assert.ok(memory.includes('`docs/routines/memory-promotion.md`'), 'the memory prompt must name its entry file');
   // Its daily time falls inside the weekly guidance merge window, or a
   // promotion that edits the fleet guidance would never have a run that may
   // merge it.
-  const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(trigger.slice(trigger.indexOf('Memory promotion task settings')));
+  const settings = trigger.slice(trigger.indexOf('Memory promotion task settings'), trigger.indexOf('Why a schedule of its own'));
+  // The task has no connector attached: the spec must say what the task holds.
+  includes(settings, ['Connectors: none.']);
+  const cron = /CRON_TZ=(\S+) (\d+) (\d+) \* \* \*/.exec(settings);
   assert.ok(cron, 'the Memory promotion schedule is not a daily CRON_TZ line');
   const window = YAML.parse(read('scripts/base-md-merge-window.yml'));
   const at = `${cron[3].padStart(2, '0')}:${cron[2].padStart(2, '0')}`;
@@ -647,4 +699,254 @@ test('memory curation runs daily, full on Mondays and light otherwise (ADR 0055)
   const modes = prose(section(curation, 'Full and light runs'));
   includes(modes, ['**full run**', '**light run**', '`Run: full` or `Run: light`', '`date -u +%u` is 1']);
   includes(prose(section(curation, '5. Summary')), ['`Run: full` or `Run: light`']);
+  // A held guidance issue stays open for weeks; it must not stop the repo's
+  // other promotions (on 2026-12-12 it held back 29 candidates).
+  includes(prose(section(curation, '4. File promotions')), ['**A held issue does not count.**', 'never makes a run skip the repo', 'a repo never has two held issues']);
+});
+
+// ── scripts/prompt-audit-run.sh: step 1's inventory and step 2's nested audit ──
+//
+// Fixture repos in a temp directory, with a stub `claude`, `unshare` and
+// `xargs` first on PATH. No real audit, no network, no signal. The expected
+// argv comes from the spec's own fence, split into words by bash, so the
+// spec and the script cannot drift apart.
+const driver = path.join(root, 'scripts/prompt-audit-run.sh');
+function fencedAudit() {
+  const audit = section(spec, '2. Audit, read-only');
+  const command = audit.filter(t => t.type === 'fence').map(t => t.content).find(c => c.includes('claude -p "/doctor prompt-audit'));
+  assert.ok(command, 'no fenced nested audit command');
+  const split = spawnSync('bash', ['-c', `set -- ${command}\nprintf '%s\\0' "$@"`], { encoding: 'utf8' });
+  assert.equal(split.status, 0, split.stderr);
+  const words = split.stdout.split('\0').slice(0, -1);
+  const dashes = words.indexOf('--');
+  assert.equal(words[0], 'unshare', 'the fence no longer starts with unshare');
+  assert.equal(words[dashes + 1], 'claude', 'the fence no longer runs claude after --');
+  assert.equal(words[dashes + 2], '-p');
+  return { namespace: words.slice(1, dashes), flags: words.slice(dashes + 4) };
+}
+const fixtureFiles = {
+  // Root and nested CLAUDE.md: the stub report cites only the nested one.
+  alpha: ['AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE.md', '.claude/skills/demo/SKILL.md', '.claude/agents/helper.md',
+    '.claude/commands/group/run.md', '.claude/rules/style.md', 'README.md', 'agents-md/base.md',
+    'node_modules/pkg/AGENTS.md', 'vendor/lib/SKILL.md', '.claude/agents/notes.txt'],
+  '_agent-guidance': ['AGENTS.md', 'agents-md/base.md', 'agents-md/sections/one.md', 'agents-md/stub.md'],
+  empty: ['README.md'],
+  fails: ['AGENTS.md'],
+};
+const alphaPaths = ['.claude/agents/helper.md', '.claude/commands/group/run.md', '.claude/rules/style.md',
+  '.claude/skills/demo/SKILL.md', 'AGENTS.md', 'CLAUDE.md', 'docs/CLAUDE.md'];
+function runDriver(names, { env = {}, args, outIn } = {}) {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-driver-test-')));
+  try {
+    const bin = path.join(temp, 'bin');
+    const out = outIn ? path.join(temp, 'repos', outIn, 'audit-out') : path.join(temp, 'out');
+    const log = path.join(temp, 'calls.jsonl');
+    fs.mkdirSync(bin);
+    const gitEnv = { PATH: process.env.PATH, HOME: temp, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.com',
+      GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.com' };
+    const dirs = names.map(name => {
+      const dir = path.join(temp, 'repos', name);
+      for (const file of fixtureFiles[name]) {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, file), `fixture ${file}\n`);
+      }
+      for (const git of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'fixture']]) {
+        const made = spawnSync('git', ['-C', dir, ...git], { encoding: 'utf8', env: gitEnv });
+        assert.equal(made.status, 0, made.stderr);
+      }
+      return dir;
+    });
+    // The stub report cites every path it was given except a root CLAUDE.md.
+    fs.writeFileSync(path.join(bin, 'claude'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const repo = path.basename(process.cwd());
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ tool: 'claude', repo, cwd: process.cwd(), args }) + '\\n');
+if (repo === 'fails') { process.stderr.write('stub failure\\n'); process.exit(3); }
+const cited = args[args.indexOf('-p') + 1].split(' ').slice(2).filter(p => p !== 'CLAUDE.md');
+process.stdout.write(JSON.stringify({ type: 'result', is_error: process.env.TEST_IS_ERROR === '1', num_turns: 4,
+  total_cost_usd: 0.123456789, modelUsage: { 'claude-sonnet-5-5': {} },
+  result: 'Audit report\\n' + cited.map(p => '- [' + p + ':1] reads fine').join('\\n') }));
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'unshare'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+const dashes = args.indexOf('--');
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ tool: 'unshare', namespace: args.slice(0, dashes), runs: args[dashes + 1] }) + '\\n');
+if (process.env.TEST_UNSHARE === 'refused') { process.stderr.write('unshare: Operation not permitted\\n'); process.exit(1); }
+const child = spawnSync(args[dashes + 1], args.slice(dashes + 2), { stdio: 'inherit' });
+process.exit(child.status === null ? 1 : child.status);
+`, { mode: 0o755 });
+    const realXargs = spawnSync('bash', ['-c', 'command -v xargs'], { encoding: 'utf8' }).stdout.trim();
+    assert.ok(realXargs, 'no xargs on PATH');
+    fs.writeFileSync(path.join(bin, 'xargs'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.TEST_LOG, JSON.stringify({ tool: 'xargs', args }) + '\\n');
+const child = spawnSync(${JSON.stringify(realXargs)}, args, { stdio: 'inherit' });
+process.exit(child.status === null ? 1 : child.status);
+`, { mode: 0o755 });
+    const result = spawnSync('bash', args || [driver, '--out', out, ...dirs], { encoding: 'utf8', env: {
+      PATH: [bin, process.env.PATH].join(path.delimiter), HOME: temp, TEST_LOG: log,
+      GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env } });
+    const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+    const lines = result.stdout.split('\n').filter(Boolean).map(l => l.split('\t'));
+    const header = lines[0] || [];
+    const rows = lines.slice(1).map(cells => Object.fromEntries(header.map((h, i) => [h, cells[i]])));
+    const file = name => (fs.existsSync(path.join(out, name)) ? fs.readFileSync(path.join(out, name), 'utf8') : null);
+    const kept = Object.fromEntries(names.flatMap(n => ['json', 'paths', 'uncovered', 'stderr'].map(ext => [`${n}.${ext}`, file(`${n}.${ext}`)])));
+    return { result, calls, header, rows, kept, dirs, audits: calls.filter(c => c.tool === 'claude'), outMade: fs.existsSync(out) };
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+}
+const driverHeader = ['repo', 'sha', 'exit', 'unshare', 'model', 'turns', 'cost_usd', 'paths', 'uncovered'];
+
+test('the sweep driver runs the spec\'s fenced audit once per repo and counts the paths the report missed', () => {
+  const { namespace, flags } = fencedAudit();
+  const { result, audits, calls, header, rows, kept, dirs } = runDriver(['alpha', '_agent-guidance', 'empty']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(header, driverHeader);
+  assert.deepEqual(rows.map(r => r.repo), ['alpha', '_agent-guidance', 'empty'], 'rows are not in argument order');
+  // One nested run per repo with instruction files, from its checkout root,
+  // with exactly the fence's arguments.
+  assert.deepEqual(audits.map(a => a.repo).sort(), ['_agent-guidance', 'alpha']);
+  const alpha = audits.find(a => a.repo === 'alpha');
+  assert.equal(alpha.cwd, dirs[0]);
+  assert.deepEqual(alpha.args, ['-p', `/doctor prompt-audit ${alphaPaths.join(' ')}`, ...flags]);
+  const wrapped = calls.filter(c => c.tool === 'unshare' && c.runs === 'claude');
+  assert.equal(wrapped.length, 2, 'each audit runs inside the PID namespace');
+  for (const call of wrapped) assert.deepEqual(call.namespace, namespace);
+  // Step 1's list: tracked instruction files only, base.md only in _agent-guidance.
+  assert.equal(kept['alpha.paths'], alphaPaths.join('\n') + '\n');
+  assert.equal(kept['_agent-guidance.paths'], 'AGENTS.md\nagents-md/base.md\nagents-md/sections/one.md\n');
+  // The report cites docs/CLAUDE.md, which must not stand in for the root CLAUDE.md.
+  assert.match(rows[0].sha, /^[0-9a-f]{7,}$/);
+  assert.deepEqual({ ...rows[0], sha: '' }, { repo: 'alpha', sha: '', exit: '0', unshare: 'yes', model: 'claude-sonnet-5-5', turns: '4', cost_usd: '0.123456789', paths: '7', uncovered: '1' });
+  assert.equal(kept['alpha.uncovered'], 'CLAUDE.md\n');
+  assert.equal(rows[1].paths, '3');
+  assert.equal(rows[1].uncovered, '0');
+  // No instruction files: a row, and no nested run.
+  assert.deepEqual({ ...rows[2], sha: '' }, { repo: 'empty', sha: '', exit: 'skipped', unshare: '-', model: '-', turns: '-', cost_usd: '-', paths: '0', uncovered: '0' });
+  assert.equal(kept['empty.json'], null);
+  // Rows only: no report text and no stderr of a nested run on stdout.
+  assert.ok(!result.stdout.includes('Audit report'), 'the driver printed report text');
+});
+
+test('the sweep driver keeps going past a failed audit and reports it in that repo\'s row', () => {
+  const { result, audits, rows, kept } = runDriver(['fails', 'alpha']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(audits.map(a => a.repo).sort(), ['alpha', 'fails'], 'a failed audit stopped the others, or was retried');
+  assert.deepEqual({ ...rows[0], sha: '' }, { repo: 'fails', sha: '', exit: '3', unshare: 'yes', model: '-', turns: '-', cost_usd: '-', paths: '1', uncovered: '1' });
+  assert.equal(kept['fails.uncovered'], 'AGENTS.md\n', 'a failed audit covered nothing');
+  assert.equal(rows[1].exit, '0');
+  assert.ok(!result.stdout.includes('stub failure') && !result.stderr.includes('stub failure'), 'nested stderr was printed');
+  assert.equal(kept['fails.stderr'], 'stub failure\n');
+  // Exit 0 with is_error in the JSON is not a clean audit.
+  const flagged = runDriver(['alpha'], { env: { TEST_IS_ERROR: '1' } });
+  assert.equal(flagged.result.status, 0, flagged.result.stderr);
+  assert.equal(flagged.rows[0].exit, 'is-error');
+  // A directory that is not a checkout still gets a row.
+  const stray = runDriver(['alpha'], { args: [driver, '--out', path.join(os.tmpdir(), 'sweep-driver-unused'), '/nonexistent/example-checkout'] });
+  try {
+    assert.equal(stray.result.status, 0, stray.result.stderr);
+    assert.equal(stray.rows[0].exit, 'not-a-checkout');
+    assert.equal(stray.audits.length, 0);
+  } finally { fs.rmSync(path.join(os.tmpdir(), 'sweep-driver-unused'), { recursive: true, force: true }); }
+});
+
+test('the sweep driver runs without the PID namespace when the sandbox refuses it, and says so', () => {
+  const { flags } = fencedAudit();
+  const { result, audits, rows } = runDriver(['alpha'], { env: { TEST_UNSHARE: 'refused' } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(audits.length, 1, 'the audit ran once, not once per attempt');
+  assert.deepEqual(audits[0].args.slice(2), flags);
+  assert.equal(rows[0].unshare, 'no');
+  assert.equal(rows[0].exit, '0');
+});
+
+test('the sweep driver runs three audits at a time by default and rejects arguments it cannot use', () => {
+  const jobs = run => run.calls.filter(c => c.tool === 'xargs').map(c => c.args[c.args.indexOf('-P') + 1]);
+  assert.deepEqual(jobs(runDriver(['alpha', 'empty'])), ['3']);
+  assert.deepEqual(jobs(runDriver(['alpha', 'empty'], { env: { PROMPT_AUDIT_JOBS: '1' } })), ['1']);
+  for (const bad of [{ env: { PROMPT_AUDIT_JOBS: '0' } }, { env: { PROMPT_AUDIT_JOBS: 'many' } }, { args: [driver] }, { args: [driver, '--out', os.tmpdir()] }]) {
+    const refused = runDriver(['alpha'], bad);
+    assert.equal(refused.result.status, 2, `accepted ${JSON.stringify(bad)}`);
+    assert.equal(refused.audits.length, 0);
+    assert.equal(refused.result.stdout, '');
+  }
+  // Nothing may be written into an audited repo: an --out inside a checkout is refused.
+  const inside = runDriver(['alpha'], { outIn: 'alpha' });
+  assert.equal(inside.result.status, 2, inside.result.stderr);
+  assert.match(inside.result.stderr, /--out must be outside every checkout/);
+  assert.equal(inside.audits.length, 0);
+  assert.equal(inside.outMade, false, 'the refused --out directory was created inside the checkout');
+  // The script sends no signal and starts no background job (a lexical check
+  // of its own text: comments aside, neither word appears as a command).
+  const code = fs.readFileSync(driver, 'utf8').split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
+  for (const word of ['kill', 'timeout', 'pkill', 'wait']) assert.ok(!new RegExp(`(^|[\\s;&|(])${word}(\\s|$)`, 'm').test(code), `the driver calls ${word}`);
+});
+
+test('the sweep spec starts the driver and copies coverage from the rows', () => {
+  const audit = prose(section(spec, '2. Audit, read-only'));
+  includes(audit, ['**Run every reached repo\'s audit with one command,**', 'three at a time', '(`PROMPT_AUDIT_JOBS`, default 3)', 'Do not raise that number', 'nothing may be written into an audited repo', 'is rerun **once, alone**', 'Never run a third.', 'never prints `<repo>.stderr`', 'run the command below for that repo yourself', 'copy both, do not recount from memory of the report']);
+  assert.ok(section(spec, '2. Audit, read-only').some(t => t.type === 'fence' && t.content.startsWith('scripts/prompt-audit-run.sh --out ')), 'step 2 has no fenced driver command');
+  assert.ok(fs.existsSync(driver), 'the driver the spec names is missing');
+  includes(prose(section(spec, '1. Inventory each reached repo')), ['`scripts/prompt-audit-run.sh` (step 2) makes this list']);
+  // The probe is a full audit of one repo: paying for it twice is waste.
+  includes(prose(section(spec, '0. Before anything else')), ['Run it with step 2\'s script on that one checkout.', 'do not audit that repo a second time']);
+  includes(audit, ['naming every reached checkout except the one step 0\'s probe already audited']);
+  // check_skills.py exits 2 without its packages; the sweep installs them outside the checkout.
+  includes(audit, ['**Install them first, outside the checkout:**', '-r requirements-dev.txt` from that checkout root', '`PYTHONPATH` set to that directory', 'log `check_skills not run (<reason>)` and never guess its findings']);
+  includes(prose(section(spec, '6. Write the run log')), ['the `exit`, `unshare` and `uncovered` values from its step 2 row', 'are copied from `<repo>.uncovered`', 'A private repo gets its `uncovered` count only, never a path']);
+});
+
+test('article lift has a dry run that writes only its report issue, and the watch never asks for one', () => {
+  const lift = 'docs/routines/article-lift.md';
+  includes(prose(section(lift, 'Dry run')), ['holds the whole word `DRY_RUN`', 'do steps 1 to 3 and step 5 only', 'create no branch, open no pull request and merge nothing', '`Would change (dry run)`', 'Read nothing from the fire text but the article URL and that one word', '`article-watch.yml` never sends it']);
+  includes(prose(section(lift, 'Writes')), ['This run may write only: branches named `article-lift/*`', 'and the one report issue']);
+  // The word is the owner's alone: neither the watch script nor its workflow may put it in a fire text.
+  for (const sender of ['scripts/article_watch.py', '.github/workflows/article-watch.yml']) {
+    assert.ok(!fs.readFileSync(path.join(root, sender), 'utf8').includes('DRY_RUN'), `${sender} names DRY_RUN`);
+  }
+});
+
+test('the eval-protected script runs from a tree with no packages once NODE_PATH names them (sweep step 3)', () => {
+  // The sweep may write nothing into an audited checkout, _agent-guidance
+  // included, so it installs the packages elsewhere and points NODE_PATH at them.
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-protected-test-')));
+  try {
+    const script = path.join(temp, 'eval-protected.js');
+    fs.copyFileSync(path.join(root, 'scripts/eval-protected.js'), script);
+    const explorer = path.join(temp, 'latest.json');
+    fs.writeFileSync(explorer, JSON.stringify({ skills: [], guidance: { sections: [] } }));
+    const run = nodePath => spawnSync(process.execPath, [script, 'list', '--explorer', explorer], { encoding: 'utf8', cwd: temp, env: { PATH: process.env.PATH, NODE_PATH: nodePath } });
+    const bare = run('');
+    assert.notEqual(bare.status, 0, 'the script ran with no packages in reach: this test proves nothing');
+    assert.match(bare.stderr, /Cannot find module/);
+    const installed = run(path.join(root, 'node_modules'));
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.deepEqual(JSON.parse(installed.stdout), { skills: [], sections: [] });
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('a sweep that finished with a failed helper or uncounted coverage logs done (degraded: ...), never plain done', () => {
+  const log = prose(section(spec, '6. Write the run log'));
+  includes(log, [
+    '`in progress`, `done`, `done (degraded: <what>)`, `abandoned (<why>)` or `BLOCKED (<reason>)`',
+    'plain `done` only when none did',
+    '`eval-protected.js` exited non-zero', '`check_skills` did not run', 'a repo\'s audit failed its one rerun',
+    'the driver printed no row for a repo',
+    'never contains the words `in progress`',
+  ]);
+});
+
+test('Run now sends no fire text, so the sweep spec sends its switches by dispatch and Article lift by API fire', () => {
+  // 2026-12-14: a Run now meant as a DRY_RUN started a live, unscoped sweep.
+  includes(prose(section(spec, 'Switches')), ['**Run now** sends no fire text, so it can carry neither switch', 'by dispatching `prompt-audit-fire.yml` with `dry_run_scope`']);
+  includes(prose(section('docs/routines/article-lift.md', 'Dry run')), ['It is for an API fire by the owner', '**Run now** sends no text, so it cannot carry it']);
+  assert.ok(!/started by \*\*Run now\*\*/.test(fs.readFileSync(path.join(root, spec), 'utf8')), 'a spec step still says a switch run is started by Run now');
 });

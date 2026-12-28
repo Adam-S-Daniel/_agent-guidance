@@ -28,7 +28,7 @@ import tempfile
 
 
 NAMESPACES = ("memories", "memories_v2")
-V2_LOCK = "memories_v2.lock"
+LOCKS = tuple(namespace + ".lock" for namespace in NAMESPACES)
 EXPECTED_COLUMNS = {
     "stage1_outputs": {
         "thread_id": "TEXT", "source_updated_at": "INTEGER",
@@ -46,7 +46,7 @@ EXPECTED_COLUMNS = {
     },
     "consolidation_progress": {"singleton": "INTEGER", "max_thread_count": "INTEGER"},
 }
-SURFACES = {"phase1", "ad-hoc", "consolidated", "skill"}
+SURFACES = {"phase1", "ad-hoc", "consolidated", "skill", "imported"}
 
 
 class AuditError(Exception):
@@ -422,6 +422,14 @@ def file_records(home, namespace):
         targets.append(("skill", path, path.suffix.lower() == ".md"))
     for path in walk_files(root / "extensions" / "ad_hoc" / "notes"):
         targets.append(("ad-hoc", path, False))
+    # Notes another agent wrote, which Codex copies in raw (on by default from
+    # 0.179.0). A home named inside one is the source's claim, not a review.
+    imported = root / "extensions" / "external_agent_import" / "resources"
+    for path in walk_files(imported):
+        # The importer's own <project>/scope.json holds only the project's cwd.
+        parts = path.relative_to(imported).parts
+        if not (len(parts) == 2 and parts[1] == "scope.json"):
+            targets.append(("imported", path, False))
     result = []
     for surface, path, markdown in targets:
         content = stable_file_bytes(path)
@@ -445,17 +453,18 @@ def scan(home):
         known_names = set(NAMESPACES)
         for namespace in NAMESPACES:
             known_names.update(namespace + "_1.sqlite" + suffix for suffix in ("", "-wal", "-shm"))
-        # Codex 0.166.0 creates an empty memories_v2.lock at the top of the
-        # profile once memory is on (_agent-guidance#363). It holds no memory,
-        # so it is accepted unread, but only as a regular file.
-        known_names.add(V2_LOCK)
+        # Codex creates an empty lock beside each root: memories_v2.lock seen
+        # on 0.166.0 (_agent-guidance#363), memories.lock on 0.180.0. They hold
+        # no memory, so they are accepted unread, but only as regular files.
+        known_names.update(LOCKS)
         for path in home.iterdir():
             if path.name.startswith("memories") and path.name not in known_names:
                 raise AuditError("unknown memory store layout or database version")
-        lock = home / V2_LOCK
-        reject_symlinks(lock)
-        if lock.exists() and not lock.is_file():
-            raise AuditError("unknown memory store layout or database version")
+        for name in LOCKS:
+            lock = home / name
+            reject_symlinks(lock)
+            if lock.exists() and not lock.is_file():
+                raise AuditError("unknown memory store layout or database version")
     records = []
     for namespace in NAMESPACES:
         database = home / (namespace + "_1.sqlite")

@@ -30,6 +30,95 @@ window ([process](agent-discrepancy-process.md), last section).
 
 ## Entries
 
+### 2026-12-23 — 0.180.0 through 0.180.0
+
+- **Checked:** 2026-12-23T02:10Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0), published 2026-12-23T01:47Z
+- **Window:** 0.180.0 (2026-12-23T01:47Z), the first stable release after 0.179.0: 1 stable release, 182 bullets (16 note bullets in new features, bug fixes and documentation and chores, plus a pull request list; the 2 in group 1 are indexed). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 to 3 (page 3 holds `rust-v0.179.0`, the previous entry's last version) and the tag page. Pre-release tags above and below 0.180.0 were excluded.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each fetched at its remote default-branch head (reached: `_agent-guidance` 2298c70, `acsi-kit` 06c4fe2, `adam-agentskills` a72c86f, `adam-agentskills-private` c2b1f94, `adamdaniel.ai` 7c2d8bf, `ai-usage-dashboard` 40472c2, `aws-estate` 4d552f1, `claude-memory-map` f6efa79, `claude-plan-usage-estimator` 26ca83d, `claude-platform` 86f1db4, `cms-platform` 3530b88, `fastmail-actions` a1f0264, `jodidaniel.com` cf1d957 (owner `jodidaniel`), `repo-settings` 29ef6dd, `rss-inator` 980aa63, `security-alerts` 277103e, `skills-evals` 107ca21, `verify-actions-lock` 8a7c4a3, `wsl-automation` 208a679; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed from two read-only inventories of those heads.
+
+#### 1. Eligible workspace-write sessions default to auto review
+
+- [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0), published 2026-12-23T01:47Z (bullet 0.180.0/2)
+  ```text
+  Eligible workspace-write sessions now default to automatic approval review, while respecting explicit reviewer choices and managed policies. (#68884)
+  ```
+- [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0), published 2026-12-23T01:47Z (bullet 0.180.0/128)
+  ```text
+  #68884 Default to auto review for eligible workspace-write sessions @jif-oai
+  ```
+
+**Issues:** [wsl-automation#183](https://github.com/Adam-S-Daniel/wsl-automation/issues/183). `wsl-automation` marks folders trusted in `~/.codex/config.toml` and keeps a Codex remote-control daemon, and no file in it sets `approvals_reviewer`, so approval requests there may now be decided by a model. Not measured here.
+
+No other group met the name-the-surface bar. Considered and dropped: the Linux sandbox symlink and bind-mount fixes (0.180.0/11 and /134; no fleet file claims anything about Codex's sandbox there); the skill catalog items (0.180.0/97 and /147; in the source they act on the read-by-name catalog, and the parser in `_agent-guidance`'s `scripts/check-codex-cloud-skills.py` is already tracked for catalog shape changes in [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729)); the new `codex exec` flags (0.180.0/0 and /1; no fleet script passes them or needs them); diagnostic logs on by default (0.180.0/15; no fleet file documents those logs); and `incremental_exec_tools` on by default (0.180.0/78; no fleet file depends on the tool declaration shape).
+
+### 2026-12-18 — 0.179.0 through 0.179.0
+
+- **Checked:** 2026-12-18T02:14Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z
+- **Window:** 0.179.0 (2026-12-17T22:51Z), the first stable release after 0.178.0: 1 stable release, 180 bullets (16 note bullets in new features, bug fixes, documentation and chores, plus a pull request list; the 4 in groups 1 and 2 are indexed). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 and 2 and the tag page. Page 1 holds `rust-v0.179.0` and `rust-v0.178.0` (the previous entry's last version) as its only stable releases, neither marked Pre-release; the tag page returned HTTP 200 and carries no Pre-release label.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` b27c3a9, `acsi-kit` 83a4af0, `adam-agentskills` 2faf8cc, `adam-agentskills-private` 020dda9, `adamdaniel.ai` ba9203d, `ai-usage-dashboard` 07d7596, `aws-estate` f131d81, `claude-memory-map` 7d2209e, `claude-plan-usage-estimator` 310612c, `claude-platform` f64a1c0, `cms-platform` d4c2831, `fastmail-actions` 5f4a2d0, `jodidaniel.com` b3a762c (owner `jodidaniel`), `repo-settings` c68b62f, `rss-inator` ca12960, `security-alerts` 3ebdf2e, `skills-evals` 074189d, `verify-actions-lock` fd1ac9b, `wsl-automation` 43b2765; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+#### 1. External-agent memory import is on by default
+
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/148)
+  ```text
+  #68286 Enable external agent memory import by default @aramaraju-oai
+  ```
+
+**Issues:** [_agent-guidance#828](https://github.com/Adam-S-Daniel/_agent-guidance/issues/828). `_agent-guidance`'s ADR 0015 addendum tested the importer on 0.161.0 with `features.external_agent_memory_import=true` and recorded that "a default-disabled control detected the fabricated session but no memory item"; that control may no longer hold. The item is in the release's pull request list, not its notes. Not measured here.
+
+#### 2. Skill catalog grouping and description length
+
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/98)
+  ```text
+  #68032 Configure skill tool deferral and description length per model @paris-oai
+  ```
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/173)
+  ```text
+  #68348 List skills across enabled authorities by default @adaley-openai
+  ```
+- [0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0), published 2026-12-17T22:51Z (bullet 0.179.0/174)
+  ```text
+  #68354 Hide redundant authority labels in the grouped skill catalog @adaley-openai
+  ```
+
+**Issues:** [_agent-guidance#729](https://github.com/Adam-S-Daniel/_agent-guidance/issues/729) (open, labeled `agent-blocked` and `needs-owner`; it tracks 0.176.0's skill catalog changes, and no new issue is filed). The same surface is touched again: `scripts/check-codex-cloud-skills.py` parses each `### Available skills` line, and the three items change the catalog's description length per model, which authorities it lists and how they are labeled. The three items are in the release's pull request list, not its notes.
+
+No other group met the name-the-surface bar. Considered and dropped: the warning about deprecated `-c` overrides (0.179.0/172; no fleet script passes `-c` to `codex`); the sandbox items (0.179.0/6, /7, /50, /99 and /108: approval of a retry outside the sandbox, symlink aliases and the removed Landlock enforcement; no fleet file names Landlock or documents how such a retry is approved); `skills.list` and `skills.read` app-server changes (0.179.0/62 and /142; no fleet file calls them); the `--approve-for-me` resume fix (0.179.0/123; no fleet file passes it); MCP startup and OAuth callback fixes (0.179.0/8 and /171; no fleet file configures an MCP server for Codex).
+
+### 2026-12-16 — 0.178.0 through 0.178.0
+
+- **Checked:** 2026-12-16T02:30Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0), published 2026-12-15T22:13Z
+- **Window:** 0.178.0 (2026-12-15T22:13Z), the first stable release after 0.177.4: 1 stable release, 84 bullets. Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list page 1 and the tag page. Page 1 holds `rust-v0.178.0` and `rust-v0.177.4` (the previous entry's last version) as its only stable releases, neither marked Pre-release; the tag page returned HTTP 200, carries no Pre-release label and is marked Latest.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` after the checkout (reached: `_agent-guidance` b38591e, `acsi-kit` b2d70eb, `adam-agentskills` 4443148, `adam-agentskills-private` 73fb5e7, `adamdaniel.ai` 9a7e04b, `ai-usage-dashboard` bae2a92, `aws-estate` 9f5608c, `claude-memory-map` 76bba3a, `claude-plan-usage-estimator` 0909952, `claude-platform` 03ec276, `cms-platform` a147dfa, `fastmail-actions` dec2750, `jodidaniel.com` 204c870 (owner `jodidaniel`), `repo-settings` 13035dd, `rss-inator` 771dbd8, `security-alerts` 971bbe8, `skills-evals` 855a799, `verify-actions-lock` 32ed769, `wsl-automation` 9d771c0; `aws-estate` and `claude-platform` were attached with `add_repo`), and assessed with a fleet grep of the local checkouts.
+
+No group. The bullets were read against the fleet's Codex surfaces (the plugin `hooks.json` handlers, `AGENTS.md` loading, `codex remote-control start` in `wsl-automation`, skill discovery). Considered and dropped: `codex exec --json` reporting more event kinds and `codex exec resume` and `fork` keeping the saved model (0.178.0/5 and 0.178.0/7; the only `codex exec --json` text in the fleet is a process-list fixture in `wsl-automation`'s keeper tests); opt-in workspace roots in hook inputs (0.178.0/61; additive and opt-in); faster skill discovery (0.178.0/72; no behavior change named). The open Codex `/import` discrepancy is untouched by this release.
+
+### 2026-12-13 — 0.177.4 through 0.177.4
+
+- **Checked:** 2026-12-13T02:10Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.177.4](https://github.com/openai/codex/releases/tag/rust-v0.177.4), published 2026-12-12T21:59Z
+- **Window:** 0.177.4 (2026-12-12T21:59Z), the first stable release after 0.177.3: 1 stable release. It has no notes (only a link to the full changelog). Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list page 1 and the tag page. Page 1 holds `rust-v0.177.4`, `rust-v0.177.3` (the previous entry's last version), `rust-v0.177.1` and `rust-v0.176.1`, none of them marked Pre-release; the tag page returned HTTP 200 and carries no Pre-release label.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head with `git ls-remote` (reached: `_agent-guidance` 51cef8b, `acsi-kit` b666e21, `adam-agentskills` 3c6133c, `adam-agentskills-private` ba1e1c8, `adamdaniel.ai` df6dbfe, `ai-usage-dashboard` 5f1e691, `aws-estate` 9d3b994, `claude-memory-map` 5a0aafc, `claude-plan-usage-estimator` af20cd8, `claude-platform` 7b4315b, `cms-platform` 6462201, `fastmail-actions` 74b5393, `jodidaniel.com` a467d44 (owner `jodidaniel`), `repo-settings` 528cff6, `rss-inator` 0df5b3a, `security-alerts` 8da961b, `skills-evals` fa252fc, `verify-actions-lock` 9b620a3, `wsl-automation` a25222c). `aws-estate` and `claude-platform` were attached this run with `add_repo` (read access).
+
+No group: 0.177.4 has no notes, so there is nothing to index or triage. The open Codex `/import` discrepancy is untouched by this release.
+
+### 2026-12-12 — 0.176.1 through 0.177.3
+
+- **Checked:** 2026-12-12T02:06Z, [release log](https://github.com/openai/codex/releases)
+- **Latest version in the change log:** [0.177.3](https://github.com/openai/codex/releases/tag/rust-v0.177.3), published 2026-12-11T23:26Z
+- **Window:** 0.176.1 (2026-12-11T04:46Z), 0.177.1 (2026-12-11T05:52Z) and 0.177.3 (2026-12-11T23:26Z), the first stable releases after 0.177.0: 3 stable releases. 0.176.1 and 0.177.1 have no notes (only a link to the full changelog); 0.177.3 has 2 bullets (0.177.3/0 and 0.177.3/1). 0.177.2 has no tag on the list pages and is skipped as a gap. Pre-releases (`-alpha`) excluded. The publish time is read from the tag page's `datetime` attribute, in UTC.
+- **Source text:** the GitHub release list pages 1 and 2 and the tag pages. Page 1 holds `rust-v0.177.3` (marked Latest), `rust-v0.177.1`, `rust-v0.177.0` (the previous entry's last version) and `rust-v0.176.1`, none of them marked Pre-release; the three tag pages returned HTTP 200 and carry no Pre-release label.
+- **Repos considered:** all 19 in `repos.yml` `cron_coverage.fleet`, each read at its remote default-branch head after a fresh fetch (reached: `_agent-guidance` b0522a7, `acsi-kit` bd15999, `adam-agentskills` d9bdeed, `adam-agentskills-private` 73094f3, `adamdaniel.ai` 65b79f9, `ai-usage-dashboard` 4f449a2, `aws-estate` 9d3b994, `claude-memory-map` 4da5cf1, `claude-plan-usage-estimator` 64aca11, `claude-platform` 7b4315b, `cms-platform` 50d6c2e, `fastmail-actions` 74b5393, `jodidaniel.com` fcf7754 (owner `jodidaniel`), `repo-settings` 69c30d7, `rss-inator` 8f71a96, `security-alerts` 0343c5d, `skills-evals` 4114eec, `verify-actions-lock` 6f05bae, `wsl-automation` a89d2fa), and assessed with a fleet grep of those fetches. `aws-estate` joined the list on 2026-12-11 or 2026-12-12 and was attached this run with `add_repo` (read access); it was not in the session's repository list at the start.
+
+No group met the name-the-surface bar. The notes cover the default model in Codex's bundled catalog (GPT-6.3 Astra, 0.177.3/0) and hiding unsupported reasoning options on Bedrock and Vertex AI (0.177.3/1). Considered and dropped: no fleet file names a Codex default model or its bundled catalog (a fleet grep for model names found none for Codex), and none uses Codex on Bedrock or Vertex AI. 0.176.1 and 0.177.1 have no notes. The open Codex `/import` discrepancy is untouched by these releases.
+
 ### 2026-12-11 — 0.176.0 through 0.177.0
 
 - **Checked:** 2026-12-11T02:25Z, [release log](https://github.com/openai/codex/releases)

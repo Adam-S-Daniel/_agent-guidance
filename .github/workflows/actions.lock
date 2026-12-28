@@ -3,6 +3,10 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/actions-minutes.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.5.0'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/agent-checks.yml':
         - 'actions/checkout@v7.0.1'
         - 'adam-s-daniel/verify-actions-lock@v1.3.0'
@@ -13,24 +17,32 @@ workflows:
     '.github/workflows/dependabot-auto-merge.yml': []
     '.github/workflows/dependabot-config-health.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
+        - 'actions/setup-node@v7.2.0'
+    '.github/workflows/dependabot-sweep-fire.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/drift-report.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/fleet-worker-fire.yml': []
+    '.github/workflows/health-escalation.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.5.0'
+        - 'actions/setup-node@v7.2.0'
     '.github/workflows/health-reusable-parity.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/impact-report.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
         - 'actions/setup-node@v7.2.0'
     '.github/workflows/privacy-comment-alert.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
     '.github/workflows/prompt-audit-fire.yml': []
     '.github/workflows/scheduled-run-health-reusable.yml':
         - 'actions/checkout@v7.0.1'
@@ -38,10 +50,10 @@ workflows:
     '.github/workflows/scheduled-run-health.yml': []
     '.github/workflows/skills-lock-bump.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
     '.github/workflows/sync.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/create-github-app-token@v3.5.0'
     '.github/workflows/vendor-changelog-merge.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
@@ -54,9 +66,9 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/create-github-app-token@v3.4.0':
-        ref: 'v3.4.0'
-        commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+    'actions/create-github-app-token@v3.5.0':
+        ref: 'v3.5.0'
+        commit: 'sha1-acaece7d8da19e4b5d04e168913c70a76932682e'
         owner_id: 44036562
         repo_id: 642580244
     'actions/setup-node@v7.2.0':

@@ -152,8 +152,10 @@ class HookTestCase(unittest.TestCase):
         out = []
         for line in log.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
-            # `listing` is optional: present only when a skill listing was found.
-            keys = KEYS[:-1] + ["listing"] + KEYS[-1:] if "listing" in record else KEYS
+            # `listing` is optional: present only when a skill listing was found;
+            # `opted_out` only when FLEET_GUIDANCE_SKIP is on.
+            optional = [k for k in ("listing", "opted_out") if k in record]
+            keys = KEYS[:-1] + optional + KEYS[-1:]
             self.assertEqual(list(record), keys, line)
             out.append(record)
         return out
@@ -539,6 +541,48 @@ class CheckValueTests(HookTestCase):
         ]
         self.assertEqual(self.record_for(entries)["check_reported"], "absent")
 
+    def test_reported_reads_a_reply_tool_call(self):
+        # A claude.ai project thread answers the user only through a
+        # post_message tool call; its `text` input is the reply.
+        def reply(n, text, name="mcp__hearthbot__post_message"):
+            return assistant_text(n, extra=[{"type": "tool_use", "id": f"toolu_{n}", "name": name,
+                                             "input": {"text": text, "last_message": True}}])
+        files = [memfile("/w/u/.claude/CLAUDE.md", "User", CHECK_FILE)]
+        for text, want in ((f"fleet-guidance check: {CHECK}\n\nDone.", "match"),
+                           (f"fleet-guidance check: {OTHER}", "mismatch"),
+                           ("fleet-guidance check: none", "none"),
+                           ("Done, no report.", "absent")):
+            with self.subTest(text=text):
+                self.assertEqual(self.record_for([user(), instructions(*files), reply(1, text)])
+                                 ["check_reported"], want)
+        # The first report wins across text blocks and reply calls alike.
+        self.assertEqual(self.record_for([user(), instructions(*files),
+                                          reply(1, "fleet-guidance check: none"),
+                                          assistant_text(2, f"fleet-guidance check: {CHECK}")])
+                         ["check_reported"], "none")
+
+    def test_reported_ignores_other_tools_and_other_reply_fields(self):
+        files = [memfile("/w/u/.claude/CLAUDE.md", "User", CHECK_FILE)]
+        for name, block in {
+            "other tool": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__update_progress_checklist",
+                           "input": {"text": f"fleet-guidance check: {CHECK}"}},
+            "message to a session": {"type": "tool_use", "id": "t", "name": "mcp__claude-code-remote__send_message",
+                                     "input": {"message": f"fleet-guidance check: {CHECK}"}},
+            "prefix only": {"type": "tool_use", "id": "t", "name": "post_message",
+                            "input": {"text": f"fleet-guidance check: {CHECK}"}},
+            "suffix after the name": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message_v2",
+                                      "input": {"text": f"fleet-guidance check: {CHECK}"}},
+            "another field": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message",
+                              "input": {"title": f"fleet-guidance check: {CHECK}"}},
+            "input not an object": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message",
+                                    "input": f"fleet-guidance check: {CHECK}"},
+            "text not a string": {"type": "tool_use", "id": "t", "name": "mcp__hearthbot__post_message",
+                                  "input": {"text": [f"fleet-guidance check: {CHECK}"]}},
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.record_for([user(), instructions(*files),
+                                                  assistant_text(1, extra=[block])])["check_reported"], "absent")
+
     def test_reported_reads_text_split_across_entries_of_one_message(self):
         # Claude Code writes the blocks of one API message as separate entries
         # that share the message id.
@@ -608,6 +652,33 @@ class CheckValueTests(HookTestCase):
         record = self.record_for([user(), instructions(memfile("/w/r/AGENTS.md", "Project", STUB)), assistant(1)])
         self.assertEqual(record["v"], 1)
         self.assertEqual(list(record), KEYS)
+
+
+class OptedOutTests(HookTestCase):
+    """`opted_out` tells a stub-only session whose environment set
+    FLEET_GUIDANCE_SKIP (an environment that opted out of the full guidance,
+    such as the slim eval-runner one) from a failed delivery."""
+
+    def record_with(self, skip):
+        self.write_transcript([user(), instructions(memfile("/w/r/AGENTS.md", "Project", STUB)),
+                               assistant(1)])
+        self.run_hook(env={} if skip is None else {"FLEET_GUIDANCE_SKIP": skip})
+        [record] = self.records()
+        return record
+
+    def test_skip_on_marks_the_record(self):
+        for value in ("1", "true", "YES", "on", "anything"):
+            with self.subTest(value=value):
+                shutil.rmtree(self.state, ignore_errors=True)
+                record = self.record_with(value)
+                self.assertIs(record["opted_out"], True)
+                self.assertEqual(record["state"], "stub-only")
+
+    def test_skip_off_or_unset_omits_the_field(self):
+        for value in (None, "", "0", "false", "No", "OFF"):
+            with self.subTest(value=value):
+                shutil.rmtree(self.state, ignore_errors=True)
+                self.assertNotIn("opted_out", self.record_with(value))
 
 
 def skill_listing(content, initial=True):

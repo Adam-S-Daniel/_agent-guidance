@@ -13,11 +13,20 @@ section and ends.
 
 ## Start check
 
-Do this before reading anything else.
+Do this before reading anything else. It is one command, from this repo's
+checkout on `origin/main`, after `npm ci`:
 
-Resolve the repos exactly as `fleet-worker.md`, "Constraints", says: the
-names under `cron_coverage.fleet` in `repos.yml` on `origin/main`, under both
-owners, each through REST `GET /repos/<owner>/<name>`, deduped on `full_name`.
+`SYNC_OWNERS="Adam-S-Daniel jodidaniel" node scripts/worker-preflight.js --role memory`
+
+It applies the rules below and prints what is waiting, or the one
+nothing-waiting line below. Exit 2 means the repos it names after
+`NOT REACHED` were not read: attach them with `add_repo` and rerun it once.
+Only if it exits 1 or is missing, do the check by hand, and say so.
+
+By hand: resolve the repos exactly as `fleet-worker.md`, "Constraints", says:
+the names under `cron_coverage.fleet` in `repos.yml` on `origin/main`, under
+both owners, each through REST `GET /repos/<owner>/<name>`, deduped on
+`full_name`.
 
 Work is waiting when any of those repos has:
 
@@ -34,18 +43,22 @@ An issue or PR labeled `on-hold` is not waiting.
 
 When nothing is waiting, the run's whole output is one line:
 
-`Memory promotion: nothing waiting (<n> repos read)`
+`Memory promotion: nothing waiting (<n> of <m> repos read)`
 
-If a repo could not be read, append `; NOT REACHED: <repos>`. An unread repo
+`<m>` is the count of names under `cron_coverage.fleet`, never the count of
+the session's attached repos: a fleet repo the task does not attach is unread,
+not absent. If a repo could not be read, append `; NOT REACHED: <repos>`. An unread repo
 is never clean. The run then ends: it reads no other file and makes no write.
 
 ## When work is waiting
 
 Read, in [`fleet-worker.md`](fleet-worker.md), only:
 
+- the opening above the first `##` heading, which states the run order and
+  the same-run rule below;
 - "Three tasks";
 - "Constraints";
-- the PR pass steps its table gives the memory role: "2. Review and merge a
+- the opening of "The PR pass" (how it lists PRs), then the PR pass steps its table gives the memory role: "2. Review and merge a
   narrow instruction fix" (with 2b and 2c), "2d. Review and merge an agent-made
   change or a hook pin bump", "2f. Fix what a review found" and "3. Tell the
   owner which PRs need him";
@@ -66,10 +79,10 @@ Memory promotion run, and its review and merge come on the run after that. A
 PR that changes the fleet guidance merges only inside the weekly window
 (`fleet-worker.md`, step 2b), which the Monday run falls in.
 
-The summary has the `Issues:` line and no `Lessons:` line.
+The summary has the `Repos:` line and the `Issues:` line, and no `Lessons:`
+line.
 
 ## Cost and measurement
 
 Its runs show under the routine name `Memory promotion`. The estimate at the
-decision was 0.4 to 1.2% of the account's weekly allowance a week. The first
-measured report is due 2026-12-18.
+decision was 0.4 to 1.2% of the account's weekly allowance a week.
