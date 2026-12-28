@@ -43,7 +43,7 @@ jobs:
       - name: Mint installation token for Adam-S-Daniel
         id: token_adam_s_daniel
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -52,7 +52,7 @@ jobs:
       - name: Mint installation token for jodidaniel
         id: token_jodidaniel
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -125,7 +125,7 @@ jobs:
       - name: Mint the self-alert token
         id: alert
         if: steps.email.outputs.on == 'true'
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.SELF_ALERT_APP_ID }}
           private-key: ${{ secrets.SELF_ALERT_APP_PRIVATE_KEY }}

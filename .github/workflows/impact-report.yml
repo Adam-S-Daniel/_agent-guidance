@@ -76,7 +76,7 @@ jobs:
         id: token_adam_s_daniel
         if: steps.gate.outputs.publish == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -91,7 +91,7 @@ jobs:
         id: token_jodidaniel
         if: steps.gate.outputs.publish == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
@@ -105,7 +105,7 @@ jobs:
       - name: Mint publish token for skills-evals
         id: token_publish
         if: steps.gate.outputs.publish == 'true'
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
