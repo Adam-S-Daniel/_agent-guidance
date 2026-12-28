@@ -3,13 +3,18 @@
 # (docs/routines/lockfile-weekly-check.md). It derives the lockfile repos,
 # reads each one's pinned verify-actions-lock, its open lockfile or Dependabot
 # github-actions pull requests, and each such head's check-run conclusions AND
-# legacy combined status, and prints one tab-separated row per repo.
+# legacy combined status, and prints one tab-separated row per repo, with the
+# check-run conclusions on the default branch's latest commit. Before the last
+# line it compares the newest gh-actions-lock tag with the version
+# verify-actions-lock installs, and names that repo's open issues, so a quiet
+# week needs no other read.
 #
 # Usage: SYNC_OWNERS="owner-a owner-b" scripts/lockfile-scan.sh [extra-repo-name ...]
 #        (extra names: lockfile repos repos.yml does not name; tried like the rest)
 # Env:   SYNC_OWNERS  space-separated owners (required)
 #        GH           the gh command (default: gh), so tests can stub it
 #        SCAN_JOBS    parallelism (default 4)
+#        UPSTREAM_URL gh-actions-lock's git URL (tests point it at a local repo)
 #        REPOS_YML    registry to read (default: repo root's repos.yml)
 # Exit:  0 complete, 2 partial (some repo NOT REACHED), 1 usage error.
 #
@@ -135,10 +140,19 @@ do_worker() {
         prs+="${prs:+; }#$n($safe) checks=$checks status=$status"
     done < <(jq -r '.[] | [.n, .ref, .sha] | @tsv' <<<"$list" 2>/dev/null)
 
+    # `HEAD` is the default branch's latest commit.
+    local main="-"
+    if pages "repos/$full/commits/HEAD/check-runs" '[.check_runs[] | (.conclusion // .status)]'; then
+        main=$(jq -r 'if length == 0 then "none" else (group_by(.) | map("\(.[0]):\(length)") | join(",")) end' <<<"$ALL")
+    else
+        main="ERR($STATUS)"
+        ok=no
+    fi
+
     [[ -n $errs ]] && prs+="${prs:+; }$errs"
     ((nopr)) && prs="${prs:-ERR}"
     [[ -z $prs ]] && prs="-"
-    printf '%s\t%s\t%s\t%s\n' "$full" "$pin" "$ok" "$prs" >"$WORK/row/${owner}__${repo}"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$full" "$pin" "$ok" "$prs" "$main" >"$WORK/row/${owner}__${repo}"
 }
 
 # ── internal re-entry points used by xargs ──────────────────────────────────
@@ -218,7 +232,7 @@ done <<<"$names"
 
 printf '%s\n' "${lockrepos[@]}" | grep -v '^$' | xargs -r -P "$JOBS" -n1 bash "$SELF" --worker || partial=1
 
-printf 'repo\tpinned\treached\topen lockfile PRs (head checks, status)\n'
+printf 'repo\tpinned\treached\topen lockfile PRs (head checks, status)\tdefault branch checks\n'
 for full in "${lockrepos[@]}"; do
     f="$WORK/row/${full%%/*}__${full#*/}"
     if [[ -r $f ]]; then
@@ -226,7 +240,7 @@ for full in "${lockrepos[@]}"; do
         reached=$(cut -f3 "$f")
         [[ $reached == yes ]] || notreached+=("$full")
     else
-        printf '%s\t-\tno\t-\n' "$full"
+        printf '%s\t-\tno\t-\t-\n' "$full"
         notreached+=("$full")
     fi
 done
@@ -234,6 +248,28 @@ done
 if ((${#unreadable[@]})); then
     printf 'Unreadable (404 as a repo under every owner, counted as no lockfile): %s\n' "${unreadable[*]}"
 fi
+
+# ── upstream: gh-actions-lock's newest release tag against ours ─────────────
+UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/github/gh-actions-lock}"
+newest=$(git ls-remote --tags --refs "$UPSTREAM_URL" 2>/dev/null \
+    | sed -nE 's#^[0-9a-f]+[[:space:]]refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -n 1)
+[[ -n $newest ]] || { newest="ERR"; partial=1; }
+ours="ERR"
+issues="ERR"
+for full in "${lockrepos[@]}"; do
+    [[ ${full#*/} == "$VAL" ]] || continue
+    if api "repos/$full/contents/scripts/install.sh" "application/vnd.github.raw"; then
+        ours=$(sed -nE 's/^[[:space:]]*(readonly )?VERSION="?(v?[0-9]+\.[0-9]+\.[0-9]+)"?.*/\2/p' <<<"$OUT" | head -n 1)
+        ours="${ours:-ERR}"
+    fi
+    if pages "repos/$full/issues?state=open" '[.[] | select(.pull_request | not) | .number]'; then
+        issues=$(jq -r 'if length == 0 then "none" else map("#\(.)") | join(", ") end' <<<"$ALL")
+    fi
+done
+[[ $ours == ERR || $issues == ERR ]] && partial=1
+printf 'Upstream gh-actions-lock: newest tag %s; ours %s\n' "$newest" "$ours"
+printf 'Open verify-actions-lock issues: %s\n' "$issues"
+
 nr="none"
 if ((${#notreached[@]})); then
     nr=$(printf '%s, ' "${notreached[@]}")

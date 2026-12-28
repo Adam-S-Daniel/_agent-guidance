@@ -51,7 +51,7 @@ const MAX_PAGES = 100;
 // Title prefixes are lexical tokens (fleet-worker.md, "Three tasks").
 const MEMORY_RE = /^Memory promotion \d{4}-\d{2}-\d{2}: /;
 const CHECKS_RE = /^Memory promotion \d{4}-\d{2}-\d{2}: \d+ agent-checks/;
-const RETIRE_RE = /^Retire skill \S+: /;
+const LOOP_TITLE_RE = /^(?:Retire skill|Diagnose|Trace) \S+: /;
 const ISSUE_BRANCH_RE = /^agent\/issue-(\d+)-/;
 
 function labelNames(labels) {
@@ -62,7 +62,7 @@ const isChecksIssue = (title) => CHECKS_RE.test(title);
 const isMemoryIssue = (title) => MEMORY_RE.test(title) && !isChecksIssue(title);
 
 function isLoopIssue(issue) {
-  if (RETIRE_RE.test(issue.title)) return true;
+  if (LOOP_TITLE_RE.test(issue.title)) return true;
   return issue.repo.toLowerCase() === HOOK_PROPOSAL_REPO && issue.labels.includes(HOOK_PROPOSAL);
 }
 

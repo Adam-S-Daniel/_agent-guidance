@@ -36,12 +36,26 @@ function lockText(pin) {
   return `version: 'v0.0.3'\nworkflows:\n    '.github/workflows/ci.yml':\n        - 'actions/checkout@v7.0.1'\n        - '${pin}'\n`;
 }
 
+// A local stand-in for github/gh-actions-lock: ls-remote reads its tags.
+function upstreamRepo(at) {
+  const env = {
+    PATH: process.env.PATH, HOME: path.dirname(at), GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com",
+  };
+  const git = (...a) => assert.equal(spawnSync("git", ["-C", at, ...a], { env }).status, 0, a.join(" "));
+  fs.mkdirSync(at);
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "x");
+  for (const t of ["v0.5.1", "v0.10.0", "v0.11.0-rc.1", "verify/v0.12.0"]) git("tag", t);
+}
+
 function setup(files, { repos = "exclude:\n  - alpha\n  - beta\n  - gamma\n" } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lockscan-"));
   const fx = path.join(dir, "fx");
   fs.mkdirSync(fx);
   fs.writeFileSync(path.join(dir, "gh"), FAKE_GH, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, "repos.yml"), repos);
+  upstreamRepo(path.join(dir, "upstream"));
   for (const [url, body] of Object.entries(files)) {
     const key = url.replace(/[/?&=]/g, "_");
     fs.writeFileSync(path.join(fx, key), typeof body === "string" ? body : JSON.stringify(body));
@@ -60,6 +74,7 @@ function run(dir, extra = {}, args = []) {
       FIXTURES: path.join(dir, "fx"),
       MARKER,
       REPOS_YML: path.join(dir, "repos.yml"),
+      UPSTREAM_URL: path.join(dir, "upstream"),
       ...extra,
     },
   });
@@ -67,6 +82,9 @@ function run(dir, extra = {}, args = []) {
 }
 
 const lockUrl = (r) => `repos/${OWNER}/${r}/contents/${LOCK}`;
+const heads = (r) => `repos/${OWNER}/${r}/commits/HEAD/check-runs?per_page=100&page=1`;
+const VAL_ISSUES = `repos/${OWNER}/verify-actions-lock/issues?state=open&per_page=100&page=1`;
+const INSTALL = `repos/${OWNER}/verify-actions-lock/contents/scripts/install.sh`;
 const pulls = (r) => `repos/${OWNER}/${r}/pulls?state=open&per_page=100&page=1`;
 
 function baseFiles() {
@@ -78,6 +96,10 @@ function baseFiles() {
     [lockUrl("verify-actions-lock")]: "version: 'v0.0.3'\nworkflows: {}\n",
     [pulls("alpha")]: [],
     [pulls("verify-actions-lock")]: [],
+    [heads("alpha")]: { check_runs: [{ conclusion: "success", status: "completed" }] },
+    [heads("verify-actions-lock")]: { check_runs: [] },
+    [INSTALL]: "#!/bin/sh\nVERSION=v0.5.1\nSHA256=00\n",
+    [VAL_ISSUES]: [],
   };
 }
 
@@ -163,6 +185,7 @@ test("an extra name on the command line is scanned like a repos.yml name", () =>
   delete f[lockUrl("gamma")];
   f[lockUrl("delta")] = lockText("adam-s-daniel/verify-actions-lock@v1.3.0");
   f[pulls("delta")] = [];
+  f[heads("delta")] = { check_runs: [] };
   const dir = setup(f);
   const without = run(dir);
   assert.ok(!without.stdout.includes(`${OWNER}/delta\t`), "delta is not in repos.yml");
@@ -170,6 +193,46 @@ test("an extra name on the command line is scanned like a repos.yml name", () =>
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(r.stdout.includes(`${OWNER}/delta\t`), r.stdout);
   assert.equal(r.stdout.trim().split("\n").pop(), "Lockfile repos: 3; NOT REACHED: none");
+});
+
+test("each row ends with the default branch's check conclusions", () => {
+  const f = baseFiles();
+  delete f[lockUrl("gamma")];
+  f[heads("alpha")] = { check_runs: [{ conclusion: "failure" }, { conclusion: "success" }] };
+  const r = run(setup(f));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const cell = (name) => r.stdout.split("\n").find((l) => l.startsWith(`${OWNER}/${name}\t`)).split("\t")[4];
+  assert.equal(cell("alpha"), "failure:1,success:1");
+  assert.equal(cell("verify-actions-lock"), "none");
+  f[heads("alpha")] = "ERR:502";
+  const bad = run(setup(f));
+  assert.equal(bad.status, 2);
+  assert.match(bad.stdout, /NOT REACHED: example-owner\/alpha$/m);
+});
+
+test("upstream: newest release tag, our version, and open issues", () => {
+  const f = baseFiles();
+  delete f[lockUrl("gamma")];
+  f[VAL_ISSUES] = [{ number: 4, title: MARKER }, { number: 5, pull_request: {} }];
+  const r = run(setup(f));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  // v0.10.0 sorts after v0.5.1; a prerelease and a verify/ tag are not releases.
+  assert.match(r.stdout, /^Upstream gh-actions-lock: newest tag v0\.10\.0; ours v0\.5\.1$/m);
+  assert.match(r.stdout, /^Open verify-actions-lock issues: #4$/m);
+  assert.ok(!r.stdout.includes(MARKER), "an issue title leaked");
+});
+
+test("an unreadable upstream or installer is partial, never up to date", () => {
+  const f = baseFiles();
+  delete f[lockUrl("gamma")];
+  const dir = setup(f);
+  const gone = run(dir, { UPSTREAM_URL: path.join(dir, "nowhere") });
+  assert.equal(gone.status, 2);
+  assert.match(gone.stdout, /newest tag ERR; ours v0\.5\.1/);
+  f[INSTALL] = "ERR:500";
+  const noInstall = run(setup(f));
+  assert.equal(noInstall.status, 2);
+  assert.match(noInstall.stdout, /ours ERR/);
 });
 
 test("usage errors exit 1", () => {
