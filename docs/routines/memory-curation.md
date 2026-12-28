@@ -110,17 +110,20 @@ and files them through the same step 4. Nothing else reads those two kinds
 
 ### Full and light runs
 
-A run on a Monday (`date -u +%u` is 1) is a **full run**: every step as
-written. Any other day is a **light run**. The day is the UTC day:
+Every run, Monday included, reads **only the changed notes**: those whose
+`modified` date is on or after two days before today (two days, so one missed
+run loses nothing). The owner chose this on 2026-12-28: a project memory holds
+over 200 notes, and reading them all cost more than it found.
+
+A run on a Monday (`date -u +%u` is 1) is a **full run**: it also checks every
+claim stated in a `MEMORY.md` line and slims the index (step 3). Any other day
+is a **light run**, which skips those two. The day is the UTC day:
 
 - step 1 (audit) as written;
-- steps 2, 2b and 3 only for notes whose `modified` date is on or after two
-  days before today (two days, so one missed run loses nothing), plus the
-  index findings `index.unindexed` and `index.dangling`. A light run skips the
-  check of every `MEMORY.md` line's claim, the notes `MEMORY.md` merely points
-  to, the `stale_dates` and `stale_refs` flag lists, `oversize` splits and
-  `index.long_entries` slimming. Those wait for Monday;
-- steps 3b, 3c (for the notes in scope), 4 and 5 as written, every day.
+- steps 2, 2b and 3 for the changed notes, plus the index findings
+  `index.unindexed` and `index.dangling`. The `stale_dates` and `stale_refs`
+  flag lists and `oversize` splits cover the changed notes only;
+- steps 3b, 3c (for the changed notes), 4 and 5 as written, every day.
 
 The summary's first line says `Run: full` or `Run: light`.
 
@@ -137,11 +140,10 @@ write). Make the `<memory-dir>` the audit reads in scratch first: list the
 folder with sizes, then write `MEMORY.md` and each note in scope there, one
 `memory_read` each, without the `[updated: ...] [version: ...]` line the tool
 puts before the content, and compare each file's byte size with the listing
-(a mismatch is a bad copy: read it again). On a full run every top-level note
-is in scope. On a light run, write the notes the two-day rule covers and
-create an empty file for each other top-level note, so the index check sees
-every name; ignore `unparseable` and `missing_home` findings on those empty
-files. Archived notes (`archive/`) are never copied. Edits go back through the
+(a mismatch is a bad copy: read it again). Write the changed notes ("Full
+and light runs") and create an empty file for each other top-level note, so
+the index check sees every name; ignore every finding about those empty files
+except `index` ones. Archived notes (`archive/`) are never copied. Edits go back through the
 memory tools, never from the scratch copy. "No folder on disk" is not a reason
 to skip the audit: this copy is the folder. The 2026-12-16 run skipped it for
 exactly that reason and checked by hand instead.
@@ -184,14 +186,12 @@ source of the fact
 an offline pass that checked a wrong note against the session record fixed it,
 and the corrected run beat both the uncorrected and the no-memory runs).
 
-Checking everything every week costs too much, so check, in this order, as far
-as the run allows:
+Checking everything costs too much, so check, in this order, as far as the
+run allows:
 
-1. every claim stated in a `MEMORY.md` line (it is loaded into every session);
-2. every note whose `modified` date is after the previous run's date (seven
-   days back when unknown on a full run; on a light run, the two-day rule in
-   "Full and light runs");
-3. any other note `MEMORY.md` points to.
+1. on a full run, every claim stated in a `MEMORY.md` line (it is loaded into
+   every session);
+2. every changed note ("Full and light runs").
 
 A **checkable claim** names something whose current state can be read: a file,
 flag, setting, branch or workflow ("`eval.yml` is disabled"), a PR or issue
@@ -232,7 +232,9 @@ unchecked <k>`, naming corrected notes by filename only.
   with the original's `type` and `home`. A `MEMORY.md` over the limit gets
   its longest entries moved into notes, leaving one line each.
 - **Keep `MEMORY.md` a short index.** It is the one file loaded into every
-  session (Claude Code loads only its first 200 lines or 25 KB), and a long
+  session (Claude Code loads only its first 200 lines or 25 KB, and a project
+  thread's memory tool promises only its first 16 KB, so stay under that), and
+  a long
   always-loaded file is followed less reliably. Each entry under
   `index.long_entries` carries detail that belongs one level down: move the
   detail into the note the entry points to (or a new note of its own, with a
