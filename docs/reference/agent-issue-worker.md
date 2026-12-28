@@ -288,7 +288,12 @@ registry repo the body names, and nowhere else.
   `Closes Adam-S-Daniel/skills-evals#<n>`. The body says how to restore the
   skill (revert the merge) and links the verdict.
 - The fleet worker's PR pass merges it under its step 2e after an
-  independent review. Never arm auto-merge on it.
+  independent review. Never arm auto-merge on it. The body also says, in
+  one sentence, that a merge by anyone else needs its own independent review
+  recorded as an `Adversarial-review: pass <url>` line in the body, or the
+  repos that install the skill stop getting `skills.lock` updates (#488).
+  Name the line inside backticks in that sentence; never write the line
+  itself, since no review has run yet.
 
 ## Diagnose issues
 
