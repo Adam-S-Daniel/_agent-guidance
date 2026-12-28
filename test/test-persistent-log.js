@@ -217,6 +217,35 @@ test("--sync-main merge merges main with a merge commit; ff fast-forwards; none 
   }
 });
 
+test("--sync-main works from a shallow clone, which hides the shared history", () => {
+  for (const mode of ["merge", "ff"]) {
+    const f = fixture();
+    const commit = (name, text, target) => {
+      fs.mkdirSync(path.dirname(path.join(f.seed, name)), { recursive: true });
+      fs.writeFileSync(path.join(f.seed, name), text);
+      git(f.seed, "add", name);
+      git(f.seed, "commit", "-m", name);
+      git(f.seed, "push", "--quiet", "origin", `HEAD:${target}`);
+    };
+    git(f.seed, "push", "--quiet", "origin", `HEAD:refs/heads/${BRANCH}`);
+    if (mode === "merge") {
+      commit(FILE, "- old run\n", BRANCH);
+      git(f.seed, "reset", "--quiet", "--hard", "HEAD~1");
+    }
+    // Both sides hold README.md, and main changes it: without the shared
+    // history that is an add/add conflict.
+    commit("README.md", "changed on main\n", "main");
+    fs.rmSync(f.caller, { recursive: true });
+    git(f.dir, "clone", "--quiet", "--depth=1", `file://${f.remote}`, f.caller);
+    assert.equal(git(f.caller, "rev-parse", "--is-shallow-repository"), "true");
+    const r = run(f, base(["--key", "RUN1", "--line", "- RUN1 done", "--sync-main", mode]));
+    assert.equal(r.status, 0, `${mode}: ${r.stderr}`);
+    assert.equal(git(f.remote, "show", `${BRANCH}:README.md`), "changed on main", mode);
+    assert.equal(remoteFile(f), mode === "merge" ? "- old run\n- RUN1 done" : "- RUN1 done");
+    git(f.remote, "merge-base", "--is-ancestor", "main", BRANCH);
+  }
+});
+
 test("the script never invokes a forced push", () => {
   const src = fs.readFileSync(SCRIPT, "utf8");
   const pushes = src.split("\n").filter(l => /git .*\bpush\b/.test(l) && !l.trim().startsWith("#"));
