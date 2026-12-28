@@ -50,6 +50,12 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-28 — turn-lessons-into-checks — edit
+- Motivation: issue 870 (prompt-audit sweep, 2026-12-28): the list sent every lesson that is neither a check nor a skill into `base.md`, one repo's fact included, though each repo keeps those below its own `## Repo-specific additions` heading
+- Change: the last bullet names both places; the preamble keeps the 26 KiB limit but drops its reason (Codex cutting a full-mode AGENTS.md at 32 KiB), which stopped applying when consumer repos went to the stub (ADR 0043)
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
 ## 2026-12-22 — turn-lessons-into-checks — edit
 - Motivation: issue 848: the section gave the trailer as `Captures: check|skill|section <id>`, but agent-checks' `captures-cause` check (PR #673) refuses one without `asked`, `approved` or `unasked`, so a push written from the guidance was refused (2026-12-22, a claude-memory-map commit). The 2026-11-04 entry below describes the same short form; this entry corrects it.
 - Change: the trailer reads `Captures: check|skill|section <id> asked|approved|unasked [memory]`, with a short gloss of `approved` and `memory`; the clause saying the evals dashboard counts these is dropped, to stay under base.md's 26,624-byte cap; the captures-cause test now fails if base.md and the check's own message disagree
