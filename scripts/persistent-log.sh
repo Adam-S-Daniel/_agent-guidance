@@ -25,7 +25,8 @@
 #           prompt-audit sweep, step 0); ff fast-forwards it to
 #           <remote>/<base> only when the branch is an ancestor of it (the
 #           changelog routine, step 0 item 3). A merge that conflicts is a
-#           failure; nothing is rebased or forced.
+#           failure; nothing is rebased or forced. In a shallow clone, merge
+#           and ff first fetch the full history.
 #   --precheck
 #           a shell command run inside the temporary checkout on each try,
 #           after the sync and before the line is applied, with
@@ -177,6 +178,13 @@ for try in 1 2 3; do
     state=$(fetch_all)
     [[ "$state" != error ]] || { echo "try $try: fetch failed" >&2; continue; }
     git fetch --quiet "$remote" "+refs/heads/$base:$rbase" > /dev/null 2>&1 || { echo "try $try: fetch of $base failed" >&2; continue; }
+
+    # A shallow clone (cloud sessions start with one) hides the history the
+    # two branches share, so a clean sync looks like a conflict (2026-12-28).
+    if [[ "$state" == present && "$sync" != none && "$(git rev-parse --is-shallow-repository)" == true ]]; then
+        git fetch --quiet --unshallow "$remote" "+refs/heads/$branch:$rbranch" "+refs/heads/$base:$rbase" > /dev/null 2>&1 \
+            || { echo "try $try: could not fetch the full history" >&2; continue; }
+    fi
 
     if [[ "$state" == present ]]; then
         start=$rbranch
