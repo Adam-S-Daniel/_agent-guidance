@@ -153,8 +153,9 @@ class HookTestCase(unittest.TestCase):
         for line in log.read_text(encoding="utf-8").splitlines():
             record = json.loads(line)
             # `listing` is optional: present only when a skill listing was found;
-            # `opted_out` only when FLEET_GUIDANCE_SKIP is on.
-            optional = [k for k in ("listing", "opted_out") if k in record]
+            # `opted_out` only when FLEET_GUIDANCE_SKIP is on; `reply_rules`
+            # only when session-start hook output was found.
+            optional = [k for k in ("listing", "opted_out", "reply_rules") if k in record]
             keys = KEYS[:-1] + optional + KEYS[-1:]
             self.assertEqual(list(record), keys, line)
             out.append(record)
@@ -679,6 +680,51 @@ class OptedOutTests(HookTestCase):
             with self.subTest(value=value):
                 shutil.rmtree(self.state, ignore_errors=True)
                 self.assertNotIn("opted_out", self.record_with(value))
+
+
+def hook_output(stdout, name="SessionStart:startup"):
+    """A hook's output as Claude Code 2.1.358 writes it to the transcript."""
+    return {"type": "attachment", "attachment": {
+        "type": "hook_success", "hookName": name, "hookEvent": name.split(":")[0],
+        "content": stdout.strip(), "stdout": stdout, "stderr": "", "exitCode": 0,
+        "command": "example"}}
+
+
+class ReplyRulesTests(HookTestCase):
+    """`reply_rules` says whether the session was given the rules about replies
+    that the plugin's SessionStart hook prints, and which text of them."""
+
+    RULES = ("Fleet guidance for replies to the user, from the fleet owner's plugin. "
+             "Follow it.\n\n## Example rule\n")
+    DIGEST = hashlib.sha256(RULES.strip().encode()).hexdigest()[:8]
+
+    def rules_for(self, *entries, env=None):
+        shutil.rmtree(self.state, ignore_errors=True)
+        self.write_transcript([user(), instructions(memfile("/w/r/AGENTS.md", "Project", STUB)),
+                               *entries, assistant(1)])
+        self.run_hook(env=env)
+        [record] = self.records()
+        return record.get("reply_rules", "absent")
+
+    def test_the_rules_are_recorded_by_digest_wherever_they_sit(self):
+        for name in ("startup", "clear", "compact"):
+            self.assertEqual(self.rules_for(hook_output("skills: ok\n"),
+                                            hook_output(self.RULES, f"SessionStart:{name}"),
+                                            hook_output("other\n")), self.DIGEST)
+        self.assertEqual(self.rules_for(hook_output(self.RULES.replace("\n", "\r\n"))), self.DIGEST)
+        self.assertNotEqual(self.rules_for(hook_output(self.RULES + "- more\n")), self.DIGEST)
+        self.assertNotIn("Example rule", (self.state / "sessions.jsonl").read_text(encoding="utf-8"))
+
+    def test_other_start_output_alone_is_none(self):
+        self.assertEqual(self.rules_for(hook_output("skills: ok\n")), "none")
+        self.assertEqual(self.rules_for(hook_output("fleet-reply-rules: DEGRADED: missing\n")), "none")
+
+    def test_without_start_output_or_when_silenced_on_purpose_it_is_absent(self):
+        self.assertEqual(self.rules_for(), "absent")
+        self.assertEqual(self.rules_for(hook_output("x\n", "SessionStart:resume"),
+                                        hook_output("x\n", "Stop"), user()), "absent")
+        self.assertEqual(self.rules_for(hook_output("skills: ok\n"),
+                                        env={"FLEET_GUIDANCE_SKIP": "1"}), "absent")
 
 
 def skill_listing(content, initial=True):

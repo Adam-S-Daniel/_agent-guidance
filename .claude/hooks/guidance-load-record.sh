@@ -69,7 +69,13 @@
 # that proof. `opted_out` is optional too: true when FLEET_GUIDANCE_SKIP is
 # on in the session's environment (fleet-memory.sh's spelling of on), so a
 # stub-only session whose environment opted out of the full guidance can be
-# told from a failed delivery; absent (the key is omitted) otherwise. Apart
+# told from a failed delivery; absent (the key is omitted) otherwise.
+# `reply_rules` is optional too: the first 8 hex of the sha256 of the rules
+# about replies to the owner that the adam-anything-anywhere plugin's
+# SessionStart hook printed (adam-agentskills ADR 0023), or "none" when the
+# session's start ran hooks that printed something and none of it was those
+# rules. Absent when the transcript holds no such hook output, so it cannot
+# tell, and when FLEET_GUIDANCE_SKIP silences that hook on purpose. Apart
 # from registry owner/repo names, this record holds no paths, names, titles
 # or file content. (Phase 2's lines, below, carry skill names, tool-use ids and digests, and go to the private store or
 # the private bucket only.)
@@ -386,6 +392,9 @@ REPO = "Adam-S-Daniel/adam-agentskills-private"
 BRANCH = "persistent/usage-events"
 FULL = ("guidance-marker: fleet-full", "## Working in these repos")
 STUB = ("guidance-marker: fleet-stub", "Fleet guidance is delivered once per session")
+# The first words of the reply rules, and the session starts that print them.
+REPLY_RULES_SIG = "Fleet guidance for replies to the user"
+REPLY_RULES_EVENTS = ("SessionStart:startup", "SessionStart:clear", "SessionStart:compact")
 CHECK_LINE = re.compile(r"^fleet-guidance check value: ([0-9a-f]{8})$", re.MULTILINE)
 REPORT = re.compile(r"fleet-guidance check: ([0-9a-f]{8}|none)\b")
 REPLY_TOOL = re.compile(r"mcp__[A-Za-z0-9_-]+__post_message")
@@ -627,11 +636,25 @@ def listing_state(entry, installed=None):
     return "truncated" if bare else "full"
 
 
+def reply_rules(attachment):
+    """The rules about replies in one hook-output attachment, as 8 hex; "none"
+    when it is another output of a SessionStart hook on an event the plugin's
+    hook runs on (startup, clear, compact); None for anything else."""
+    if attachment.get("type") != "hook_success" or attachment.get("hookName") not in REPLY_RULES_EVENTS:
+        return None
+    text = attachment.get("stdout")
+    if not isinstance(text, str) or not text.startswith(REPLY_RULES_SIG):
+        return "none"
+    return hashlib.sha256(text.replace("\r\n", "\n").strip().encode("utf-8", "replace")).hexdigest()[:8]
+
+
 def read_transcript(path, installed=None):
     """(instruction files, entrypoint, cli version, assistant responses, first
     check report: 8 hex, "none" or None, listing: "full", "truncated" or None
-    when no initial skill listing is in the transcript)."""
+    when no initial skill listing is in the transcript, reply rules: 8 hex,
+    "none", or None when no session-start hook output is in it)."""
     files, surface, cli, assistant, report, listing = None, None, None, set(), None, None
+    rules = None
     with open(path, encoding="utf-8", errors="replace") as handle:
         for raw in handle:
             try:
@@ -655,12 +678,14 @@ def read_transcript(path, installed=None):
                 att = entry.get("attachment")
                 if listing is None:
                     listing = listing_state(entry, installed)
+                if isinstance(att, dict) and rules in (None, "none"):
+                    rules = reply_rules(att) or rules
                 if isinstance(att, dict) and att.get("type") == "instructions":
                     listed = att.get("files")
                     files = files or []
                     if isinstance(listed, list):
                         files += [f for f in listed if isinstance(f, dict)]
-    return files, surface, cli, len(assistant), report, listing
+    return files, surface, cli, len(assistant), report, listing, rules
 
 
 def classify(files):
@@ -2422,7 +2447,7 @@ def phase1(states, digest, transcript, cloud):
     if os.path.exists(flag):
         return
     try:
-        files, surface, cli, responses, report, listing = read_transcript(transcript, installed_skills())
+        files, surface, cli, responses, report, listing, rules = read_transcript(transcript, installed_skills())
     except OSError:
         return
     if files is None:
@@ -2462,6 +2487,8 @@ def phase1(states, digest, transcript, cloud):
         record["listing"] = listing
     if guidance_skipped():
         record["opted_out"] = True
+    elif rules is not None:
+        record["reply_rules"] = rules
     line = json.dumps(record, separators=(",", ":"))
     uploaded = None
     if remote:
