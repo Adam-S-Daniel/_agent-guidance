@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The memory_home group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_memory_home array in run-tests.sh.
 
 # ── memory-home.sh: a memory note names the committed copy of its fact ─────

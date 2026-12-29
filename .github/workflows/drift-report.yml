@@ -464,9 +464,9 @@ jobs:
             echo
             sed 's/^/- `/; s/ (/` (/' "$SIDECAR"
             echo
-            echo "The plugin falls back to its bundled copy when a session cannot fetch the current guidance, so a stale copy silently serves older rules."
+            echo "Sessions run these copies, so a stale one silently serves older rules or misses a fix made here."
             echo
-            echo "For the fixer: open one refresh pull request in \`Adam-S-Daniel/adam-agentskills\` that copies each listed file verbatim from its source here. That is a plugin runtime change, so it waits for that repo's review and a person's merge. See the drift report's \"Plugin copies of the fleet guidance\" section on the \`persistent/drift-report\` branch for the hashes."
+            echo "For the fixer: open one refresh pull request in each repo named above that copies its listed files verbatim from their source here and raises the plugin's version. In \`Adam-S-Daniel/adam-agentskills\` a script refresh is a plugin runtime change, so it waits for that repo's review. See the drift report's \"Plugin copies of the fleet guidance\" section on the \`persistent/drift-report\` branch for the hashes."
             echo
             echo "This issue closes itself on the next nightly run once every copy matches."
           } > /tmp/plugin-copy-nudge-body.md

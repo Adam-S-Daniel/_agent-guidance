@@ -30,7 +30,7 @@ file you read; only in replies to the user.
 <!-- END MANAGED SECTION -->
 ## Repo-specific additions
 
-- Adding a workflow, changing a workflow's steps or triggers, or moving a file a workflow depends on: run `/adam-coding-anywhere:workflow-path-audit` first, and keep each `pull_request`/`push` workflow's salient-path filter (and any table of them in this file) current.
+- Adding a workflow, changing a workflow's steps or triggers, or moving a file a workflow depends on: keep each `pull_request`/`push` workflow's salient-path filter (and any table of them in this file) current.
 
 **`AGENTS.md` in this repo is a generated artifact.** Everything above the marker
 is `scripts/build-agents-md.sh` output. By default (`AGENTS_MD_MODE=stub`, which
@@ -125,7 +125,7 @@ groups in that order, four at a time, whatever order the list is written in.
 sources; the runner keeps the shared fixtures, helpers and globals, and each
 group's run order is its `GROUP_<group>` array there. A new `test_*` function
 goes in its group's file and in that array, or the coverage check at startup
-fails. `scripts/split-run-tests.py` made the split.
+fails.
 
 **Running the suite outside CI needs mikefarah `yq` v4 first on `PATH`**, at
 the `YQ_VERSION` `ci.yml` pins. Cloud images ship the Python `yq` at
@@ -154,9 +154,15 @@ nothing is removed by an automatic pull request, not by a person
 
 **Workflows, their triggers and which are required.** Every workflow that runs
 on `pull_request` or `push` filters on its salient paths or says why not;
-`schedule`, `workflow_dispatch`, `workflow_call` and `workflow_run` workflows do
-not run on a change, so they have no path filter. The required contexts on
-`main` are `test` (the `ci.yml` aggregator) and `agent-checks`.
+`workflow_dispatch`, `workflow_call` and `workflow_run` workflows do not run on
+a change, so they have no path filter. The required contexts on `main` are
+`test` (the `ci.yml` aggregator) and `agent-checks`.
+
+Where the table says "schedule", the cron is in
+`.github/scheduler.yml` or a file in
+`.github/scheduler.d/`, and the fleet's workflow scheduler starts the workflow
+through its `workflow_dispatch` trigger. No workflow here has `on: schedule`,
+and `agent-checks` refuses a cron added there.
 
 | Workflow | Runs on | Salient-path handling | Required |
 | --- | --- | --- | --- |

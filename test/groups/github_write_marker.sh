@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The github_write_marker group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_github_write_marker array in run-tests.sh.
 
 # ── github-write-marker.sh: an agent's GitHub write carries the marker ─────

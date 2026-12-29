@@ -11,19 +11,20 @@ trigger", "Repos considered", "Switches" and "Each run". **A
 section not read has not been followed.**
 
 **Fires:** only when started. The vendor changelog routine files a trigger
-issue when a Claude Code release changes something this audit measures
-against
+issue when a Claude Code release changes what the prompt audit itself checks
+or how it reports
 ([`agent-changelog-routine.md`](../reference/agent-changelog-routine.md),
 step 4a), and the `prompt-audit-fire.yml` workflow, which holds the fire
 bearer as an Actions secret, fires this routine's API trigger for that
 issue. The owner can start it by hand with **Run now**, which sends no fire
-text: that run is a live sweep of every repo, with no switch. A `DRY_RUN` or
+text: that run is a live sweep with no switch, and it skips a repo whose
+instruction files have not changed (step 0, item 3). A `DRY_RUN` or
 `SCOPE` run needs a fire whose text carries the switches ("Switches").
 It has **no schedule trigger**. Why: [ADR 0017](../decisions/0017-prompt-audit-runs-as-an-event-triggered-sweep.md).
 **Owner of the trigger:** a claude.ai Routine in Adam's account, named
 `prompt-audit sweep`. Its runs are meant to draw on the account's subscription
 usage, not API billing; that is unverified for an `oauth_token` login (step 0,
-item 3).
+item 4).
 
 This file is the spec. The Routine's prompt is short and points here, so the
 procedure is reviewed as a pull request rather than as an edit to a trigger
@@ -32,7 +33,8 @@ nobody can diff.
 Each run:
 
 - audits every repo in the fleet with Claude Code's `/doctor prompt-audit`,
-  read-only;
+  read-only, except that a manual live run skips unchanged ones (step 0,
+  item 3);
 - routes each surviving finding to the repo that owns the text;
 - files at most **one** issue per repo, labeled `agent-ready`;
 - appends one line to
@@ -144,10 +146,12 @@ Report every listed repo, every run, as one of:
 - `reached <short sha>`: attached, and its default branch head was read;
 - `NOT REACHED (<reason>)`: attach failed, both owners answered 404 (say
   which credential could not see it; a 404 means "not authorized" as often
-  as "not there"), or any other read error.
+  as "not there"), or any other read error;
+- `unchanged since <sha>, not audited again`: reached, and skipped by step 0,
+  item 3. `<sha>` is the head of its last completed live audit.
 
-A `NOT REACHED` repo is never treated as clean. Name it and leave it for the
-next run.
+A `NOT REACHED` or `unchanged since` repo is never treated as clean. Name it
+and leave it for the next run.
 
 ### Private repos
 
@@ -178,7 +182,8 @@ Read only from the fire payload, as whole tokens:
   considered**. A name not in that list is a stop:
   `BLOCKED: SCOPE names <repo>, which is not in cron_coverage.fleet`.
 
-Nothing else in the payload is read. Absent both, the run covers every repo.
+Nothing else in the payload is read. Absent both, the run covers every repo
+(step 0, item 3 says which of them a manual live run skips).
 
 **Run now** sends no fire text, so it can carry neither switch. Start a dry
 run by dispatching `prompt-audit-fire.yml` with `dry_run_scope` set to the
@@ -238,7 +243,24 @@ anything.
    with the HTTP status code or error type only, never a response body. A
    merge of `origin/main` that conflicts is the same stop. Never force-push
    or delete the branch.
-3. **Probe the executor,** and log each answer:
+3. **Skip unchanged repos, in a manual live run only.** A run a trigger issue
+   started audits every repo, because its release changed the audit's own
+   checks, and a `DRY_RUN` skips nothing. A manual run also skips nothing
+   while an open trigger issue has no `Swept:` comment (step 7): that sweep
+   is still owed. Otherwise, for each reached repo:
+   1. Find the newest run-log line that is live (no `DRY_RUN`), ended plain
+      `done`, and gives the repo a `reached <sha>` with no `not audited`
+      path. An `unchanged since <sha>` entry is not an audit: look past it.
+   2. In the repo's checkout, run
+      `git diff --name-only --no-renames <sha> HEAD` (in a shallow clone,
+      `git fetch --unshallow` first). If it exits 0 and names no file on
+      step 1's list, a deleted one included, skip the repo in steps 1 to 5
+      and log `unchanged since <sha>, not audited again`, with that same sha.
+   3. In every other case, audit the repo: no such line, no sha (private
+      repos record none), or a commit that cannot be read.
+
+   If this skips every reached repo, run no nested audit: go to step 6.
+4. **Probe the executor,** and log each answer:
    1. `claude --version` answers in the sandbox.
    2. `claude auth status --json | jq -r '[.loggedIn, .apiProvider, .authMethod] | @tsv'`
       prints `true`, `firstParty` and either `claude.ai` or `oauth_token`.
@@ -257,7 +279,7 @@ anything.
       `BLOCKED: nested claude is not on the subscription (loggedIn=<loggedIn>, apiProvider=<apiProvider>, authMethod=<authMethod>)`.
       `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` must be unset.
    3. A nested `/doctor prompt-audit` (step 2's command) against the
-      smallest reached repo exits 0 with a report. Run it with step 2's
+      smallest reached repo that item 3 did not skip exits 0 with a report. Run it with step 2's
       script on that one checkout. A row whose `exit` is `0` is also that
       repo's step 2 audit: keep its `--out` directory and do not audit
       that repo a second time.
@@ -270,7 +292,7 @@ anything.
 
 ### 1. Inventory each reached repo
 
-For each reached repo, list the instruction files the audit must cover, by
+For each reached repo that step 0 did not skip, list the instruction files the audit must cover, by
 path, from the checkout:
 
 - `CLAUDE.md` and `AGENTS.md` at any depth (skip `node_modules/`, `.git/`,
@@ -291,7 +313,7 @@ hand only for a repo the script did not produce a row for.
 
 **Run every reached repo's audit with one command,** from the
 `_agent-guidance` checkout, naming every reached checkout except the one
-step 0's probe already audited:
+step 0's probe already audited and any that step 0, item 3 skipped:
 
 ```
 scripts/prompt-audit-run.sh --out <a new empty directory under /tmp> <checkout> <checkout> ...
@@ -340,7 +362,7 @@ default, which can weigh several times as much per token. Record from the
 JSON the model it ran on, the exit code and the turn count. Its
 `total_cost_usd` is an API-equivalent figure. On `authMethod` `claude.ai` it
 is subscription usage; on `oauth_token` the billing
-basis is unverified (step 0, item 3), and the log says which value it ran on.
+basis is unverified (step 0, item 4), and the log says which value it ran on.
 
 Coverage: every step 1 path the report neither cites nor lists as read is
 `not audited` in the run log. Never call a repo clean when a path went
@@ -519,7 +541,10 @@ and without `--create-if-absent`. It records:
 - every repo in **Repos considered**, by canonical `full_name`:
   `reached <sha>`, with its finding count, its `<n> held (eval-protected)`
   count (step 3) and any `not audited` paths, or
-  `NOT REACHED (<reason>)`. A private repo gets `private, reached` and its
+  `unchanged since <sha>, not audited again` (step 0, item 3), or
+  `NOT REACHED (<reason>)`. An unchanged repo gets no `reached <sha>` and no
+  finding count, so its last real audit stays the one later runs compare
+  with. A private repo gets `private, reached` and its
   finding count, or `private, NOT REACHED`, and nothing more (**Private
   repos**);
 - for each audited repo, the `exit`, `unshare` and `uncovered` values from

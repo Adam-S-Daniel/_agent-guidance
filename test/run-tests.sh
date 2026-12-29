@@ -3674,11 +3674,12 @@ push_fleet_payload_fixture() {
 # ── The plugin's bundled copies of the fleet guidance (adam-agentskills#113) ──
 #
 # adam-agentskills' fleet-guidance hook ships verbatim copies of base.md and
-# fleet-memory.sh. The mirror check here is offline and covers only this repo's
+# fleet-memory.sh; it and the private plugin also bundle one more hook each. The mirror check here is offline and covers only this repo's
 # own copy, so a stale plugin fallback went unreported. The drift report reads
 # the copies and says, per file, whether each still matches its source.
 run_plugin_copy_report() {
     FLEET_PLUGIN_REPO="$1" \
+    FLEET_PRIVATE_PLUGIN_REPO="${2:-$1}" \
     GITHUB_REPOSITORY_OWNER=fleetorg \
     MOCK_BARE_DIR="$TEST_DIR/bare" \
     REPOS_YML="$TEST_DIR/repos.yml" \
@@ -5102,6 +5103,18 @@ assert_no_hook_pin_branch() {   # <label>
 # which is precisely the failure ADR 0010 exists to close, one level up. This
 # asserts the wiring rather than trusting it.
 
+# usable_rm_in <dir> — give <dir>, a folder a test uses as its whole PATH, an rm
+# that works. Claude Code puts its own `rm` first on PATH, a check that then runs
+# the next rm on PATH. Linked alone into <dir> it finds no next one and prints
+# "rm: command not found". So <dir>/rm calls rm on the PATH this suite started
+# with, which keeps that check in force. The rename replaces a link already at
+# <dir>/rm instead of writing through it.
+usable_rm_in() {
+    printf '#!/bin/sh\nPATH=%q\nexport PATH\nexec rm "$@"\n' "$PATH" > "$1/.rm.new"
+    chmod +x "$1/.rm.new"
+    mv -f "$1/.rm.new" "$1/rm"
+}
+
 # ── Test 10: a yq that cannot answer stops every script that reads repos.yml
 #
 # `yq ... 2>/dev/null || true` collapsed three answers into one: the key is
@@ -5159,6 +5172,7 @@ STUB
         resolved=$(command -v "$tool" 2>/dev/null) || continue
         ln -sf "$resolved" "$TEST_DIR/bin-noyq/$tool"
     done
+    usable_rm_in "$TEST_DIR/bin-noyq"
 }
 
 # ── A yq that WORKS and still writes to stderr ────────────────────────────
@@ -6116,6 +6130,7 @@ GROUP_article_watch=(
 GROUP_runner=(
     test_runner_zero_counts
     test_runner_group_selection
+    test_usable_rm_in
     test_ci_scope
 )
 
