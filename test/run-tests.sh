@@ -4118,14 +4118,17 @@ make_lost_key_sweep_repo() {   # <name> <number> <isDraft> [createdAt]
 # make_lost_key_branch_stale <name> — the bump branch moves to a commit whose
 # lock differs from the one tonight's re-pin would write, as when the registry
 # has moved on since a held draft was opened.
-make_lost_key_branch_stale() {
+make_lost_key_branch_stale() {   # <name> [field to change, default ref]
     local work="$TEST_DIR/work/lost-sweep-$1"
     cd "$work"
-    python3 - <<'PY'
+    python3 - "${2:-ref}" <<'PY'
 import json
+import sys
 with open("skills.lock", encoding="utf-8") as handle:
     lock = json.load(handle)
-lock["ref"] = "0" * 40
+# A changed `ref` cannot be judged by the sweep; any other field leaves the
+# branch judgeable and still different from tonight's re-pin.
+lock[sys.argv[1]] = "0" * 40
 with open("skills.lock", "w", encoding="utf-8") as handle:
     json.dump(lock, handle, indent=2)
     handle.write("\n")

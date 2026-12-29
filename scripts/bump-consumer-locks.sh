@@ -457,6 +457,9 @@ declare -A BRANCH_FREED_THIS_RUN=()
 # read at all. The propose pass reports that repo's refusal again but does not
 # count it twice, so "N failed" stays one per blocked consumer.
 declare -A BRANCH_BLOCKED_THIS_RUN=()
+# Repos whose HELD draft the sweep marked ready in this run: that pull request
+# merges on a later run, so the branch it still occupies is not a failure yet.
+declare -A BRANCH_READIED_THIS_RUN=()
 
 # lock_plan <file> — the registries a lock names, one per line:
 #
@@ -1728,6 +1731,7 @@ sweep_bump_prs() {
                         if $DRY_RUN; then
                             log "[DRY RUN] Would mark $repo_name#$number ready — ${gate_line#REVIEWED }"
                         elif gh pr ready "$number" --repo "$repo_name" >/dev/null 2>&1; then
+                            BRANCH_READIED_THIS_RUN["$repo_name"]=1
                             log "$repo_name#$number: marked ready — ${gate_line#REVIEWED }; a later run merges it once its checks conclude"
                         else
                             fail "$repo_name#$number: its removal review is now recorded, but marking it ready was refused"
@@ -3173,7 +3177,16 @@ with open(sys.argv[1], encoding="utf-8") as handle:
             ((SKIP_COUNT++)) || true
             cd "$REPO_ROOT"; continue
         fi
-        # THE ONE BLOCKED BRANCH THAT IS NOT A FAILURE: this re-pin is HELD
+        # The sweep marked the draft on this branch ready a moment ago, so it
+        # is no longer a draft and the carve-out below cannot see it. It is on
+        # its way to merging; a later run judges it, and fails if it cannot
+        # merge (_agent-guidance#880, run 52427269720).
+        if [[ -n "${BRANCH_READIED_THIS_RUN[$repo_name]:-}" ]]; then
+            log "$repo_name: $BRANCH_NAME holds the draft this run just marked ready; not force-pushed, and re-pinned after it merges."
+            ((SKIP_COUNT++)) || true
+            cd "$REPO_ROOT"; continue
+        fi
+        # THE OTHER BLOCKED BRANCH THAT IS NOT A FAILURE: this re-pin is HELD
         # (it drops a skill key with no recorded review, #488) and the branch
         # is already carrying this bumper's own open HELD DRAFT from an earlier
         # night, left stale because the registry has moved since. Nothing is
