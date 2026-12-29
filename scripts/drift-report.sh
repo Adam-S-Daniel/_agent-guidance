@@ -1610,9 +1610,24 @@ fi
 # Asked only when the copy's OWNER is one this run scans: that is the owner
 # whose token this run holds, and a fixture run over a mock org must not go
 # asking a real repo. FLEET_PLUGIN_REPO exists for the test, like REPOS_YML.
+#
+# Two more bundled hooks are compared the same way, because each went stale
+# with nobody told: the same plugin's `github-write-marker.sh`
+# (adam-agentskills#271) and the private plugin's `guidance-load-record.sh`
+# (adam-agentskills-private#114). FLEET_PRIVATE_PLUGIN_REPO is for the test; a
+# copy whose repo has another owner than FLEET_PLUGIN_REPO is not read, since
+# this block holds one owner's token.
 # Reported, never an exit code, for the reason the classification blocks give.
 FLEET_PLUGIN_REPO="${FLEET_PLUGIN_REPO:-Adam-S-Daniel/adam-agentskills}"
-FLEET_PLUGIN_DIR="plugins/adam-anything-anywhere/hooks/fleet-guidance"
+FLEET_PRIVATE_PLUGIN_REPO="${FLEET_PRIVATE_PLUGIN_REPO:-Adam-S-Daniel/adam-agentskills-private}"
+FLEET_PLUGIN_HOOKS="plugins/adam-anything-anywhere/hooks"
+# repo|copy there|source here
+FLEET_PLUGIN_COPIES=(
+    "$FLEET_PLUGIN_REPO|$FLEET_PLUGIN_HOOKS/fleet-guidance/fleet-guidance.md|agents-md/base.md"
+    "$FLEET_PLUGIN_REPO|$FLEET_PLUGIN_HOOKS/fleet-guidance/fleet-memory.sh|$FLEET_HOOK_REL_PATH"
+    "$FLEET_PLUGIN_REPO|$FLEET_PLUGIN_HOOKS/github-write-marker/github-write-marker.sh|.claude/hooks/github-write-marker.sh"
+    "$FLEET_PRIVATE_PLUGIN_REPO|plugins/adam-private-anything-anywhere/hooks/guidance-load-record/guidance-load-record.sh|.claude/hooks/guidance-load-record.sh"
+)
 rm -f "$PLUGIN_SIDECAR"
 plugin_owner="${FLEET_PLUGIN_REPO%%/*}"
 plugin_owner_scanned=false
@@ -1640,17 +1655,20 @@ else
         echo ""
         echo "## Plugin copies of the fleet guidance"
         echo ""
-        echo "Files [\`$FLEET_PLUGIN_REPO\`](https://github.com/$FLEET_PLUGIN_REPO) bundles verbatim from this repo. Anything but ok means its copy needs a refresh pull request there (a plugin runtime change, so it waits on that repo's review)."
+        echo "Files the plugin repos bundle verbatim from this repo. Anything but ok means the copy needs a refresh pull request in its repo. A script refresh in [\`$FLEET_PLUGIN_REPO\`](https://github.com/$FLEET_PLUGIN_REPO) is a plugin runtime change, so it waits on that repo's review."
         echo ""
         echo "| Copy | Source here | Status | sha256 expected / found |"
         echo "|------|-------------|--------|-------------------------|"
     } >> "$OUTPUT_FILE"
-    for pair in "fleet-guidance.md:agents-md/base.md" "fleet-memory.sh:$FLEET_HOOK_REL_PATH"; do
-        copy_path="$FLEET_PLUGIN_DIR/${pair%%:*}"
-        source_rel="${pair#*:}"
+    for entry in "${FLEET_PLUGIN_COPIES[@]}"; do
+        IFS='|' read -r copy_repo copy_path source_rel <<< "$entry"
+        if [[ "${copy_repo%%/*}" != "$plugin_owner" ]]; then
+            echo "  plugin copy not checked: $copy_repo has another owner than $FLEET_PLUGIN_REPO"
+            continue
+        fi
         copy_file="$WORK_DIR/plugin-copy"
         copy_rc=0
-        fetch_file_content "$FLEET_PLUGIN_REPO" "$copy_path" >"$copy_file" || copy_rc=$?
+        fetch_file_content "$copy_repo" "$copy_path" >"$copy_file" || copy_rc=$?
         expected_sha=$(sha256sum "$REPO_ROOT/$source_rel")
         found="—"
         if [[ "$copy_rc" -ne 0 ]]; then
@@ -1662,7 +1680,7 @@ else
             copy_cell="**missing**"
             found="missing"
             plugin_drifted=$((plugin_drifted + 1))
-            plugin_drift_lines+=("$copy_path (missing)")
+            plugin_drift_lines+=("$copy_repo/$copy_path (missing)")
         else
             found_sha=$(sha256sum "$copy_file")
             found="\`${found_sha:0:8}\`"
@@ -1671,10 +1689,10 @@ else
             else
                 copy_cell="**drifted**"
                 plugin_drifted=$((plugin_drifted + 1))
-                plugin_drift_lines+=("$copy_path (drifted)")
+                plugin_drift_lines+=("$copy_repo/$copy_path (drifted)")
             fi
         fi
-        echo "| [\`$copy_path\`](https://github.com/$FLEET_PLUGIN_REPO/blob/HEAD/$copy_path) | \`$source_rel\` | $copy_cell | \`${expected_sha:0:8}\` / $found |" >> "$OUTPUT_FILE"
+        echo "| [\`$copy_path\`](https://github.com/$copy_repo/blob/HEAD/$copy_path) | \`$source_rel\` | $copy_cell | \`${expected_sha:0:8}\` / $found |" >> "$OUTPUT_FILE"
     done
     rm -f "$WORK_DIR/plugin-copy"
     echo "  $plugin_drifted plugin fleet-guidance copy(ies) not matching their source"

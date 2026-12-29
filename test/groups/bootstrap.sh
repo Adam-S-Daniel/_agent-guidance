@@ -163,7 +163,9 @@ test_drift_report_plugin_copies() {
     local rc expected_sha found_sha
     local side="$TEST_DIR/drift-plugin-copy-plugin-copy-drift.txt"
     rm -rf "$bare" "$work" "$side"
-    mkdir -p "$bare" "$work/$dir"
+    local marker="plugins/adam-anything-anywhere/hooks/github-write-marker/github-write-marker.sh"
+    local recorder="plugins/adam-private-anything-anywhere/hooks/guidance-load-record/guidance-load-record.sh"
+    mkdir -p "$bare" "$work/$dir" "$work/${marker%/*}" "$work/${recorder%/*}"
     git init --bare --initial-branch=main "$bare" >/dev/null 2>&1
     git init --initial-branch=main "$work" >/dev/null 2>&1
     git -C "$work" config commit.gpgsign false
@@ -175,6 +177,8 @@ test_drift_report_plugin_copies() {
     }
     cp "$REPO_ROOT/agents-md/base.md" "$work/$dir/fleet-guidance.md"
     cp "$REPO_ROOT/.claude/hooks/fleet-memory.sh" "$work/$dir/fleet-memory.sh"
+    cp "$REPO_ROOT/.claude/hooks/github-write-marker.sh" "$work/$marker"
+    cp "$REPO_ROOT/.claude/hooks/guidance-load-record.sh" "$work/$recorder"
     push_plugin_fixture
 
     rc=0; run_plugin_copy_report fleetorg/plugin-registry || rc=$?
@@ -215,6 +219,25 @@ test_drift_report_plugin_copies() {
         "plugin copies: the sidecar names the drifted copy for the nudge step"
     assert_not_contains "$side" "fleet-memory.sh" \
         "plugin copies (control): the sidecar leaves out the copy that matches"
+
+    # The two other bundled hooks, each stale: the sidecar names repo and path.
+    echo "# old" >>"$work/$marker"
+    echo "# old" >>"$work/$recorder"
+    push_plugin_fixture
+    run_plugin_copy_report fleetorg/plugin-registry || true
+    assert_row_contains "$rpt" "$marker" "**drifted**" \
+        "plugin copies: a stale github-write-marker.sh is reported drifted"
+    assert_row_contains "$rpt" "$recorder" "**drifted**" \
+        "plugin copies: a stale guidance-load-record.sh is reported drifted"
+    assert_contains "$side" "fleetorg/plugin-registry/$recorder (drifted)" \
+        "plugin copies: the sidecar names the repo and path of the stale recorder"
+
+    # A private plugin repo under another owner is skipped, and the log says so.
+    run_plugin_copy_report fleetorg/plugin-registry otherorg/private-registry || true
+    assert_not_contains "$rpt" "$recorder" \
+        "plugin copies: a copy whose repo has another owner is not read"
+    assert_contains "$TEST_DIR/drift-plugin-copy-output.txt" "not checked: otherorg/private-registry has another owner" \
+        "plugin copies: the log names the copy's repo that was not checked"
 
     # A copy that is gone is as stale as one that changed.
     git -C "$work" rm -q "$dir/fleet-memory.sh"

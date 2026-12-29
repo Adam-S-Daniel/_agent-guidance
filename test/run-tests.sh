@@ -3674,11 +3674,12 @@ push_fleet_payload_fixture() {
 # ── The plugin's bundled copies of the fleet guidance (adam-agentskills#113) ──
 #
 # adam-agentskills' fleet-guidance hook ships verbatim copies of base.md and
-# fleet-memory.sh. The mirror check here is offline and covers only this repo's
+# fleet-memory.sh; it and the private plugin also bundle one more hook each. The mirror check here is offline and covers only this repo's
 # own copy, so a stale plugin fallback went unreported. The drift report reads
 # the copies and says, per file, whether each still matches its source.
 run_plugin_copy_report() {
     FLEET_PLUGIN_REPO="$1" \
+    FLEET_PRIVATE_PLUGIN_REPO="${2:-$1}" \
     GITHUB_REPOSITORY_OWNER=fleetorg \
     MOCK_BARE_DIR="$TEST_DIR/bare" \
     REPOS_YML="$TEST_DIR/repos.yml" \
