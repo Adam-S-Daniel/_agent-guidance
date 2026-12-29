@@ -2765,6 +2765,7 @@ test_fleet_memory_check_value() {
     for n in cat basename dirname mktemp awk cmp mv rm mkdir readlink tr grep head tail wc stat chmod git; do
         if command -v "$n" >/dev/null 2>&1; then ln -sf "$(command -v "$n")" "$d/j-bin/$n"; fi
     done
+    usable_rm_in "$d/j-bin"
     out="$(env -u FLEET_GUIDANCE_SKIP -u FLEET_GUIDANCE_PAYLOAD_STAMP PATH="$d/j-bin" \
         CLAUDE_CONFIG_DIR="$d/j-cfg" CODEX_HOME="$d/no-codex" FLEET_GUIDANCE_RECEIPT=0 \
         FLEET_GUIDANCE_PAYLOAD="$d/a.md" "$(command -v bash)" "$hook" 2>&1)"
