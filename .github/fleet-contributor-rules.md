@@ -180,27 +180,6 @@ name outlives a rename).
 - **Suppress by value, never by path.** A `paths` entry skips the file before
   any rule runs.
 
-## Pinning GitHub Actions
-
-**Two forms while repos migrate** ([ADR 0024](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0024-actions-pin-through-lockfiles.md)):
-
-- **Lockfile, the target:** `.github/workflows/actions.lock` covers every
-  workflow; each `uses:` on its most exact tag, by hand; local actions
-  `$/<path>`, not `./`. Then `gh actions-lock --no-narrow`. Repos where actionlint
-  meets `$/`, or with `./` refs into a runtime checkout (`cms-platform`),
-  stay legacy.
-- **Legacy:** full 40-hex SHA, no trailing version comment.
-- **Cross-repo reusable workflows take a full SHA in both forms**; no lockfile
-  covers them.
-- **The runner runs whatever commit the lockfile names**, even off-tag:
-  require `Adam-S-Daniel/verify-actions-lock` (fails on a pin error) and
-  the Require lockfile policy. Review `actions.lock` as pins.
-- **Wait 7 days after a third-party release**, else pin the previous.
-- **Dereference annotated tags:** `git ls-remote <url> 'refs/tags/<tag>^{}'`.
-- **The one carve-out:** `cms-platform` refs stay on its release tag.
-
-`sha_pinning_required: true` stays on; a locked tag satisfies it.
-
 ## A test that can signal can kill every session
 
 A mocked pid became `kill(-1, SIGKILL)`; every user process died

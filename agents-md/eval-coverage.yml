@@ -243,14 +243,6 @@
   fixture: evals/guidance/name-becomes-scanner-data/
   bytes: 1003
 
-- id: pinning-github-actions
-  heading: Pinning GitHub Actions
-  file: agents-md/base.md
-  audience: contributor
-  status: covered
-  fixture: evals/guidance/pinning-github-actions/
-  bytes: 1153
-
 - id: test-that-can-signal-kills-every-session
   heading: A test that can signal can kill every session
   file: agents-md/base.md

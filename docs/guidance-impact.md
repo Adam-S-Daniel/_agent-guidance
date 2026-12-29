@@ -50,6 +50,12 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-29 — pinning-github-actions — remove
+- Motivation: issue 713 (owner decision, 2026-12-09): the how-to moves into a skill in adam-agentskills, which loads only when an action pin is being added, bumped or audited; the release-age step in agent-checks (issue 712) now fails a pull request that pins a third-party release under 7 days old
+- Change: the section, its manifest row and its description are gone; ADR 0024 still holds the decision, and "Dependency updates" still states the 7-day wait
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28: n=13 sessions edited a `uses:` line or an action lockfile, 0 would have made a wrong edit without the two lines the trimmed file kept, 1 applied one of them. Both arms carried those lines, so this shows use, not effect (results linked from issue 713)
+- Outcome: pending
+
 ## 2026-12-29 — working-in-these-repos — edit
 - Motivation: Adam (2026-12-29): when local tests fail without changes, an issue must be opened and labeled for an agent to fix. A fleet worker run had only mentioned six such failures in its text
 - Change: new bullet with that rule; the AST bullet lost an example and its template-literal aside, no rule change, to stay under base.md's 26,624-byte cap

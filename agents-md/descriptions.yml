@@ -27,7 +27,6 @@ sections:
   git-push-does-not-mean-commit-exists: After pushing, confirm your commit is on the remote branch, because a refused commit or the wrong local branch can still push successfully.
   dependency-updates: Wait out Dependabot's cooldown, pin hand-picked versions exactly to releases at least 7 days old, and record the versions of unpinned agent CLIs.
   name-becomes-scanner-data: Don't name things in generated files with words a secret scanner flags, such as key, token or secret, next to a hash; fix the name rather than allowlist it.
-  pinning-github-actions: Pin GitHub Actions through the lockfile or a full commit SHA, wait 7 days after a third-party release, and pin cross-repo reusable workflows by SHA.
   test-that-can-signal-kills-every-session: Refuse to signal any pid but a real one above 1, mock every signal call in tests that fake a process, and run such suites in their own PID namespace.
   subagent-delegation: Give every subagent an explicit model and effort, keep judgment work yourself, require a verifier's exit code back, and leave the tree alone while a subagent works.
   skills-ecosystem: Get skills from the adam-agentskills registry, install them in cloud sessions through skills.lock, and leave repos to opt in on their own.
