@@ -387,8 +387,10 @@ a fact whose home file does not hold it yet. For each one:
   skills-evals' eval-backed improve lane: open an `agent-ready` issue in
   `Adam-S-Daniel/skills-evals` titled `Improve-lane input: <skill>`, with
   the fact and a fixture idea that would fail without it, so a fixture is
-  written and the improve lane can earn the edit. Say in the issue which home
-  was used and why the earlier ones did not fit. If the script cannot run or
+  written and the improve lane can earn the edit. Evals there run only when
+  asked for, so also ask in the issue for a row in its `evals/requests.yml`
+  naming the skill, added by the pull request that adds the fixture. Say in
+  the issue which home was used and why the earlier ones did not fit. If the script cannot run or
   the explorer cannot be fetched, file no skill item this run: the note
   stays in memory.
 - **Lesson items** from step 3b take the same privacy check, filter and
