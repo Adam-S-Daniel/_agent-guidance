@@ -12,6 +12,15 @@ untrusted (observed). See the
 [ADR 0012 addendum](decisions/0012-codex-gets-the-guidance-as-user-instructions.md#addendum--trust-and-daemon-evidence-boundaries-2026-10-04)
 for what was observed and what remains open.
 
+**Codex does not get the plugin's reply rules.** The rules about replies to the
+owner are printed at session start by a Claude Code hook in the
+`adam-anything-anywhere` plugin
+([adam-agentskills ADR 0023](https://github.com/Adam-S-Daniel/adam-agentskills/blob/main/docs/decisions/0023-deliver-the-fleet-guidance-from-a-plugin-hook-that-fetches-it.md)),
+which Codex does not run. Codex, local or Cloud, has those rules only while
+`base.md` carries its own copy, which
+[#890](https://github.com/Adam-S-Daniel/_agent-guidance/pull/890) removes. This
+is accepted: Codex support is best effort.
+
 ## Local Codex
 
 The owner's guidance reaches `~/.codex/AGENTS.md` (Codex's global user
