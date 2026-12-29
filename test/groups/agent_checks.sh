@@ -216,6 +216,7 @@ test_agent_checks_privacy() {
     for tool in bash git grep sed tr cat head tail date mkdir dirname sha256sum env id hostname uname mktemp rm sort wc cut awk basename; do
         [[ -x "$(command -v "$tool")" ]] && ln -sf "$(command -v "$tool")" "$nopy/$tool"
     done
+    usable_rm_in "$nopy"
     ac_priv_run refs/heads/feat-example-secret-word PATH="$nopy" AGENT_CHECKS_LOCAL_USER= AGENT_CHECKS_LOCAL_HOST= PRIVACY_DENYLIST_FILE="$base/denylist.txt"
     if [[ $rc -eq 0 && "$err" == *"python3"* && "$err" != *ecret* ]]; then
         pass "agent-checks privacy: without python3 the denylist is skipped with a warning"
@@ -490,6 +491,7 @@ test_agent_checks_privacy_ci() {
     for tool in bash git grep sed tr cat head tail date mkdir dirname sha256sum env id hostname uname mktemp rm sort wc cut awk basename; do
         [[ -x "$(command -v "$tool")" ]] && ln -sf "$(command -v "$tool")" "$nopy/$tool"
     done
+    usable_rm_in "$nopy"
     ac_pci_run "$base_sha" "$hit_sha" PATH="$nopy" PRIVACY_DENYLIST="$denylist" AGENT_CHECKS_PRIVACY_CI=warn
     [[ $rc -eq 0 && "$err" == *"::warning title=privacy::"* && "$err" == *python3* ]] && pass "agent-checks privacy ci: warn mode without python3 warns and passes" \
         || fail "agent-checks privacy ci: warn mode without python3 warns and passes — exit $rc: $err"

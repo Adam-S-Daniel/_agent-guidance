@@ -1,3 +1,4 @@
+import ctypes
 import hashlib
 import os
 import pwd
@@ -11,6 +12,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 HOOK = REPO_ROOT / ".claude" / "hooks" / "fleet-memory.sh"
 BEGIN = "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->"
 END = "<!-- END FLEET GUIDANCE -->"
+# From linux/prctl.h and linux/capability.h.
+PR_CAPBSET_DROP = 24
+CAP_DAC_OVERRIDE = 1
+CAP_DAC_READ_SEARCH = 2
 
 
 class CodexCloudDeliveryTests(unittest.TestCase):
@@ -35,14 +40,25 @@ class CodexCloudDeliveryTests(unittest.TestCase):
         if os.geteuid() != 0:
             return None
         nobody = pwd.getpwnam("nobody")
+        libc = ctypes.CDLL(None, use_errno=True)
         self.root.chmod(0o755)
         self.payload.chmod(0o644)
         for directory in readable_dirs:
             directory.chmod(0o755)
 
         def demote():
-            os.setgid(nobody.pw_gid)
-            os.setuid(nobody.pw_uid)
+            try:
+                os.setgid(nobody.pw_gid)
+                os.setuid(nobody.pw_uid)
+            except OSError:
+                # In a user namespace that maps only root (`unshare --user
+                # --map-current-user`, how a session isolates this suite) there
+                # is no nobody to become. Take away root's right to ignore file
+                # modes instead: the exec that follows gets no capability that
+                # is missing from the bounding set.
+                for capability in (CAP_DAC_OVERRIDE, CAP_DAC_READ_SEARCH):
+                    if libc.prctl(PR_CAPBSET_DROP, capability, 0, 0, 0) != 0:
+                        raise OSError(ctypes.get_errno(), "prctl(PR_CAPBSET_DROP)") from None
 
         return demote
 
