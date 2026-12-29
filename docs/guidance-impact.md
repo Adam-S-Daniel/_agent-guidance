@@ -57,6 +57,12 @@ no backfill is planned; the file adds the fields git does not capture.
 - Outcome: pending
 
 ## 2026-12-29 — working-in-these-repos — edit
+- Motivation: issue 708 (memory promotion, trimmed by the owner on 2026-12-09): three rules kept in one project's memory apply in every repo
+- Change: removing unused code, config and docs counts as much as closing a gap; a count that a report or model depends on comes from a re-runnable script; text to paste goes inline in a code block, not only as an attached file
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0; fixture evals/guidance/working-in-these-repos/ re-runs on the new text
+- Outcome: pending
+
+## 2026-12-29 — working-in-these-repos — edit
 - Motivation: Adam (2026-12-29): when local tests fail without changes, an issue must be opened and labeled for an agent to fix. A fleet worker run had only mentioned six such failures in its text
 - Change: new bullet with that rule; the AST bullet lost an example and its template-literal aside, no rule change, to stay under base.md's 26,624-byte cap
 - Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0; fixture evals/guidance/working-in-these-repos/ re-runs on the new text

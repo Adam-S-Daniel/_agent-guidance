@@ -27,6 +27,7 @@ read `base.md`, but neither report nor repair the skip.
   that session.
 - Fix what was asked: no speculative features, premature abstractions or
   unused helpers. Prefer editing an existing file over creating one.
+  Removing unused code, config and docs counts as much as closing a gap.
 - A public interface change updates its tests; new behavior gets a test, a
   bug fix a regression test. Run the suite before calling a task complete;
   say what you ran.
@@ -37,14 +38,16 @@ read `base.md`, but neither report nor repair the skip.
   commits included: behavior, color, -ize.
 - Tests are deterministic: no sleeps, network or wall-clock time.
 - **Keep full numeric precision until the final output:** round or truncate
-  only at the display or write.
+  only at the display or write. A count that a report or model depends on
+  comes from a script that can be re-run, never from a count made by hand.
 - **A lint or check that reasons about code SHAPE** (which functions exist,
   nesting, a call's arguments) **parses an AST, never a regex or line
   scan**: `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a
   lexical token.
 - Writing that goes out under Adam's name: invoke the
   `adam-writing-style` skill.
-- Text to paste: give all of it, never edits.
+- Text to paste: give all of it, never edits, inline in a code block in the
+  reply, not only as an attached file.
 
 ## Security
 
