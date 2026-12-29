@@ -234,6 +234,25 @@ test_bump_sweep_lost_skill_key() {
         "stale foreign draft: still a failure"
     [[ $BUMP_EXIT -ne 0 ]] && pass "stale foreign draft: the run exits non-zero" || fail "stale foreign draft: the run exits non-zero"
 
+    # ── A STALE held draft whose review has since landed (#880): marked
+    # ready in this run, so the branch it occupies is not yet a failure.
+    rm -rf "$TEST_DIR/bare-lost" "$TEST_DIR/lost-pr-dir"
+    make_lost_key_sweep_repo repo-lost-j 310 true
+    make_lost_key_branch_stale repo-lost-j generated_from_older_state
+    write_lost_key_pulls "$pulls" $'Adversarial-review: pass https://example.com/runs/1\n'
+    log="$TEST_DIR/sweep-lost-stale-ready.txt"
+    stale_before=$(git -C "$TEST_DIR/bare-lost/bumporg_repo-lost-j" rev-parse refs/heads/skills-lock-bump/update)
+    run_lost_key_sweep "$log" "$pulls"
+    assert_contains "$log" "bumporg/repo-lost-j#310: marked ready" "stale readied draft: marked ready"
+    assert_contains "$log" "holds the draft this run just marked ready" "stale readied draft: says why it waits"
+    assert_not_contains "$log" "ERROR:" "stale readied draft: nothing is reported as an error"
+    [[ $BUMP_EXIT -eq 0 ]] && pass "stale readied draft: the run exits 0" || fail "stale readied draft: the run exits 0 (got $BUMP_EXIT)"
+    if [[ "$(git -C "$TEST_DIR/bare-lost/bumporg_repo-lost-j" rev-parse refs/heads/skills-lock-bump/update)" == "$stale_before" ]]; then
+        pass "stale readied draft: the branch was not force-pushed"
+    else
+        fail "stale readied draft: the branch was not force-pushed"
+    fi
+
     rm -rf "$TEST_DIR/bare-lost" "$TEST_DIR/lost-pr-dir" "$pulls"
 }
 
