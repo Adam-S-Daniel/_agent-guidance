@@ -81,6 +81,11 @@ export AGENT_CHECKS_LINT=off
 # points it at a stub of its own.
 export AGENT_CHECKS_ZIZMOR="$TEST_DIR/no-zizmor"
 
+# A slim cloud environment sets this to opt out of the full guidance, which
+# would make every hook run under test skip the install it is asserting. The
+# tests of the opt-out set it themselves.
+unset FLEET_GUIDANCE_SKIP
+
 # A stamp exported in the developer's shell would otherwise skew the older
 # fleet-memory tests that never set it.
 unset FLEET_GUIDANCE_PAYLOAD_STAMP
@@ -6131,6 +6136,7 @@ GROUP_runner=(
     test_runner_zero_counts
     test_runner_group_selection
     test_usable_rm_in
+    test_runner_yq_preflight
     test_ci_scope
 )
 
@@ -6474,6 +6480,20 @@ select_groups() {
     TEST_GROUPS=("${picked[@]}")
 }
 
+# require_go_yq — the sync, drift, bump and sweep groups run scripts that need
+# mikefarah's Go yq. Cloud images ship a Python program of the same name, and
+# with it those groups report hundreds of failures that say nothing about the
+# code. A full run stops here with the cause; a narrowed run may not need yq,
+# so it only warns. The probe asks the question the scripts ask, because the
+# Python yq answers --version happily.
+require_go_yq() {
+    [[ "$(printf 'a: 1\n' | yq -o=json -I0 '.' 2>/dev/null)" == '{"a":1}' ]] && return 0
+    local pin
+    pin=$(sed -n 's/^ *YQ_VERSION: *//p' "$REPO_ROOT/.github/workflows/ci.yml" 2>/dev/null | head -1)
+    echo "run-tests.sh: the yq on PATH ($(command -v yq || echo none)) is not mikefarah's yq v4, which the sync, drift, bump and sweep groups need. Install it and put its folder first on PATH: go install github.com/mikefarah/yq/v4@${pin:-<the version ci.yml pins>}" >&2
+    [[ -n "${TEST_GROUP:-}${TEST_GROUPS_ONLY:-}" ]] || exit 2
+}
+
 check_group_coverage
 
 if [[ "${1:-}" == --list-groups ]]; then
@@ -6481,6 +6501,8 @@ if [[ "${1:-}" == --list-groups ]]; then
     printf '%s\n' "${TEST_GROUPS[@]}"
     exit 0
 fi
+
+[[ -n "${TEST_GROUP:-}" ]] || require_go_yq
 
 if [[ -n "${TEST_GROUP:-}" ]]; then
     if [[ " ${TEST_GROUPS[*]} " != *" $TEST_GROUP "* ]]; then

@@ -129,8 +129,8 @@ fails.
 
 **Running the suite outside CI needs mikefarah `yq` v4 first on `PATH`**, at
 the `YQ_VERSION` `ci.yml` pins. Cloud images ship the Python `yq` at
-`/usr/bin/yq`, and with it several hundred sync and drift tests fail
-spuriously; check with `yq --version` (mikefarah's names its GitHub URL).
+`/usr/bin/yq`, so a full run there stops at once and prints the `go install`
+command that fixes it.
 
 **Each `suite` shard starts with a scope step** (`scripts/ci-scope.sh`), and
 every later step waits on its `run` output, so a shard a change does not need
