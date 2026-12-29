@@ -55,3 +55,21 @@ a person is not exempt.
   fails, the check fails closed, and a re-run fixes it.
 - A change to the script reaches `adam-agentskills` and the private
   registry only when their pinned `_agent-guidance` commit is bumped.
+
+## Addendum, 2026-12-29: an edit the owner ordered
+
+The gate had no honest way through for an edit to a guidance section that the
+owner decided on and that fixes no error, such as removing "Pinning GitHub
+Actions" ([#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713)).
+The four classes would have had to call his decision an error. The owner chose
+(2026-12-29) to add a second line:
+
+`Owner decision: <section id> — <link to the decision>`
+
+- It covers guidance sections only, one line per section. The link must be on
+  github.com or claude.ai.
+- Only `ci` mode reads it. The fleet worker's `pr` mode still refuses, so no
+  routine merges an edit on this line by itself.
+- It is self-declared, like the correctness marker: a record a reader can
+  follow, not proof.
+- The edit still restarts the section's evidence.

@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The agent_checks_tools group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_agent_checks_tools array in run-tests.sh.
 
 # gha-template-injection: the runner hands changed workflow and action files to
@@ -129,6 +128,7 @@ test_agent_checks_lint() {
     for c in git awk sed grep tr head tail mktemp cat cut sort uname dirname basename id hostname date mv rm mkdir cp chmod wc find tar sha256sum ls ln node bash env xargs gzip; do
         [[ -x "$corebin/$c" ]] || ln -s "$(command -v "$c")" "$corebin/$c" 2> /dev/null || true
     done
+    usable_rm_in "$corebin"
     cat > "$bindir/stub-lib" <<'STUB'
 # files <args...> — the arguments after `--`
 stub_files() { local a seen=false; for a in "$@"; do $seen && printf '%s\n' "$a"; [ "$a" = -- ] && seen=true; done; }
@@ -801,6 +801,7 @@ test_agent_checks_dated_phrasing() {
         done
     done
     IFS=$IFS_SAVE
+    usable_rm_in "$nonode"
     rc=0; PATH="$nonode" run_dated "$tmpl/agent-checks" "$out-nonode" tree || rc=$?
     n=$(grep -c '' "$out-nonode.err" || true)
     if [[ $rc -eq 0 && "$n" == 1 ]] && grep -qF 'agent-checks (warning): dated-phrasing skipped: node is not on PATH' "$out-nonode.err"; then

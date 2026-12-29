@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The article_watch group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_article_watch array in run-tests.sh.
 
 # Codex's generated records are audited after generation; all memory, sidecar,

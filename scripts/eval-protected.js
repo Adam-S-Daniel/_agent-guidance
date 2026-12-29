@@ -48,13 +48,13 @@
  *         adam-agentskills-private).
  *       Adam-S-Daniel/_agent-guidance: agents-md/sections/<x>.md is the
  *         coverage row whose `file` is that path; agents-md/base.md is mapped
- *         by hunk: every added line, and every removed line (at its new-side
- *         position), is attributed to the enclosing `## ` heading of the HEAD
- *         copy (--base-md, required when base.md changed), found from
- *         markdown-it's token stream, never a regex over lines. A removal also
- *         counts the line before it, so a deletion at the very end of a
- *         section is not credited to the next one. A heading with no coverage
- *         row is reported under `unmapped` and refuses.
+ *         by section: the patch is undone on the HEAD copy (--base-md, required
+ *         when base.md changed) to rebuild the old text, and a section is
+ *         touched when its extent differs between the two. Headings come from
+ *         markdown-it's token stream, never a regex over lines. A section the
+ *         PR removes or renames has no coverage row left, so the explorer names
+ *         it by its old heading. A heading neither one knows is reported under
+ *         `unmapped` and refuses.
  *       Any other repo or path maps to nothing.
  *     A changed file under a subject path whose `patch` is missing (too large
  *     or binary) refuses: the edit cannot be inspected.
@@ -77,7 +77,13 @@
  *     from a "User" is not exempt.
  *   ci --repo <owner/name> --pr-json <pr.json> --files <files.json> \
  *      (--explorer <file> | --no-evidence) [--base-md <path>] [--coverage <path>]
- *     The `pr` decision for GitHub Actions. On refusal (exit 2) it also writes
+ *     The `pr` decision for GitHub Actions, with one more accepted line, for
+ *     guidance sections only: an edit the owner ordered that is not an error
+ *     fix (ADR 0034, addendum of 2026-12-29),
+ *       Owner decision: <section id> — <https link to the decision>
+ *     where the link is on github.com or claude.ai and ends the line. The
+ *     `pr` mode ignores it, so no routine merges on it by itself. The sections
+ *     it covered are listed under "owner_decided". On refusal (exit 2) it also writes
  *     one `::error title=eval-protected::<reason>` annotation per reason to
  *     stderr, plus one line saying how to fix it. Reasons hold only subject
  *     names and section ids, never file contents. JSON still goes to stdout.
@@ -110,6 +116,8 @@ const CLASSES = ["wrong-command", "broken-path", "contradiction", "safety-gap"];
 const MARKER_LINE = new RegExp(
   `^\\s*Correctness fix: (\\S+) (?:—|--|-) (${CLASSES.join("|")}): \\S`,
 );
+
+const OWNER_LINE = /^\s*Owner decision: (\S+) (?:—|--|-) https:\/\/(?:github\.com|claude\.ai)\/\S+\s*$/;
 
 function isObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -181,50 +189,61 @@ function h2Headings(md) {
   return out;
 }
 
-// patchLines(patch) — the new-side line numbers a patch touches: each added
-// line's own number, and for each removed line the new-side number at that
-// point plus the one before it (see header).
-function patchLines(patch) {
-  const lines = [];
-  let newLine = 0;
-  let inHunk = false;
+// baseLines(patch, headMd) — the file's lines before the patch, rebuilt by
+// undoing each hunk on the head copy: added lines dropped, removed lines put
+// back. Hunks are applied last to first, so earlier line numbers stay true.
+// Throws when the head copy is not the one the patch was made against: the
+// rebuilt text would be wrong, and a wrong guess could miss a section.
+function baseLines(patch, headMd) {
+  const lines = String(headMd).split("\n");
+  const hunks = [];
+  let cur;
   for (const l of String(patch).split("\n")) {
-    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (h) {
-      newLine = Number(h[1]);
-      inHunk = true;
-      continue;
+      // A hunk with no new-side lines (`+N,0`) sits after line N.
+      cur = { at: h[2] === "0" ? Number(h[1]) : Number(h[1]) - 1, body: [] };
+      hunks.push(cur);
+    } else if (cur && (l[0] === "+" || l[0] === "-" || l[0] === " ")) {
+      cur.body.push(l);
     }
-    if (!inHunk || l === "") continue;
-    const c = l[0];
-    if (c === "+") {
-      lines.push(newLine);
-      newLine++;
-    } else if (c === "-") {
-      lines.push(newLine);
-      if (newLine > 1) lines.push(newLine - 1);
-    } else if (c === " ") {
-      newLine++;
+  }
+  for (const { at, body } of hunks.reverse()) {
+    let i = at;
+    for (const l of body) {
+      need(l[0] === "-" || lines[i] === l.slice(1), "--base-md does not match the patch");
+      if (l[0] === "+") lines.splice(i, 1);
+      else if (l[0] === "-") lines.splice(i++, 0, l.slice(1));
+      else i++;
     }
   }
   return lines;
 }
 
-// sectionsForPatch(patch, baseMd) — {headings: [text], preamble: bool}: the
-// `## ` headings enclosing the touched lines. Lines before the first heading
-// map to nothing.
-function sectionsForPatch(patch, baseMd) {
-  const heads = h2Headings(baseMd);
-  const found = new Set();
-  for (const ln of patchLines(patch)) {
-    let enclosing;
-    for (const h of heads) {
-      if (h.line <= ln) enclosing = h;
-      else break;
-    }
-    if (enclosing) found.add(enclosing.text);
-  }
-  return [...found];
+// sectionTexts(lines) — Map of `## ` heading text to its extent: the heading
+// line through the line before the next one. Lines before the first heading
+// are left out. This is the text the evals digest, so it decides what an edit
+// restarts.
+function sectionTexts(lines) {
+  const heads = h2Headings(lines.join("\n"));
+  const out = new Map();
+  heads.forEach((h, i) => {
+    const end = i + 1 < heads.length ? heads[i + 1].line - 1 : lines.length;
+    const text = lines.slice(h.line - 1, end).join("\n");
+    out.set(h.text, out.has(h.text) ? `${out.get(h.text)}\n${text}` : text);
+  });
+  return out;
+}
+
+// sectionsForPatch(patch, headMd) — {changed, removed}: the headings at head
+// whose extent the patch changed or added, and the headings it took away.
+function sectionsForPatch(patch, headMd) {
+  const before = sectionTexts(baseLines(patch, headMd));
+  const after = sectionTexts(String(headMd).split("\n"));
+  return {
+    changed: [...after.keys()].filter((h) => before.get(h) !== after.get(h)),
+    removed: [...before.keys()].filter((h) => !after.has(h)),
+  };
 }
 
 function parseCoverage(raw) {
@@ -253,16 +272,26 @@ function markerSubjects(body) {
   return out;
 }
 
+// ownerDecisions(body) — section ids named on an `Owner decision:` line.
+function ownerDecisions(body) {
+  const out = new Set();
+  for (const line of String(body || "").split(/\r?\n/)) {
+    const m = OWNER_LINE.exec(line);
+    if (m) out.add(m[1]);
+  }
+  return out;
+}
+
 // laneExemption(headRef, authorType) — the matching lane prefix, or undefined.
 function laneExemption(headRef, authorType) {
   if (authorType !== "Bot" || typeof headRef !== "string") return undefined;
   return LANE_PREFIXES.find((p) => headRef.startsWith(p));
 }
 
-// decidePr({explorer, repo, files, body, baseMd, coverage, headRef, authorType})
+// decidePr({explorer, repo, files, body, baseMd, coverage, headRef, authorType, allowOwner})
 // — the `pr` result. `explorer` is an object, or a function returning one that
 // is called only when a subject path is touched.
-function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, authorType }) {
+function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, authorType, allowOwner }) {
   if (typeof explorer !== "function") validateExplorer(explorer);
   const repoInfo = Object.hasOwn(REPOS, repo) ? REPOS[repo] : undefined;
   let subjectPath = false;
@@ -273,6 +302,7 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
   const reasons = [];
   const touched = new Set(); // "skill:<name>" / "section:<id>"
   const unmapped = new Set();
+  const removedHeadings = new Set(); // resolved once the explorer is loaded
 
   const noPatch = (name) => reasons.push(`file ${name} has no patch (too large or binary): cannot inspect the edit`);
 
@@ -298,7 +328,9 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
           }
           if (!hasPatch) continue;
           if (typeof baseMd !== "string") throw new Error("bad input: --base-md is required when agents-md/base.md changed");
-          for (const text of sectionsForPatch(f.patch, baseMd)) {
+          const sections = sectionsForPatch(f.patch, baseMd);
+          for (const text of sections.removed) removedHeadings.add(text);
+          for (const text of sections.changed) {
             const row = rows.find((r) => r.file === BASE_MD && r.heading === text);
             if (row) touched.add(`section:${row.id}`);
             else unmapped.add(text);
@@ -321,12 +353,21 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
     explorer = explorer();
     validateExplorer(explorer);
   }
+  // A removed or renamed section has no manifest row at head, so its id comes
+  // from the explorer, which still lists it by its old heading.
+  for (const text of removedHeadings) {
+    const entry = explorer.guidance.sections.find((s) => s.heading === text);
+    if (entry) touched.add(`section:${entry.id}`);
+    else unmapped.add(text);
+  }
   const registry = repoInfo.kind === "skills" ? repoInfo.registry : undefined;
   const skillIndex = new Map(
     explorer.skills.filter((s) => s.registry === registry).map((s) => [s.name, s]),
   );
   const sectionIndex = new Map(explorer.guidance.sections.map((s) => [s.id, s]));
   const marked = markerSubjects(body);
+  const ordered = allowOwner ? ownerDecisions(body) : new Set();
+  const ownerDecided = [];
 
   const prot = [];
   const unmarked = [];
@@ -335,7 +376,10 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
     const entry = kind === "skill" ? skillIndex.get(id) : sectionIndex.get(id);
     if (!entry || !isProtected(entry)) continue;
     prot.push(id);
-    if (!marked.has(id)) {
+    if (marked.has(id)) continue;
+    if (kind === "section" && ordered.has(id)) {
+      ownerDecided.push(id);
+    } else {
       unmarked.push(id);
       reasons.push(
         `${kind} ${id} is eval-protected: edit needs a body line "Correctness fix: ${id} — <${CLASSES.join("|")}>: <text>"`,
@@ -357,6 +401,7 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
     reasons,
   };
   if (exempt !== undefined) result.exempt = exempt;
+  if (ownerDecided.length) result.owner_decided = ownerDecided;
   return result;
 }
 
@@ -437,7 +482,7 @@ function annotations(result) {
   const lines = result.reasons.map((r) => `::error title=eval-protected::${r.replace(/[\r\n]+/g, " ")}`);
   lines.push(
     "eval-protected: for a real error, add a PR body line `Correctness fix: <subject> — <class>: <what was wrong>` " +
-      `(class: ${CLASSES.join(", ")}) and re-run this check; wording changes to a protected subject go through skills-evals' eval-backed improve lane instead.`,
+      `(class: ${CLASSES.join(", ")}) and re-run this check; for a guidance edit the owner ordered, add \`Owner decision: <section id> — <link to the decision>\`; other wording changes to a protected subject go through skills-evals' eval-backed improve lane instead.`,
   );
   return lines.join("\n") + "\n";
 }
@@ -464,6 +509,7 @@ function main(argv) {
       baseMd: args.baseMd === undefined ? undefined : readText("--base-md", args.baseMd),
       coverage: parseCoverage(readText("--coverage", args.coverage || DEFAULT_COVERAGE)),
       headRef: args.headRef !== undefined ? args.headRef : isObject(pr.head) ? pr.head.ref : undefined,
+      allowOwner: args.cmd === "ci",
       authorType: args.authorType !== undefined ? args.authorType : isObject(pr.user) ? pr.user.type : undefined,
     });
     process.stdout.write(JSON.stringify(result) + "\n");
@@ -484,7 +530,7 @@ module.exports = {
   isProtected,
   listProtected,
   h2Headings,
-  patchLines,
+  baseLines,
   sectionsForPatch,
   parseCoverage,
   markerSubjects,

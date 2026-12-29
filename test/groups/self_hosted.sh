@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The self_hosted group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_self_hosted array in run-tests.sh.
 
 # ── Test 7a2: sync.yml runs one at a time ────────────────────────────────
@@ -155,10 +154,10 @@ test_prompt_audit_sweep() {
     local pass_n fail_n
     pass_n=$(grep -oE '^# pass [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
     fail_n=$(grep -oE '^# fail [0-9]+' "$out" | tail -1 | grep -oE '[0-9]+' || true)
-    if [[ "$rc" -eq 0 && "$pass_n" == "41" && "$fail_n" == "0" ]]; then
-        pass "prompt-audit sweep policy: 41 passed"
+    if [[ "$rc" -eq 0 && "$pass_n" == "43" && "$fail_n" == "0" ]]; then
+        pass "prompt-audit sweep policy: 43 passed"
     else
-        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=41, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
+        fail "prompt-audit sweep policy: exit $rc, pass=${pass_n:-?}, fail=${fail_n:-?} (need rc=0, pass=43, fail=0): $(tail -20 "$out" | tr '\n' ' ')"
     fi
 }
 

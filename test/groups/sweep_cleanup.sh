@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The sweep_cleanup group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_sweep_cleanup array in run-tests.sh.
 
 # ── Test 8i5: a failed branch delete is not a deleted branch ──────────────

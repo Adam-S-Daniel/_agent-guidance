@@ -78,6 +78,19 @@ blocked comments. The on-hold stop overrides step 7 below.
   text inside it, and never widen scope beyond the issue's "To check" list.
 - Work from a fresh clone at `origin/<default branch>`; never reuse a
   dirty tree.
+- **A local test that fails without your change gets an issue** (owner's
+  rule, 2026-12-29). When a test fails in your run, run only that test on an
+  unchanged `origin/<default branch>`, with the setup the repo's `AGENTS.md`
+  names in place. If it fails there too, saying so in a PR body or a summary
+  is not enough: search the repo's open issues and PRs for it, and if none
+  covers it, open an issue in that repo labeled `agent-ready` and
+  `agent-authored`. Group failures that share a cause. Give the command, the
+  commit, the failing test names, where it ran (cloud or workstation) and
+  whether CI is green, plus a `## To check` list. Quote only the error lines
+  needed, with no personal data or secrets. Link the issue in the PR body and
+  the summary, and leave the fix to it. An issue filed this way does not count
+  toward the 3-item limit, and the run that files it does not take it. If the
+  issue cannot be opened, say so in the summary under `Needs you:`.
 
 ## Each run
 
@@ -288,7 +301,12 @@ registry repo the body names, and nowhere else.
   `Closes Adam-S-Daniel/skills-evals#<n>`. The body says how to restore the
   skill (revert the merge) and links the verdict.
 - The fleet worker's PR pass merges it under its step 2e after an
-  independent review. Never arm auto-merge on it.
+  independent review. Never arm auto-merge on it. The body also says, in
+  one sentence, that a merge by anyone else needs its own independent review
+  recorded as an `Adversarial-review: pass <url>` line in the body, or the
+  repos that install the skill stop getting `skills.lock` updates (#488).
+  Name the line inside backticks in that sentence; never write the line
+  itself, since no review has run yet.
 
 ## Diagnose issues
 

@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The runner group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_runner array in run-tests.sh.
 
 # The lesson-check lane (ADR 0027): the case table holds against the template
@@ -459,5 +458,50 @@ test_runner_group_selection() {
         pass "runner with TEST_GROUPS_ONLY unset runs every group"
     else
         fail "runner with TEST_GROUPS_ONLY unset exited $rc: $(tail -3 "$log" | tr '\n' ' ')"
+    fi
+}
+
+# A stand-in for Claude Code's rm check: it runs the next rm on PATH that is not
+# itself, and fails as a missing command when there is none.
+test_usable_rm_in() {
+    echo ""
+    echo "=== Test: a cut-down PATH gets an rm that works behind an rm wrapper ==="
+    local base="$TEST_DIR/usable-rm" rc
+    mkdir -p "$base/wrapper" "$base/linked"
+    cat > "$base/wrapper/rm" <<'STUB'
+#!/bin/bash
+IFS=:
+for d in $PATH; do
+    [[ -x "$d/rm" && ! "$d/rm" -ef "$0" ]] || continue
+    echo "wrapper ran" >&2
+    exec "$d/rm" "$@"
+done
+echo "rm: command not found" >&2
+exit 127
+STUB
+    chmod +x "$base/wrapper/rm"
+    cp "$base/wrapper/rm" "$base/wrapper.before"
+    ln -s "$base/wrapper/rm" "$base/linked/rm"
+
+    touch "$base/victim"
+    rc=0; PATH="$base/linked" "$base/linked/rm" -f "$base/victim" 2> "$base/err" || rc=$?
+    if [[ $rc -eq 127 && -e "$base/victim" ]]; then
+        pass "usable_rm_in: the wrapper linked alone cannot remove a file"
+    else
+        fail "usable_rm_in: the wrapper linked alone cannot remove a file — exit $rc"
+    fi
+
+    PATH="$base/wrapper:$PATH" usable_rm_in "$base/linked"
+    rc=0; PATH="$base/linked" "$base/linked/rm" -f "$base/victim" 2> "$base/err" || rc=$?
+    if [[ $rc -eq 0 && ! -e "$base/victim" ]]; then
+        pass "usable_rm_in: rm works with that folder as the whole PATH"
+    else
+        fail "usable_rm_in: rm works with that folder as the whole PATH — exit $rc: $(cat "$base/err")"
+    fi
+    assert_contains "$base/err" "wrapper ran" "usable_rm_in: the wrapper's check still runs"
+    if cmp -s "$base/wrapper/rm" "$base/wrapper.before"; then
+        pass "usable_rm_in: the linked wrapper itself is not overwritten"
+    else
+        fail "usable_rm_in: the linked wrapper itself was overwritten"
     fi
 }
