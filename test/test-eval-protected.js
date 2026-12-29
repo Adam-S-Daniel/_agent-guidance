@@ -371,6 +371,37 @@ test("base.md: a removed section nothing knows is unmapped and refuses", () => {
   assert.deepEqual(r.unmapped, ["Unknown section"]);
 });
 
+// ── owner decisions ────────────────────────────────────────────────────────
+
+const DECISION = "https://github.com/example-owner/example-repo/issues/1";
+
+test("owner decision: a linked line passes a protected section, in ci only", () => {
+  const args = { repo: GUIDANCE, files: [baseFile(PATCH_ALPHA)], body: `x\n\nOwner decision: alpha — ${DECISION}\n` };
+  const r = run({ ...args, allowOwner: true });
+  assert.equal(r.merge, true);
+  assert.deepEqual(r.protected, ["alpha"]);
+  assert.deepEqual(r.owner_decided, ["alpha"]);
+  assert.equal(run(args).merge, false, "pr mode ignores the line");
+});
+
+test("owner decision: another section, no link, a foreign link or trailing text does not pass", () => {
+  for (const line of [
+    `Owner decision: beta — ${DECISION}`,
+    "Owner decision: alpha — he said so",
+    "Owner decision: alpha — https://example.com/decision",
+    "Owner decision: alpha — https://github.com.example.com/x",
+    `Owner decision: alpha — ${DECISION} and more`,
+  ]) {
+    const r = run({ repo: GUIDANCE, files: [baseFile(PATCH_ALPHA)], body: line, allowOwner: true });
+    assert.equal(r.merge, false, line);
+  }
+});
+
+test("owner decision: does not pass a skill edit", () => {
+  const r = run({ files: [skillFile("example-runs", "SKILL.md")], body: `Owner decision: example-runs — ${DECISION}`, allowOwner: true });
+  assert.equal(r.merge, false);
+});
+
 test("base.md: a missing patch refuses", () => {
   const r = run({ repo: GUIDANCE, files: [{ filename: "agents-md/base.md", status: "modified" }] });
   assert.equal(r.merge, false);
@@ -656,6 +687,16 @@ test("cli pr: --no-evidence with --explorer exits 1", () => {
     assert.equal(r.code, 1);
     assert.match(r.err, /mutually exclusive/);
     assert.equal(cli(["list", "--no-evidence"]).code, 1);
+  });
+});
+
+test("cli: ci accepts an owner-decision line and pr does not", () => {
+  withTmp((dir) => {
+    const files = writeJson(dir, "files.json", [baseFile(PATCH_ALPHA)]);
+    const pr = writeJson(dir, "pr.json", { body: `Owner decision: alpha — ${DECISION}` });
+    const rest = ["--repo", GUIDANCE, "--files", files, "--base-md", BASE_MD_PATH, "--coverage", COVERAGE_PATH, "--explorer", EXPLORER_PATH];
+    assert.equal(cli(["ci", "--pr-json", pr, ...rest]).code, 0);
+    assert.equal(cli(["pr", "--body", pr, ...rest]).code, 2);
   });
 });
 

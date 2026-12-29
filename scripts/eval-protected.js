@@ -77,7 +77,13 @@
  *     from a "User" is not exempt.
  *   ci --repo <owner/name> --pr-json <pr.json> --files <files.json> \
  *      (--explorer <file> | --no-evidence) [--base-md <path>] [--coverage <path>]
- *     The `pr` decision for GitHub Actions. On refusal (exit 2) it also writes
+ *     The `pr` decision for GitHub Actions, with one more accepted line, for
+ *     guidance sections only: an edit the owner ordered that is not an error
+ *     fix (ADR 0034, addendum of 2026-12-29),
+ *       Owner decision: <section id> — <https link to the decision>
+ *     where the link is on github.com or claude.ai and ends the line. The
+ *     `pr` mode ignores it, so no routine merges on it by itself. The sections
+ *     it covered are listed under "owner_decided". On refusal (exit 2) it also writes
  *     one `::error title=eval-protected::<reason>` annotation per reason to
  *     stderr, plus one line saying how to fix it. Reasons hold only subject
  *     names and section ids, never file contents. JSON still goes to stdout.
@@ -110,6 +116,8 @@ const CLASSES = ["wrong-command", "broken-path", "contradiction", "safety-gap"];
 const MARKER_LINE = new RegExp(
   `^\\s*Correctness fix: (\\S+) (?:—|--|-) (${CLASSES.join("|")}): \\S`,
 );
+
+const OWNER_LINE = /^\s*Owner decision: (\S+) (?:—|--|-) https:\/\/(?:github\.com|claude\.ai)\/\S+\s*$/;
 
 function isObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -264,16 +272,26 @@ function markerSubjects(body) {
   return out;
 }
 
+// ownerDecisions(body) — section ids named on an `Owner decision:` line.
+function ownerDecisions(body) {
+  const out = new Set();
+  for (const line of String(body || "").split(/\r?\n/)) {
+    const m = OWNER_LINE.exec(line);
+    if (m) out.add(m[1]);
+  }
+  return out;
+}
+
 // laneExemption(headRef, authorType) — the matching lane prefix, or undefined.
 function laneExemption(headRef, authorType) {
   if (authorType !== "Bot" || typeof headRef !== "string") return undefined;
   return LANE_PREFIXES.find((p) => headRef.startsWith(p));
 }
 
-// decidePr({explorer, repo, files, body, baseMd, coverage, headRef, authorType})
+// decidePr({explorer, repo, files, body, baseMd, coverage, headRef, authorType, allowOwner})
 // — the `pr` result. `explorer` is an object, or a function returning one that
 // is called only when a subject path is touched.
-function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, authorType }) {
+function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, authorType, allowOwner }) {
   if (typeof explorer !== "function") validateExplorer(explorer);
   const repoInfo = Object.hasOwn(REPOS, repo) ? REPOS[repo] : undefined;
   let subjectPath = false;
@@ -348,6 +366,8 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
   );
   const sectionIndex = new Map(explorer.guidance.sections.map((s) => [s.id, s]));
   const marked = markerSubjects(body);
+  const ordered = allowOwner ? ownerDecisions(body) : new Set();
+  const ownerDecided = [];
 
   const prot = [];
   const unmarked = [];
@@ -356,7 +376,10 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
     const entry = kind === "skill" ? skillIndex.get(id) : sectionIndex.get(id);
     if (!entry || !isProtected(entry)) continue;
     prot.push(id);
-    if (!marked.has(id)) {
+    if (marked.has(id)) continue;
+    if (kind === "section" && ordered.has(id)) {
+      ownerDecided.push(id);
+    } else {
       unmarked.push(id);
       reasons.push(
         `${kind} ${id} is eval-protected: edit needs a body line "Correctness fix: ${id} — <${CLASSES.join("|")}>: <text>"`,
@@ -378,6 +401,7 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
     reasons,
   };
   if (exempt !== undefined) result.exempt = exempt;
+  if (ownerDecided.length) result.owner_decided = ownerDecided;
   return result;
 }
 
@@ -458,7 +482,7 @@ function annotations(result) {
   const lines = result.reasons.map((r) => `::error title=eval-protected::${r.replace(/[\r\n]+/g, " ")}`);
   lines.push(
     "eval-protected: for a real error, add a PR body line `Correctness fix: <subject> — <class>: <what was wrong>` " +
-      `(class: ${CLASSES.join(", ")}) and re-run this check; wording changes to a protected subject go through skills-evals' eval-backed improve lane instead.`,
+      `(class: ${CLASSES.join(", ")}) and re-run this check; for a guidance edit the owner ordered, add \`Owner decision: <section id> — <link to the decision>\`; other wording changes to a protected subject go through skills-evals' eval-backed improve lane instead.`,
   );
   return lines.join("\n") + "\n";
 }
@@ -485,6 +509,7 @@ function main(argv) {
       baseMd: args.baseMd === undefined ? undefined : readText("--base-md", args.baseMd),
       coverage: parseCoverage(readText("--coverage", args.coverage || DEFAULT_COVERAGE)),
       headRef: args.headRef !== undefined ? args.headRef : isObject(pr.head) ? pr.head.ref : undefined,
+      allowOwner: args.cmd === "ci",
       authorType: args.authorType !== undefined ? args.authorType : isObject(pr.user) ? pr.user.type : undefined,
     });
     process.stdout.write(JSON.stringify(result) + "\n");
