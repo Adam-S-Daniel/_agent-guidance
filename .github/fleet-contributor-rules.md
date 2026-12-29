@@ -44,10 +44,6 @@ read `base.md`, but neither report nor repair the skip.
   nesting, a call's arguments) **parses an AST, never a regex or line
   scan**: `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a
   lexical token.
-- Writing that goes out under Adam's name: invoke the
-  `adam-writing-style` skill.
-- Text to paste: give all of it, never edits, inline in a code block in the
-  reply, not only as an attached file.
 
 ## Security
 

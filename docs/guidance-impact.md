@@ -50,6 +50,18 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-29 — anything-you-name-gets-its-link — remove
+- Motivation: issue 710: the section is about replies to the owner, but `~/.claude/CLAUDE.md` also loads into subagents, whose output only the parent session reads
+- Change: moved, not dropped: the same text now reaches the main session only, from `reply-rules.md` in adam-agentskills' adam-anything-anywhere plugin, printed at session start
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28: PR and issue numbers named without a link were 26% (n=879) in cloud sessions with the section and 34% (n=565) without it, 95% interval of the difference -5 to 22 points; it leans toward keeping the rule and does not prove it (results linked from issue 710)
+- Outcome: pending
+
+## 2026-12-29 — working-in-these-repos — edit
+- Motivation: issue 710, as above
+- Change: the `adam-writing-style` and text-to-paste bullets moved to the same plugin file, wording unchanged
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
 ## 2026-12-29 — pinning-github-actions — remove
 - Motivation: issue 713 (owner decision, 2026-12-09): the how-to moves into a skill in adam-agentskills, which loads only when an action pin is being added, bumped or audited; the release-age step in agent-checks (issue 712) now fails a pull request that pins a third-party release under 7 days old
 - Change: the section, its manifest row and its description are gone; ADR 0024 still holds the decision, and "Dependency updates" still states the 7-day wait

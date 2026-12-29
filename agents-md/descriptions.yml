@@ -9,7 +9,6 @@
 sections:
   working-in-these-repos: Respect the owner's on-hold label, fix only what was asked, test every change, spell in American English, and keep full numeric precision until the output.
   pasted-config-is-a-stub: Keep a routine prompt or setup script pasted into a settings page to a stub that only runs or reads a file in a repo.
-  anything-you-name-gets-its-link: Give a link for everything you hand over, wait on or cite as done, pointing at the page that decides, with a few words saying what it is.
   finding-your-unknowns: Name what you don't know before you start, raise surprises while you work, explain what changed after, and record lasting findings in the repo.
   turn-lessons-into-checks: Turn a mistake or correction that could recur into a hard check (agent-checks), else a skill, else a guidance section, and tag it with a Captures trailer.
   workstation-layout: Keep clones under D:\repos\<owner>\<repo> on Windows and ~/repos/<repo> in WSL.
