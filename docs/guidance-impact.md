@@ -50,6 +50,12 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-29 — working-in-these-repos — edit
+- Motivation: Adam (2026-12-29): when local tests fail without changes, an issue must be opened and labeled for an agent to fix. A fleet worker run had only mentioned six such failures in its text
+- Change: new bullet with that rule; the AST bullet lost an example and its template-literal aside, no rule change, to stay under base.md's 26,624-byte cap
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0; fixture evals/guidance/working-in-these-repos/ re-runs on the new text
+- Outcome: pending
+
 ## 2026-12-28 — automation-vs-branch-protection — edit
 - Motivation: the `workflow-path-audit` skill is being removed (skills-evals issue 1566: its tests showed no measurable difference), and the salient-paths bullet sent agents to it
 - Change: the pointer to the skill is dropped; the rule itself is unchanged

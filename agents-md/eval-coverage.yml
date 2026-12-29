@@ -47,7 +47,7 @@
   audience: contributor
   status: covered
   fixture: evals/guidance/working-in-these-repos/
-  bytes: 1422
+  bytes: 1480
 
 - id: pasted-config-is-a-stub
   heading: Pasted config is a stub
