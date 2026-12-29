@@ -506,3 +506,38 @@ STUB
         fail "usable_rm_in: the linked wrapper itself was overwritten"
     fi
 }
+
+# The function, not the runner: should the refusal regress, a real full run
+# started from inside the suite would run the whole suite again.
+test_runner_yq_preflight() {
+    echo ""
+    echo "=== Test: a full run stops at a yq that is not mikefarah's; a narrowed one warns ==="
+    local base="$TEST_DIR/yq-preflight" rc kind path
+    mkdir -p "$base"
+    setup_yq_stub_dirs
+    for kind in python none; do
+        case "$kind" in
+            python) path="$TEST_DIR/bin-yq-python:$PATH" ;;
+            none) path="$TEST_DIR/bin-noyq" ;;
+        esac
+        rc=0; (unset TEST_GROUP TEST_GROUPS_ONLY; PATH="$path"; require_go_yq) > "$base/$kind.log" 2>&1 || rc=$?
+        if [[ $rc -eq 2 ]]; then
+            pass "runner yq preflight ($kind): a full run exits 2"
+        else
+            fail "runner yq preflight ($kind): a full run exited $rc, expected 2"
+        fi
+        assert_contains "$base/$kind.log" "go install github.com/mikefarah/yq/v4@v" "runner yq preflight ($kind): says how to install the pinned version"
+        rc=0; (unset TEST_GROUP; TEST_GROUPS_ONLY=codex; PATH="$path"; require_go_yq) > "$base/$kind-narrow.log" 2>&1 || rc=$?
+        if [[ $rc -eq 0 ]] && grep -qF "is not mikefarah's yq v4" "$base/$kind-narrow.log"; then
+            pass "runner yq preflight ($kind): a narrowed run warns and goes on"
+        else
+            fail "runner yq preflight ($kind): a narrowed run exited $rc: $(cat "$base/$kind-narrow.log")"
+        fi
+    done
+    rc=0; (unset TEST_GROUP TEST_GROUPS_ONLY; require_go_yq) > "$base/go.log" 2>&1 || rc=$?
+    if [[ $rc -eq 0 && ! -s "$base/go.log" ]]; then
+        pass "runner yq preflight: mikefarah's yq passes in silence"
+    else
+        fail "runner yq preflight: mikefarah's yq exited $rc: $(cat "$base/go.log")"
+    fi
+}

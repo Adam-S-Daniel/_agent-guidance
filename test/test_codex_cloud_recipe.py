@@ -119,6 +119,7 @@ class CodexCloudRecipeTests(unittest.TestCase):
             env = dict(os.environ, PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}",
                        HOME=str(root / "home"), CODEX_HOME=str(root / "codex"),
                        FLEET_GUIDANCE_RECEIPT="0")
+            env.pop("FLEET_GUIDANCE_SKIP", None)  # a slim cloud environment sets it
             result = subprocess.run(
                 ["bash", "-c", block + "\nfleet_guidance_install"],
                 env=env, text=True, capture_output=True, timeout=60)
