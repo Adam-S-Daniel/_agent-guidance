@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 # The runner group's tests, sourced by test/run-tests.sh, which owns the
-# fixtures, helpers and globals they use. Split out of run-tests.sh by
-# scripts/split-run-tests.py (#757 H9); the group's run order is its
+# fixtures, helpers and globals they use. The group's run order is its
 # GROUP_runner array in run-tests.sh.
 
 # The lesson-check lane (ADR 0027): the case table holds against the template
