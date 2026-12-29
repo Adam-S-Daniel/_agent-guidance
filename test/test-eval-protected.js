@@ -12,7 +12,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const { isProtected, decidePr, parseCoverage, h2Headings, patchLines } = require("../scripts/eval-protected.js");
+const { isProtected, decidePr, parseCoverage, h2Headings, baseLines, sectionsForPatch } = require("../scripts/eval-protected.js");
 
 const SCRIPT = path.join(__dirname, "..", "scripts", "eval-protected.js");
 const FIX = path.join(__dirname, "fixtures", "eval-protected");
@@ -26,10 +26,10 @@ const SKILLS = "Adam-S-Daniel/adam-agentskills";
 const GUIDANCE = "Adam-S-Daniel/_agent-guidance";
 
 // base.md line numbers: 3 Alpha heading, 8 Beta, 12 Gamma, 20 Orphan.
-const PATCH_ALPHA = "@@ -4,2 +4,3 @@\n a1\n+a1b\n a2";
-const PATCH_PREAMBLE = "@@ -1,1 +1,2 @@\n+Intro0\n Intro line";
+const PATCH_ALPHA = "@@ -4,2 +4,3 @@\n a1\n+a2\n a3";
+const PATCH_PREAMBLE = "@@ -1,1 +1,2 @@\n+Intro line\n ";
 const PATCH_DELETE_GAMMA = "@@ -12,3 +12,2 @@\n ## Gamma section\n-g0\n g1";
-const PATCH_SPAN = "@@ -9,6 +9,6 @@\n b1\n-b2\n+b2n\n \n ## Gamma section\n-g0\n+g1x";
+const PATCH_SPAN = "@@ -9,6 +9,6 @@\n b1\n-b2old\n+b2\n \n ## Gamma section\n-g0\n+g1";
 const PATCH_ORPHAN = "@@ -20,2 +20,2 @@\n ## Orphan section\n-o0\n+o1";
 
 function run(overrides) {
@@ -98,8 +98,25 @@ test("h2Headings ignores a heading-looking line inside a fence", () => {
   );
 });
 
-test("patchLines: pure deletion yields the new-side position and the line before", () => {
-  assert.deepEqual(patchLines("@@ -5,2 +5,1 @@\n a\n-b"), [6, 5]);
+test("baseLines: undoes added, removed and replaced lines, over several hunks", () => {
+  const patch = "@@ -1,2 +1,2 @@\n-a\n+A\n b\n@@ -4,2 +4,1 @@\n d\n-e";
+  assert.deepEqual(baseLines(patch, "A\nb\nc\nd"), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(baseLines("@@ -2,1 +1,0 @@\n-b", "a\nc"), ["a", "b", "c"], "a hunk with no context");
+});
+
+test("baseLines: a head copy the patch was not made against is bad input", () => {
+  assert.throws(() => baseLines("@@ -1,1 +1,2 @@\n a\n+b", "a\nother"), /bad input: --base-md does not match/);
+});
+
+test("sectionsForPatch: a removed section is named, and its neighbors are not touched", () => {
+  const head = "## One\n1\n\n## Three\n3\n";
+  const patch = "@@ -1,8 +1,5 @@\n ## One\n 1\n \n-## Two\n-2\n-\n ## Three\n 3";
+  assert.deepEqual(sectionsForPatch(patch, head), { changed: [], removed: ["Two"] });
+});
+
+test("sectionsForPatch: deleting only a heading line changes the section that absorbs its text", () => {
+  const patch = "@@ -1,4 +1,3 @@\n ## One\n 1\n-## Two\n 2";
+  assert.deepEqual(sectionsForPatch(patch, "## One\n1\n2"), { changed: ["One"], removed: ["Two"] });
 });
 
 // ── skill path mapping ─────────────────────────────────────────────────────
@@ -312,13 +329,13 @@ test("base.md: a hunk spanning two sections touches both", () => {
 });
 
 test("base.md: an unprotected section needs no marker", () => {
-  const r = run({ repo: GUIDANCE, files: [baseFile("@@ -13,1 +13,2 @@\n g1\n+g1b")] });
+  const r = run({ repo: GUIDANCE, files: [baseFile("@@ -13,1 +13,2 @@\n g1\n+g2")] });
   assert.deepEqual(r.touched, ["gamma"]);
   assert.equal(r.merge, true);
 });
 
 test("base.md: a retire section needs no marker", () => {
-  const md = "## Delta section\nd1\n";
+  const md = "## Delta section\nd1\nd2\n";
   const r = run({ repo: GUIDANCE, baseMd: md, files: [baseFile("@@ -1,2 +1,3 @@\n ## Delta section\n d1\n+d2")] });
   assert.deepEqual(r.touched, ["delta"]);
   assert.equal(r.merge, true);
@@ -333,8 +350,56 @@ test("base.md: a heading with no coverage row is unmapped and refuses", () => {
 
 test("base.md: a heading-looking line in a fence does not start a section", () => {
   // Line 17 is inside the fence after Gamma, so it belongs to Gamma.
-  const r = run({ repo: GUIDANCE, files: [baseFile("@@ -17,1 +17,2 @@\n ## Not a heading\n+x")] });
+  const r = run({ repo: GUIDANCE, files: [baseFile("@@ -16,1 +16,2 @@\n ```\n+## Not a heading")] });
   assert.deepEqual(r.touched, ["gamma"]);
+});
+
+test("base.md: removing a protected section needs a marker for that section only", () => {
+  const explorer = JSON.parse(JSON.stringify(EXPLORER));
+  explorer.guidance.sections.push({ id: "epsilon", heading: "Epsilon section", verdict: "keep", current_text_runs: 4 });
+  const files = [baseFile("@@ -7,4 +7,2 @@\n \n-## Epsilon section\n-e1\n ## Beta section")];
+  const r = run({ explorer, repo: GUIDANCE, files });
+  assert.deepEqual(r.touched, ["epsilon"], "neighbors alpha and beta are unchanged");
+  assert.deepEqual(r.unmarked, ["epsilon"]);
+  assert.equal(r.merge, false);
+  assert.equal(run({ explorer, repo: GUIDANCE, files, body: marker("epsilon", "contradiction") }).merge, true);
+});
+
+test("base.md: a removed section nothing knows is unmapped and refuses", () => {
+  const r = run({ repo: GUIDANCE, files: [baseFile("@@ -7,4 +7,2 @@\n \n-## Unknown section\n-u1\n ## Beta section")] });
+  assert.equal(r.merge, false);
+  assert.deepEqual(r.unmapped, ["Unknown section"]);
+});
+
+// ── owner decisions ────────────────────────────────────────────────────────
+
+const DECISION = "https://github.com/example-owner/example-repo/issues/1";
+
+test("owner decision: a linked line passes a protected section, in ci only", () => {
+  const args = { repo: GUIDANCE, files: [baseFile(PATCH_ALPHA)], body: `x\n\nOwner decision: alpha — ${DECISION}\n` };
+  const r = run({ ...args, allowOwner: true });
+  assert.equal(r.merge, true);
+  assert.deepEqual(r.protected, ["alpha"]);
+  assert.deepEqual(r.owner_decided, ["alpha"]);
+  assert.equal(run(args).merge, false, "pr mode ignores the line");
+});
+
+test("owner decision: another section, no link, a foreign link or trailing text does not pass", () => {
+  for (const line of [
+    `Owner decision: beta — ${DECISION}`,
+    "Owner decision: alpha — he said so",
+    "Owner decision: alpha — https://example.com/decision",
+    "Owner decision: alpha — https://github.com.example.com/x",
+    `Owner decision: alpha — ${DECISION} and more`,
+  ]) {
+    const r = run({ repo: GUIDANCE, files: [baseFile(PATCH_ALPHA)], body: line, allowOwner: true });
+    assert.equal(r.merge, false, line);
+  }
+});
+
+test("owner decision: does not pass a skill edit", () => {
+  const r = run({ files: [skillFile("example-runs", "SKILL.md")], body: `Owner decision: example-runs — ${DECISION}`, allowOwner: true });
+  assert.equal(r.merge, false);
 });
 
 test("base.md: a missing patch refuses", () => {
@@ -622,6 +687,16 @@ test("cli pr: --no-evidence with --explorer exits 1", () => {
     assert.equal(r.code, 1);
     assert.match(r.err, /mutually exclusive/);
     assert.equal(cli(["list", "--no-evidence"]).code, 1);
+  });
+});
+
+test("cli: ci accepts an owner-decision line and pr does not", () => {
+  withTmp((dir) => {
+    const files = writeJson(dir, "files.json", [baseFile(PATCH_ALPHA)]);
+    const pr = writeJson(dir, "pr.json", { body: `Owner decision: alpha — ${DECISION}` });
+    const rest = ["--repo", GUIDANCE, "--files", files, "--base-md", BASE_MD_PATH, "--coverage", COVERAGE_PATH, "--explorer", EXPLORER_PATH];
+    assert.equal(cli(["ci", "--pr-json", pr, ...rest]).code, 0);
+    assert.equal(cli(["pr", "--body", pr, ...rest]).code, 2);
   });
 });
 
