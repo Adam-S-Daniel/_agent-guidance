@@ -48,13 +48,13 @@
  *         adam-agentskills-private).
  *       Adam-S-Daniel/_agent-guidance: agents-md/sections/<x>.md is the
  *         coverage row whose `file` is that path; agents-md/base.md is mapped
- *         by hunk: every added line, and every removed line (at its new-side
- *         position), is attributed to the enclosing `## ` heading of the HEAD
- *         copy (--base-md, required when base.md changed), found from
- *         markdown-it's token stream, never a regex over lines. A removal also
- *         counts the line before it, so a deletion at the very end of a
- *         section is not credited to the next one. A heading with no coverage
- *         row is reported under `unmapped` and refuses.
+ *         by section: the patch is undone on the HEAD copy (--base-md, required
+ *         when base.md changed) to rebuild the old text, and a section is
+ *         touched when its extent differs between the two. Headings come from
+ *         markdown-it's token stream, never a regex over lines. A section the
+ *         PR removes or renames has no coverage row left, so the explorer names
+ *         it by its old heading. A heading neither one knows is reported under
+ *         `unmapped` and refuses.
  *       Any other repo or path maps to nothing.
  *     A changed file under a subject path whose `patch` is missing (too large
  *     or binary) refuses: the edit cannot be inspected.
@@ -181,50 +181,61 @@ function h2Headings(md) {
   return out;
 }
 
-// patchLines(patch) — the new-side line numbers a patch touches: each added
-// line's own number, and for each removed line the new-side number at that
-// point plus the one before it (see header).
-function patchLines(patch) {
-  const lines = [];
-  let newLine = 0;
-  let inHunk = false;
+// baseLines(patch, headMd) — the file's lines before the patch, rebuilt by
+// undoing each hunk on the head copy: added lines dropped, removed lines put
+// back. Hunks are applied last to first, so earlier line numbers stay true.
+// Throws when the head copy is not the one the patch was made against: the
+// rebuilt text would be wrong, and a wrong guess could miss a section.
+function baseLines(patch, headMd) {
+  const lines = String(headMd).split("\n");
+  const hunks = [];
+  let cur;
   for (const l of String(patch).split("\n")) {
-    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (h) {
-      newLine = Number(h[1]);
-      inHunk = true;
-      continue;
+      // A hunk with no new-side lines (`+N,0`) sits after line N.
+      cur = { at: h[2] === "0" ? Number(h[1]) : Number(h[1]) - 1, body: [] };
+      hunks.push(cur);
+    } else if (cur && (l[0] === "+" || l[0] === "-" || l[0] === " ")) {
+      cur.body.push(l);
     }
-    if (!inHunk || l === "") continue;
-    const c = l[0];
-    if (c === "+") {
-      lines.push(newLine);
-      newLine++;
-    } else if (c === "-") {
-      lines.push(newLine);
-      if (newLine > 1) lines.push(newLine - 1);
-    } else if (c === " ") {
-      newLine++;
+  }
+  for (const { at, body } of hunks.reverse()) {
+    let i = at;
+    for (const l of body) {
+      need(l[0] === "-" || lines[i] === l.slice(1), "--base-md does not match the patch");
+      if (l[0] === "+") lines.splice(i, 1);
+      else if (l[0] === "-") lines.splice(i++, 0, l.slice(1));
+      else i++;
     }
   }
   return lines;
 }
 
-// sectionsForPatch(patch, baseMd) — {headings: [text], preamble: bool}: the
-// `## ` headings enclosing the touched lines. Lines before the first heading
-// map to nothing.
-function sectionsForPatch(patch, baseMd) {
-  const heads = h2Headings(baseMd);
-  const found = new Set();
-  for (const ln of patchLines(patch)) {
-    let enclosing;
-    for (const h of heads) {
-      if (h.line <= ln) enclosing = h;
-      else break;
-    }
-    if (enclosing) found.add(enclosing.text);
-  }
-  return [...found];
+// sectionTexts(lines) — Map of `## ` heading text to its extent: the heading
+// line through the line before the next one. Lines before the first heading
+// are left out. This is the text the evals digest, so it decides what an edit
+// restarts.
+function sectionTexts(lines) {
+  const heads = h2Headings(lines.join("\n"));
+  const out = new Map();
+  heads.forEach((h, i) => {
+    const end = i + 1 < heads.length ? heads[i + 1].line - 1 : lines.length;
+    const text = lines.slice(h.line - 1, end).join("\n");
+    out.set(h.text, out.has(h.text) ? `${out.get(h.text)}\n${text}` : text);
+  });
+  return out;
+}
+
+// sectionsForPatch(patch, headMd) — {changed, removed}: the headings at head
+// whose extent the patch changed or added, and the headings it took away.
+function sectionsForPatch(patch, headMd) {
+  const before = sectionTexts(baseLines(patch, headMd));
+  const after = sectionTexts(String(headMd).split("\n"));
+  return {
+    changed: [...after.keys()].filter((h) => before.get(h) !== after.get(h)),
+    removed: [...before.keys()].filter((h) => !after.has(h)),
+  };
 }
 
 function parseCoverage(raw) {
@@ -273,6 +284,7 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
   const reasons = [];
   const touched = new Set(); // "skill:<name>" / "section:<id>"
   const unmapped = new Set();
+  const removedHeadings = new Set(); // resolved once the explorer is loaded
 
   const noPatch = (name) => reasons.push(`file ${name} has no patch (too large or binary): cannot inspect the edit`);
 
@@ -298,7 +310,9 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
           }
           if (!hasPatch) continue;
           if (typeof baseMd !== "string") throw new Error("bad input: --base-md is required when agents-md/base.md changed");
-          for (const text of sectionsForPatch(f.patch, baseMd)) {
+          const sections = sectionsForPatch(f.patch, baseMd);
+          for (const text of sections.removed) removedHeadings.add(text);
+          for (const text of sections.changed) {
             const row = rows.find((r) => r.file === BASE_MD && r.heading === text);
             if (row) touched.add(`section:${row.id}`);
             else unmapped.add(text);
@@ -320,6 +334,13 @@ function decidePr({ explorer, repo, files, body, baseMd, coverage, headRef, auth
   if (typeof explorer === "function") {
     explorer = explorer();
     validateExplorer(explorer);
+  }
+  // A removed or renamed section has no manifest row at head, so its id comes
+  // from the explorer, which still lists it by its old heading.
+  for (const text of removedHeadings) {
+    const entry = explorer.guidance.sections.find((s) => s.heading === text);
+    if (entry) touched.add(`section:${entry.id}`);
+    else unmapped.add(text);
   }
   const registry = repoInfo.kind === "skills" ? repoInfo.registry : undefined;
   const skillIndex = new Map(
@@ -484,7 +505,7 @@ module.exports = {
   isProtected,
   listProtected,
   h2Headings,
-  patchLines,
+  baseLines,
   sectionsForPatch,
   parseCoverage,
   markerSubjects,
