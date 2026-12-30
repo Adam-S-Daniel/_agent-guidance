@@ -98,6 +98,13 @@ report.
   - An `outputs` time older than its task's schedule allows (for example a
     restic snapshot or keeper line more than a day old), or a nonzero
     `_last_exit`, is a finding.
+  - Exception: a nonzero `Claude Waiting Feed Publish` exit alone is not a
+    finding. It fails for a few minutes each time the machine's Claude login
+    expires. Read `feed.json` on the `persistent/waiting-feed` branch, and file
+    only if `ok` is `false` and `generated_at` is over an hour after
+    `waiting_feed_last_run_utc` (still failing), or `generated_at` is over 24
+    hours before the snapshot's `generated_utc` (nothing published for a day).
+    A feed that is only old now is not a finding: the machine may be asleep.
 
   If the branch does not exist yet, use the evidence the durable machine's tasks leave off
   the machine (commits on `persistent/*` branches, published files and their
