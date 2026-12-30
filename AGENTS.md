@@ -47,8 +47,11 @@ a stub edit without a regenerated `AGENTS.md` fails the build.
 skills-evals starts no eval run inside the same window, read from the same file.
 Automation that could merge a PR changing `agents-md/base.md` or
 `agents-md/sections/**` runs `node scripts/base-md-merge-window.js` first. A
-person may merge any time, but a manual merge outside the window restarts every
-guidance section's eval evidence.
+person may merge any time. A manual merge outside the window restarts the
+edited section's own eval evidence, and removal decisions for the other sections
+need new pairs beside the changed file
+([skills-evals' rules](https://github.com/Adam-S-Daniel/skills-evals/blob/main/docs/rules.md),
+"Guidance only").
 
 **`agents-md/base.md` is the owner's full payload; no repo ships a copy**
 ([ADR 0043](docs/decisions/0043-the-owner-only-guidance-leaves-the-consumer-repos.md)).

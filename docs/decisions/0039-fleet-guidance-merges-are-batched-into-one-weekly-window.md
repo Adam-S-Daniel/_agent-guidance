@@ -76,3 +76,13 @@ eval run starts on guidance that is half merged. Two changes follow.
    automated eval launcher there refuses to start a run inside the window
    (skills-evals ADR 0017's addendum of the same date). There is no second
    copy of the bounds.
+
+## Addendum (2026-12-30): the reason for the window has narrowed
+
+The context and decision 4 above say that a guidance merge restarts the eval
+evidence of every section. It no longer does. Under skills-evals' current
+rules, the edited section's own evidence restarts, a keep on another section
+stands until its re-check, and a removal decision for another section needs
+new pairs beside the changed file
+([skills-evals' rules](https://github.com/Adam-S-Daniel/skills-evals/blob/main/docs/rules.md),
+"Guidance only"). The window and its bounds are unchanged.
