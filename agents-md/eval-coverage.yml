@@ -70,16 +70,16 @@
   reason: >-
     Scope review 2026-12-09: fails criterion 4. None of its five fixtures in
     skills-evals evals/guidance/finding-your-unknowns/ has headroom on either
-    roster model: changelog-check and ci-watch-fleet-rule are paused at
-    ceiling (evals/scope-auto.yml), fleet-wide-crlf-check and
-    staging-reset-fact pass every check without the section in every run
-    (Nov 9 and Nov 15), and migration-rollback-note fails one of two checks
-    in every arm, the full file included (a floor). The three unpaused ones
-    were never on evals/scheduled.yml, so the section sat at insufficient
-    since Nov 15 with nothing firing it. Reopen it as covered with a fixture
-    whose without arm scores 0.85 or less.
+    roster model: changelog-check and ci-watch-fleet-rule are paused at ceiling
+    (evals/scope-auto.yml), fleet-wide-crlf-check and staging-reset-fact pass
+    every check without the section in every run (Nov 9 and Nov 15), and
+    migration-rollback-note fails one of two checks in every arm, the full file
+    included (a floor). The three unpaused ones were never on
+    evals/scheduled.yml, so the section sat at insufficient since Nov 15 with
+    nothing firing it. Reopen it as covered with a fixture whose without arm
+    scores 0.85 or less.
   since: 2026-12-09
-  bytes: 1015
+  bytes: 346
 
 - id: turn-lessons-into-checks
   heading: Turn lessons into checks, skills and guidance
@@ -155,7 +155,7 @@
   audience: contributor
   status: covered
   fixture: evals/guidance/automation-vs-branch-protection/
-  bytes: 2155
+  bytes: 908
 
 - id: two-github-connectors
   heading: Two GitHub connectors, and which one you are holding
@@ -163,7 +163,7 @@
   audience: owner
   status: covered
   fixture: evals/guidance/two-github-connectors/
-  bytes: 1283
+  bytes: 471
 
 - id: agent-contribution-markers
   heading: Agent-made GitHub contributions carry a marker
@@ -193,7 +193,7 @@
   audience: owner
   status: covered
   fixture: evals/guidance/github-404-means-not-authorized/
-  bytes: 875
+  bytes: 262
 
 - id: fleet-spans-two-owners
   heading: The fleet spans TWO owners, and a scoped search will not say so
@@ -262,20 +262,12 @@
     Rechecked 2026-11-08, holds: fails criteria 3 and 5 (the section's body is
     unchanged since this row was written and is still account facts). No
     freshness check reads base.md yet; that lighter check is still to build.
-    Rechecked 2026-12-24, holds: fails criteria 3 and 5 (the body is still
-    byte for byte the 2026-11-03 text and still account facts). Its plugin
-    names and setup.sh flags were checked by hand against adam-agentskills and
-    are current; no scheduled freshness check covers base.md yet.
+    Rechecked 2026-12-24, holds: fails criteria 3 and 5 (the body is still byte
+    for byte the 2026-11-03 text and still account facts). Its plugin names and
+    setup.sh flags were checked by hand against adam-agentskills and are
+    current; no scheduled freshness check covers base.md yet.
   since: 2026-11-03
-  bytes: 1228
-
-- id: two-setup-gaps
-  heading: Two setup gaps you may close, and must not nag about
-  file: agents-md/base.md
-  audience: owner
-  status: covered
-  fixture: evals/guidance/two-setup-gaps/
-  bytes: 1970
+  bytes: 443
 
 - id: git-practices
   heading: Git practices

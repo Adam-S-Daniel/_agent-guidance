@@ -85,37 +85,18 @@ public repo.
 Fleet repos are PR-only on the default branch via ruleset, managed in
 `repo-settings` (ADR 0001).
 
-- Never design a bot that pushes to a protected default branch — rejected
-  (GH013), even from its own workflows.
-- Generated data goes on an unprotected results branch (skills-evals'
-  `persistent/eval-results`), treated as untrusted.
-- **A branch that outlives its PRs is `persistent/<purpose>`** (results,
-  routine accumulation), guarded by a per-repo deletion-only
-  `extra_rulesets` entry on `persistent/**` in `fleet.yml` (repo-settings
-  ADR 0007). Never delete one; stale-branch cleanups skip the prefix.
-- A bot that must write to a default branch needs a ruleset bypass actor
-  declared in repo-settings' `fleet.yml`, never
-  a hand-granted UI bypass.
-- PR + auto-merge is a sanctioned bot-write path only where a repo-settings
-  ADR declares the exception: the eval and guidance loops' PRs (ADRs 0003,
-  0012, 0014), lesson-check PRs (0013) and the changelog routine's (0015);
-  cms-platform-managed repos use it by design.
-- **A required status check gets no `concurrency` group** when its job can
-  fire twice on one head sha (label events, `opened` + `synchronize`): a
-  cancelled run can win the context and block the merge for good.
-  `cancel-in-progress: false` does not help (only the latest pending run
-  survives), a shared group cancels older siblings, so make triggers pairwise
-  disjoint; `push`/`synchronize`-only jobs may keep `cancel-in-progress:
-  true`. Lock it with a test that parses the YAML.
+- Never design a bot that pushes to a protected default branch: rejected
+  (GH013), even from its own workflows. Generated data goes on a
+  `persistent/<purpose>` branch, treated as untrusted; never delete one.
+  For any other bot write path, read `repo-settings`' ADRs first.
+- **A required status check gets no `concurrency` group and no `on.paths`**:
+  a cancelled or missing run blocks the merge. Keep the trigger broad, detect
+  salient changes in an early step, gate every later step on its output.
 - **Every CI job on pull requests is a required check** unless the repo's
   `AGENTS.md` documents why not. Ship the job and its ruleset change in one
-  PR (`PUT` checked-in ruleset JSON; read back what is live).
-- **Every `pull_request`/`push` workflow filters on its salient paths**;
-  update them when a step or dependency moves; table them in the repo's
-  `AGENTS.md`.
-  **A required check cannot use `on.paths`** — a missing check blocks the
-  merge. Keep the trigger broad, detect salient changes in an early step,
-  gate every later step on its output: the job still reports success.
+  PR.
+- Other `pull_request`/`push` workflows filter on their salient paths; table
+  them in the repo's `AGENTS.md`.
 
 ## PR descriptions open with a TLDR
 
