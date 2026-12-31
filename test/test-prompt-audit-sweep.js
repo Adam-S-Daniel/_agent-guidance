@@ -638,6 +638,10 @@ test('memory curation reads memory-note and guidance-edit lessons every run (ski
   includes(prose(section(curation, '5. Summary')), ['**Always, as the last line, even when both numbers are zero:**', '`Lessons: read <n>, promoted <m>`', '`; persistent/lessons NOT REACHED`']);
 });
 
+test('memory curation holds guidance items only while an experiment is running (_agent-guidance#899)', () => {
+  includes(prose(section('docs/routines/memory-curation.md', '3c. Reach: notes that apply beyond their project')), ['has an `end` date of today (`date -u +%F`) or later', 'stays on main as a record after the experiment ends', 'While one is running']);
+});
+
 test('memory curation never files new guidance into an eval-protected skill (_agent-guidance#791)', () => {
   const curation = 'docs/routines/memory-curation.md';
   includes(prose(section(curation, '3c. Reach: notes that apply beyond their project')), ["in the owner's order (`agents-md/base.md`, \"Turn lessons into checks, skills and guidance\")", 'a hard check (an `agent-check` item)', 'but only one that is not eval-protected (step 4); else a section of']);

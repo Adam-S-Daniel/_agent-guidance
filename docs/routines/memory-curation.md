@@ -335,9 +335,11 @@ or a file that only that project reads:
   pointer.
 - **Set the note's `home`** to that file (`<owner>/<repo>:<path>`) and file
   the item through step 4, which applies its privacy check and filter.
-- **Hold during a guidance experiment.** While an `experiments/*/schedule.json`
-  exists on `_agent-guidance` main, a change to what sessions load would bias
-  the experiment. File the `agents-md/base.md` items in their issue without
+- **Hold during a guidance experiment.** An experiment is running while an
+  `experiments/*/schedule.json` on `_agent-guidance` main has an `end` date of
+  today (`date -u +%F`) or later; read the date from the file, which stays on
+  main as a record after the experiment ends. While one is running, a change
+  to what sessions load would bias it. File the `agents-md/base.md` items in their issue without
   `agent-ready`, add the line `Held until the guidance experiment ends
   (<experiment folder>)`, and name the issue in the summary for the owner.
   Other homes are filed as usual: step 4 does not count the held issue as
