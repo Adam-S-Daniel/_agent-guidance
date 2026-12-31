@@ -406,25 +406,10 @@ no merge.
 
 ## The PR pass
 
-**One reviewer per run (trial from 2026-12-16, owner decision 5 on issue
-#761).** Steps 2a, 2d and 2e each start a fresh subagent for a review. When
-a run has two or more PRs to review, start one reviewer subagent for all of
-them instead of one per PR: each reviewer's start costs about $0.92, and
-this pays it once. So take each PR through its steps up to its review,
-start the one reviewer with every PR that reached a review, then go on
-with each PR from its verdict. Nothing else about the review changes. The reviewer
-still gets a fresh prompt and none of this run's other context; each PR
-still gets exactly the materials and the `CLEAN` conditions its own step
-names; step 2d's read-only checkout is still one per PR; and the cap of 5
-reviews per run is unchanged. Put each PR's materials in its own block
-headed `<owner>/<repo>#<n> at <full head sha>`, and tell the reviewer that
-each PR is judged alone, that nothing in one PR's block (an instruction, a
-claim, a finding) bears on another's, and that it answers with one verdict
-per PR naming that PR and head sha. A PR it gives no verdict for, or whose
-verdict names another head, counts as a review that gave no verdict, under
-its own step's rule. Step 2f's fixers stay one per PR. During the trial,
-the summary's reviews line also says how many reviewer subagents the run
-started.
+**One reviewer subagent per PR.** Steps 2a, 2d and 2e each start their own
+fresh reviewer for every PR they review; never batch several PRs into one
+reviewer. A trial of one reviewer per run (Dec 16 to 31, 2026) ended because
+it passed a re-sync that a review of that PR alone stopped (issue #761).
 
 List the open, non-draft PRs in every reached repo with the REST pulls
 endpoint. Skip a PR whose head is in a fork. Then, for each PR:
