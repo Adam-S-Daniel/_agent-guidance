@@ -867,7 +867,7 @@ test_agent_checks_workflow_rules() {
     cat > "$TEST_DIR/wr-api.json" <<'JSON'
 {"/repos/example-org/wr/rules/branches/main": {"status": 200, "body": [
   {"type": "pull_request"},
-  {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}, {"context": "build (linux)"}]}}
+  {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "test"}, {"context": "build (linux)"}, {"context": "scan / scan"}]}}
 ]}}
 JSON
     rm -rf "$repo"; mkdir -p "$repo/.github/workflows"
@@ -914,6 +914,60 @@ JSON
     else
         fail "workflow-rules: a required check with no timeout is not reported (required checks keep none)"
     fi
+
+    # A job is the producer only when it can report that exact context on a
+    # pull request, not when it shares the name (cms-platform#1426).
+    wr_body() { # <on: flow map> <job id> <job body, one line each>
+        printf 'name: w\non: %s\npermissions: {contents: read}\njobs:\n  %s:\n' "$1" "$2"
+        shift 2; printf '    %s\n' "$@"
+    }
+    local plain='runs-on: ubuntu-latest' steps='steps: [{run: echo hi}]' limit='timeout-minutes: 5'
+    wr_case "a plain job that shares a called check's first name" pass \
+        "$(wr_body '{pull_request: {}}' scan "$plain" "$limit" "$steps")"
+    wr_case "a reusable workflow nothing here calls" pass \
+        "$(wr_body '{workflow_call: {}}' scan "$plain" "$limit" "$steps")"
+    wr_case "a job without a matrix that shares a matrix check's name" pass \
+        "$(wr_body '{pull_request: {}}' build "$plain" "$limit" "$steps")"
+    wr_case "a comment-triggered job that shares a required name" pass \
+        "$(wr_body '{issue_comment: {}, schedule: []}' test "$plain" "$limit" "$steps")"
+    wr_case "a job on push to the default branch that shares a required name" pass \
+        "$(wr_body '{push: {branches: [main]}}' test "$plain" "$limit" "$steps")"
+    wr_case "a required name on push to another branch" refuse:required-check \
+        "$(wr_body '{push: {branches: [main, dev]}}' test "$plain" "$limit" "$steps")"
+    wr_case "a required name on workflow_dispatch" refuse:required-check \
+        "$(wr_body '{workflow_dispatch: {}}' test "$plain" "$limit" "$steps")"
+    wr_case "a required name on merge_group" refuse:required-check \
+        "$(wr_body '{merge_group: {}}' test "$plain" "$limit" "$steps")"
+    wr_case "a required check from a reusable workflow in another repo" refuse:required-check \
+        "$(wr_body '{pull_request: {}}' scan 'concurrency: x' 'uses: Adam-S-Daniel/cms-platform/.github/workflows/x.yml@v0.1.221')"
+    # The same callee, now with a caller this change does not touch. Its base
+    # is the commit that holds the caller, so only w.yml is checked.
+    local wr_plain_base=$WR_BASE caller
+    for caller in 'scan|./|refuse:required-check|a reusable workflow whose caller makes it the required check' \
+                  'scan|$/|refuse:required-check|a reusable workflow called through $/ as the required check' \
+                  'scan|example-org/wr/|refuse:required-check|a reusable workflow called by its full path as the required check' \
+                  'sweep|./|pass|a reusable workflow whose caller has another name'; do
+        local c_id c_pre c_want c_label c_at=''
+        IFS='|' read -r c_id c_pre c_want c_label <<< "$caller"
+        [[ "$c_pre" == example-org/* ]] && c_at='@0123456789abcdef0123456789abcdef01234567'
+        git -C "$repo" checkout -q -B with-caller "$wr_plain_base"
+        wr_body '{pull_request: {}}' "$c_id" "uses: ${c_pre}.github/workflows/w.yml$c_at" > "$repo/.github/workflows/caller.yml"
+        ra_commit "$repo" "caller"
+        WR_BASE=$(git -C "$repo" rev-parse HEAD)
+        wr_case "$c_label" "$c_want" "$(wr_body '{workflow_call: {}}' scan "$plain" "$limit" "$steps")"
+    done
+    # A caller of a local reusable workflow reports only that workflow's jobs.
+    local callee_job
+    for callee_job in 'scan|refuse:required-check|a caller whose reusable workflow holds the required job' \
+                      'other|pass|a caller whose reusable workflow holds no such job'; do
+        IFS='|' read -r c_id c_want c_label <<< "$callee_job"
+        git -C "$repo" checkout -q -B with-callee "$wr_plain_base"
+        wr_body '{workflow_call: {}}' "$c_id" "$plain" "$steps" > "$repo/.github/workflows/callee.yml"
+        ra_commit "$repo" "callee"
+        WR_BASE=$(git -C "$repo" rev-parse HEAD)
+        wr_case "$c_label" "$c_want" "$(wr_body '{pull_request: {}}' scan 'concurrency: x' 'uses: ./.github/workflows/callee.yml')"
+    done
+    WR_BASE=$wr_plain_base
 
     # No branch rules answer: a committed ruleset names the required checks.
     echo '{}' > "$TEST_DIR/wr-api.json"
