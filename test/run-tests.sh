@@ -5590,7 +5590,7 @@ setup_ac_repos() {
     local bare_dir="$1" work="$TEST_DIR/ac-work" name
     rm -rf "$bare_dir" "$work"
     mkdir -p "$bare_dir" "$work"
-    for name in ac-none ac-present ac-drift ac-lock ac-platform ac-ignored \
+    for name in ac-none ac-present ac-drift ac-lock ac-platform ac-ignored ac-present-tpl \
                 ac-trig-bare ac-trig-types ac-trig-current ac-trig-list \
                 ac-sec-bare ac-sec-env ac-sec-current ac-sec-inline ac-sec-caller; do
         gattr_git init -q --bare --initial-branch=main "$bare_dir/acorg_$name"
@@ -5610,6 +5610,7 @@ setup_ac_repos() {
                 ;;
             ac-lock) echo "version: 'v0.0.3'" > "$work/$name/.github/workflows/actions.lock" ;;
             ac-platform) echo "platform_ref: v0.0.1" > "$work/$name/platform.lock" ;;
+            ac-present-tpl) mkdir -p "$work/$name/docs"; echo "own template" > "$work/$name/docs/PULL_REQUEST_TEMPLATE.md" ;;
             ac-ignored) echo ".claude/" > "$work/$name/.gitignore" ;;
             ac-trig-bare) ac_trig_wf > "$work/$name/.github/workflows/agent-checks.yml" ;;
             ac-trig-types)

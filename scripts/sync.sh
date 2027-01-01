@@ -131,6 +131,9 @@ AC_DATED_FILES=(dated-phrasing.js dated-phrasing-allowlist.txt action-release-ag
 # Rides the agent_checks.deliver switch. The scan script is MANAGED under
 # .githooks/ (beside privacy-denylist.py, which it imports); the workflow is
 # ADDED once and never overwritten, like agent-checks.yml.
+# The pull request description template, opening with the heading the runner's
+# pr-tldr check wants. ADDED once to a repo with no template of its own.
+AC_PRTPL_REL_PATH=".github/pull_request_template.md"
 PCA_TEMPLATE_DIR="$REPO_ROOT/templates/privacy-comment-alert"
 PCA_SCAN_REL_PATH=".githooks/privacy-comment-scan.py"
 PCA_WF_REL_PATH=".github/workflows/privacy-comment-alert.yml"
@@ -544,7 +547,7 @@ fi
 AGENT_CHECKS_ENABLED=false
 if [[ "$(read_repos_yml '.agent_checks.deliver // false')" == "true" ]]; then
     AGENT_CHECKS_ENABLED=true
-    for ac_template in agent-checks agent-checks.yml agent-checks-guard.sh "${AC_DATED_FILES[@]}"; do
+    for ac_template in agent-checks agent-checks.yml agent-checks-guard.sh pull_request_template.md "${AC_DATED_FILES[@]}"; do
         [[ -s "$AGENT_CHECKS_TEMPLATE_DIR/$ac_template" ]] || AGENT_CHECKS_ENABLED=false
     done
     if ! $AGENT_CHECKS_ENABLED; then
@@ -1820,11 +1823,14 @@ for repo_name in "${REPOS[@]}"; do
     #   eol       the `.githooks/* text eol=lf` line in .gitattributes.
     #   trigger   an existing agent-checks.yml's pull_request types:
     #             current | missing-edited | skipped (a shape not edited) | n/a
+    #   prtemplate  the pull request description template: missing | present
+    #             (any template GitHub would use) | skipped (gitignored)
     #   secret    the PRIVACY_DENYLIST line in that workflow's runner step env:
     #             current | missing-secret | skipped (a shape not edited) | n/a
     ac_runner_state="n/a"; ac_dated_state="n/a"; ac_wf_state="n/a"; ac_guard_state="n/a"
     ac_reg_state="n/a"; ac_eol_state="n/a"; ac_guard_deliver=false
     ac_trigger_state="n/a"; ac_secret_state="n/a"; ac_token_state="n/a"
+    ac_prtpl_state="n/a"
     if $AGENT_CHECKS_ENABLED; then
         if git check-ignore -q "$AC_RUNNER_REL_PATH" 2>/dev/null; then
             ac_runner_state="skipped"
@@ -1916,13 +1922,24 @@ for repo_name in "${REPOS[@]}"; do
                 ac_token_state="skipped"
             fi
         fi
-        log "agent-checks: runner=$ac_runner_state dated=$ac_dated_state workflow=$ac_wf_state trigger=$ac_trigger_state guard=$ac_guard_state settings=$ac_reg_state eol=$ac_eol_state secret=$ac_secret_state token=$ac_token_state"
+
+        # GitHub reads a template from the root, docs/ or .github/, in any
+        # letter case, or a PULL_REQUEST_TEMPLATE directory there.
+        if [[ "$ac_runner_state" == "skipped" ]] || git check-ignore -q "$AC_PRTPL_REL_PATH" 2>/dev/null; then
+            ac_prtpl_state="skipped"
+        elif [[ -n "$(find . .github docs -maxdepth 1 -iname 'pull_request_template*' -print -quit 2>/dev/null)" ]]; then
+            ac_prtpl_state="present"
+        else
+            ac_prtpl_state="missing"
+        fi
+        log "agent-checks: runner=$ac_runner_state dated=$ac_dated_state workflow=$ac_wf_state trigger=$ac_trigger_state guard=$ac_guard_state settings=$ac_reg_state eol=$ac_eol_state secret=$ac_secret_state token=$ac_token_state prtemplate=$ac_prtpl_state"
     fi
     ac_up_to_date=true
     if [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" \
           || "$ac_dated_state" == "missing" || "$ac_dated_state" == "drifted" \
           || "$ac_wf_state" == "missing" || "$ac_eol_state" == "missing" \
-          || "$ac_trigger_state" == "missing-edited" || "$ac_secret_state" == "missing-secret" || "$ac_token_state" == "missing-secret" ]]; then
+          || "$ac_trigger_state" == "missing-edited" || "$ac_secret_state" == "missing-secret" || "$ac_token_state" == "missing-secret" \
+          || "$ac_prtpl_state" == "missing" ]]; then
         ac_up_to_date=false
     fi
     if $ac_guard_deliver && { [[ "$ac_guard_state" != "current" ]] || [[ "$ac_reg_state" != "registered" ]]; }; then
@@ -2100,6 +2117,8 @@ for repo_name in "${REPOS[@]}"; do
                 && log "[DRY RUN] Would add $AC_SECRET_LINE to the env of the runner step in $AC_WF_REL_PATH (the CI privacy scan reads that secret) $wf_delivery_note"
             [[ "$ac_token_state" == "missing-secret" ]] \
                 && log "[DRY RUN] Would add $AC_TOKEN_LINE to the env of the runner step in $AC_WF_REL_PATH (the action-release-age check reads release dates with it) $wf_delivery_note"
+            [[ "$ac_prtpl_state" == "missing" ]] \
+                && log "[DRY RUN] Would add $AC_PRTPL_REL_PATH (a pull request description that opens with a TLDR heading) $delivery_note"
             [[ "$ac_eol_state" == "missing" ]] \
                 && log "[DRY RUN] Would append the agent-checks LF line to $GITATTR_REL_PATH $delivery_note"
             if $ac_guard_deliver; then
@@ -2338,6 +2357,7 @@ for repo_name in "${REPOS[@]}"; do
 
     # ── agent-checks: write ────────────────────────────────────────────
     ac_runner_written=false; ac_dated_written=false; ac_wf_written=false; ac_eol_written=false
+    ac_prtpl_written=false
     ac_guard_written=false; ac_registered_now=false; ac_trigger_written=false; ac_secret_written=false; ac_token_written=false
     if ! $ac_up_to_date; then
         if [[ "$ac_runner_state" == "missing" || "$ac_runner_state" == "drifted" ]]; then
@@ -2357,6 +2377,11 @@ for repo_name in "${REPOS[@]}"; do
             mkdir -p "$(dirname "$AC_WF_REL_PATH")"
             cp "$AGENT_CHECKS_TEMPLATE_DIR/agent-checks.yml" "$AC_WF_REL_PATH"
             ac_wf_written=true
+        fi
+        if [[ "$ac_prtpl_state" == "missing" ]]; then
+            mkdir -p "$(dirname "$AC_PRTPL_REL_PATH")"
+            cp "$AGENT_CHECKS_TEMPLATE_DIR/pull_request_template.md" "$AC_PRTPL_REL_PATH"
+            ac_prtpl_written=true
         fi
         if [[ "$ac_trigger_state" == "missing-edited" ]]; then
             ac_trigger_result=$(ac_trigger_patch "$AC_WF_REL_PATH")
@@ -2413,7 +2438,7 @@ for repo_name in "${REPOS[@]}"; do
                 fi
             fi
         fi
-        log "agent-checks: runner=$ac_runner_written dated=$ac_dated_written workflow=$ac_wf_written trigger=$ac_trigger_written secret=$ac_secret_written token=$ac_token_written eol=$ac_eol_written guard=$ac_guard_written registered=$ac_registered_now"
+        log "agent-checks: runner=$ac_runner_written dated=$ac_dated_written workflow=$ac_wf_written trigger=$ac_trigger_written secret=$ac_secret_written token=$ac_token_written prtemplate=$ac_prtpl_written eol=$ac_eol_written guard=$ac_guard_written registered=$ac_registered_now"
     fi
     # ── skill shell execution: write ───────────────────────────────────
     skillshell_written=false
@@ -2429,7 +2454,7 @@ for repo_name in "${REPOS[@]}"; do
 
     ac_any_written=false
     if $pca_scan_written || $pca_wf_written; then ac_any_written=true; fi
-    if $ac_runner_written || $ac_dated_written || $ac_wf_written || $ac_trigger_written || $ac_secret_written || $ac_token_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
+    if $ac_runner_written || $ac_dated_written || $ac_wf_written || $ac_trigger_written || $ac_secret_written || $ac_token_written || $ac_prtpl_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
         ac_any_written=true
     fi
 
@@ -2438,6 +2463,7 @@ for repo_name in "${REPOS[@]}"; do
     if $ac_dated_written; then
         for ac_dated_file in "${AC_DATED_FILES[@]}"; do add_paths+=(".githooks/$ac_dated_file"); done
     fi
+    $ac_prtpl_written && add_paths+=("$AC_PRTPL_REL_PATH")
     $ac_wf_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_trigger_written && add_paths+=("$AC_WF_REL_PATH")
     $ac_secret_written && add_paths+=("$AC_WF_REL_PATH")
@@ -2563,7 +2589,7 @@ in its own pull request, so this repo's required checks run on it first
         pca_wf_written=false; automerge_written=false; automerge_lock_written=false
         ac_any_written=false
         if $pca_scan_written; then ac_any_written=true; fi
-        if $ac_runner_written || $ac_dated_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
+        if $ac_runner_written || $ac_dated_written || $ac_prtpl_written || $ac_eol_written || $ac_guard_written || $ac_registered_now; then
             ac_any_written=true
         fi
     fi
@@ -2662,6 +2688,13 @@ warn-only dated-phrasing pass (.githooks/dated-phrasing*)$($ac_wf_written && pri
 and a Claude Code PreToolUse guard against --no-verify. Owner machines run the runner from config-based git hooks; CI is
 the enforcement. Managed by _agent-guidance's templates/agent-checks/; see its
 docs/decisions/0021."
+    fi
+
+    if $ac_prtpl_written; then
+        bootstrap_note="${bootstrap_note}
+
+Adds $AC_PRTPL_REL_PATH, so a pull request opened in the browser starts with
+the TLDR heading the agent-checks check requires. Added once; edit it freely."
     fi
 
     bootstrap_note="${bootstrap_note}${wf_held_note}"
