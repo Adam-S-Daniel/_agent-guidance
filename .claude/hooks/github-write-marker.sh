@@ -29,6 +29,7 @@
 #       update_pull_request|pull_request_review_write|
 #       add_comment_to_pending_review|add_reply_to_pull_request_comment|
 #       update_issue_comment)$
+#   in any letter case (`mcp__GitHub__...` too).
 #   `event: APPROVE` (any case) is blocked. A non-empty `body` without the
 #   token is blocked. No `body` at all (labels or state only) is allowed.
 # - Bash, on `tool_input.command`. Heredoc bodies are cut out, then the rest
@@ -42,7 +43,8 @@
 #   `eval`, a `$(...)` inside a word and a backtick span are checked as
 #   commands of their own. A GitHub write is a command-position `gh` (or a
 #   path ending in `/gh`) running `issue create|comment|edit`,
-#   `pr create|comment|edit|review`, or `api` with `-X`/`--method`
+#   `pr create|comment|edit|review|merge`, `issue|pr close|reopen` (whose
+#   body is `--comment`), or `api` with `-X`/`--method`
 #   POST|PATCH|PUT or a `-f`/`-F body=` field, to a path containing
 #   `/issues`, `/pulls` or `/comments`. `gh` text inside an argument
 #   (`echo "gh issue comment ..."`, `grep "gh pr create" f`) is not a write.
@@ -53,9 +55,19 @@
 #   flag at all (`gh issue edit --add-label x`) is allowed; the rest is
 #   blocked. A body-file path is expanded first: `$NAME`/`${NAME}` from
 #   `NAME=value` assignments (standalone, `export`ed, or a prefix) earlier in
-#   the same command, then from the hook's own environment, then `~`. A path
-#   that still holds `$`, cannot be read, or is `-` (stdin) is named in the
-#   block message.
+#   the same command, then from the hook's own environment, then `~`; a
+#   relative one is resolved against the last `cd` before it in the command (a
+#   `cd` inside `( )` ends with it), else the hook's `cwd`; on Windows, Git
+#   Bash's `/c/...` and `/tmp/...` are read as the drive and the temp folder.
+#   A path that still holds `$`, cannot be read, or is `-` (stdin) is named in
+#   the block message.
+# - A body file is often written by the same command that posts it, so it does
+#   not exist yet when this hook runs. The hook then follows where its text
+#   comes from (TEXT WRITTEN BY THE SAME COMMAND below): it is accepted when a
+#   file it is made from holds the token, or when it is a fetched issue, PR or
+#   comment body being edited, whose marker was checked when it was posted. So
+#   is an inline body of the form `--body "$(cat <file>)"`. Anything the hook
+#   cannot trace to a marker is still blocked.
 #   If `shlex` cannot tokenize the command (an unbalanced quote), the hook
 #   falls back to the old regex over the whole text, which errs toward
 #   checking.
@@ -101,9 +113,8 @@
 # chain of two writes with one marked passes too. Quote context is lost after
 # tokenizing, so a single-quoted `'$(gh pr comment ...)'` or backtick span is
 # still checked as a write, and a single-quoted `'$VAR'` path is expanded. A
-# body-file path is resolved against the hook's `cwd`, not a `cd` earlier in
-# the command, and a prefix assignment is applied to its own command's path
-# although bash would not. A `gh` reached through anything the wrapper list
+# `cd` to a path the hook cannot expand is ignored, and a prefix assignment is
+# applied to its own command's path although bash would not. A `gh` reached through anything the wrapper list
 # does not name (`ssh host gh ...`, `find -exec gh ...`, a function or alias)
 # is not seen.
 #
@@ -133,7 +144,7 @@ EVENT="$(cat 2>/dev/null)" || EVENT=""
 # call reaches this hook when it is registered on `Bash`, so the common case
 # never starts an interpreter.
 case "$EVENT" in
-    *gh*|*github*|*push*) ;;
+    *gh*|*[Gg][Ii][Tt][Hh][Uu][Bb]*|*push*) ;;
     *) exit 0 ;;
 esac
 
@@ -152,6 +163,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import tempfile
 
 TOKEN = "on behalf of @Adam-S-Daniel"
 AGENT = "Codex" if os.environ.get("AGENT_NAME", "").strip().lower() == "codex" else "Claude Code"
@@ -160,15 +172,18 @@ FOOTER = "<sub>🤖 Written by %s on behalf of @Adam-S-Daniel</sub>" % AGENT
 MCP_TOOL = re.compile(
     r"^mcp__.*github.*__(add_issue_comment|issue_write|create_pull_request|"
     r"update_pull_request|pull_request_review_write|add_comment_to_pending_review|"
-    r"add_reply_to_pull_request_comment|update_issue_comment)$")
+    r"add_reply_to_pull_request_comment|update_issue_comment)$", re.I)
 
 # Any GitHub MCP tool, and the ones that only read (left out of the denylist).
-MCP_GITHUB = re.compile(r"^mcp__.*github.*__(.+)$")
-MCP_READ = re.compile(r"^(?:get_|list_|search_)|_read$")
+MCP_GITHUB = re.compile(r"^mcp__.*github.*__(.+)$", re.I)
+MCP_READ = re.compile(r"^(?:get_|list_|search_)|_read$", re.I)
 
 # Bash, REGEX FALLBACK: used only when shlex cannot tokenize the command.
 # A gh subcommand that writes a body-bearing object.
-GH_WRITE = re.compile(r"\bgh\s+(?:issue\s+(?:create|comment|edit)|pr\s+(?:create|comment|edit|review))\b")
+GH_WRITE = re.compile(r"\bgh\s+(?:issue\s+(?:create|comment|edit)|pr\s+(?:create|comment|edit|review|merge))\b")
+# Closing or reopening with a comment.
+GH_CLOSE = re.compile(
+    r"\bgh\s+(?:issue|pr)\s+(?:close|reopen)\b[^;&|\n]*?\s(?:--comment|-c)(?=\s|=)")
 GH_PR_REVIEW = re.compile(r"\bgh\s+pr\s+review\b")
 APPROVE_FLAG = re.compile(r"(?:^|\s)(?:--approve|-a)(?=\s|=|$|[;&|)])")
 # Bash, regex fallback for the denylist: anything that may write to GitHub.
@@ -229,8 +244,8 @@ def block_unreadable(unreadable):
         "github-write-marker: blocked — this GitHub write takes its body from a "
         "file the hook could not read, so it cannot see whether the body "
         "carries the agent marker:\n%s"
-        "Pass a literal path to a file that exists, or put the marker in the "
-        "command text itself, then retry. The body must end with this line, "
+        "Pass a literal path to a file that exists (write it in an earlier "
+        "command), or put the marker in the command text itself, then retry. The body must end with this line, "
         "on its own:\n%s\n"
         "(ADR 0023: docs/decisions/0023-mark-agent-contributions.md in "
         "Adam-S-Daniel/_agent-guidance.)\n" % (lines, FOOTER))
@@ -360,12 +375,14 @@ def current_branch(cwd):
 # Each write found is a record: {"marker": bool (the marker rule applies),
 # "approve": bool, "has_body": bool, "paths": [body-file paths, expanded],
 # "fields": [(name, text)], "files": [(name, path)], "stdin": bool,
-# "branch": bool (a push of the current branch), "cwd": str or None}.
+# "branch": bool (a push of the current branch), "cwd": str or None,
+# "values": [inline body texts], "shell": the Shell at that point or None,
+# "at": how many trace entries came before it}.
 
 def record(**kw):
     rec = {"marker": True, "approve": False, "has_body": False, "paths": [],
            "fields": [], "files": [], "stdin": False, "branch": False,
-           "cwd": None}
+           "cwd": None, "values": [], "shell": None, "at": 0}
     rec.update(kw)
     return rec
 
@@ -377,9 +394,51 @@ def expand(text, shell_vars):
     return os.path.expanduser(os.path.expandvars(text))
 
 
+def native(path):
+    """Git Bash's `/c/x` and `/tmp/x` as paths Windows Python can open."""
+    if os.name != "nt":
+        return path
+    m = re.match(r"^/([A-Za-z])(/.*)?$", path)
+    if m:
+        return "%s:%s" % (m.group(1), m.group(2) or "/")
+    if path == "/tmp" or path.startswith("/tmp/"):
+        return tempfile.gettempdir() + path[4:]
+    return path
+
+
+class Trace(list):
+    """The pipelines so far (TEXT WRITTEN BY THE SAME COMMAND below)."""
+
+    def __init__(self, entries=()):
+        super().__init__(entries)
+        self.answers = {}
+
+
+class Shell:
+    """What the walk over one command knows so far."""
+
+    def __init__(self, cwd, shell_vars=None, trace=None):
+        self.cwd = cwd
+        self.vars = {} if shell_vars is None else shell_vars
+        self.trace = Trace() if trace is None else trace
+        self.pipe = None  # the pipeline being read, not in the trace yet
+
+    def child(self):
+        """A subshell: its `cd` and assignments do not reach this one."""
+        return Shell(self.cwd, dict(self.vars), self.trace)
+
+    def path(self, word):
+        """A word as a path; one still holding `$`, or `-`, is left alone."""
+        word = native(expand(word, self.vars))
+        if word == "-" or "$" in word:
+            return word
+        return os.path.normpath(os.path.join(self.cwd, word)) if word else word
+
+
 def regex_records(text):
     """The pre-tokenizer check over raw text; it errs toward checking."""
-    is_gh_write = bool(GH_WRITE.search(text))
+    is_close = bool(GH_CLOSE.search(text))
+    is_gh_write = is_close or bool(GH_WRITE.search(text))
     is_api_write = bool(GH_API.search(text) and API_PATH.search(text)
                         and (API_METHOD.search(text) or API_BODY_FIELD.search(text)))
     # The denylist reads the whole command when it cannot be tokenized.
@@ -388,7 +447,7 @@ def regex_records(text):
         return [whole] if GH_ANY_WRITE.search(text) else []
     return [whole, record(
         approve=bool(GH_PR_REVIEW.search(text) and APPROVE_FLAG.search(text)),
-        has_body=bool((is_gh_write and BODY_FLAG.search(text))
+        has_body=bool(is_close or (is_gh_write and BODY_FLAG.search(text))
                       or (is_api_write and API_BODY_FIELD.search(text))),
         paths=[expand(p, {}) for _, p in BODY_FILE.findall(text)]
               + [expand(p, {}) for p in API_BODY_FILE.findall(text)],
@@ -399,7 +458,8 @@ def strip_heredocs(text, bodies=None):
     """Drop heredoc bodies (and backslash-newlines) outside quotes, so body
     prose is never tokenized as shell. Returns None when a heredoc has no
     closing delimiter line; the caller then tokenizes the text as it is.
-    Each body dropped is appended to `bodies` when one is given."""
+    Each body dropped is appended to `bodies` when one is given, as (text,
+    whether its delimiter was quoted, so the shell expands nothing in it)."""
     out, pending, quote = [], [], None
     i, n = 0, len(text)
     while i < n:
@@ -430,14 +490,16 @@ def strip_heredocs(text, bodies=None):
             m = HEREDOC_OP.match(text, i)
             if m:
                 delim = next(g for g in m.group(2, 3, 4) if g is not None)
-                pending.append((delim, m.group(1) == "-"))
+                quoted = m.group(4) is None or "\\" in m.group(0)
+                pending.append((delim, m.group(1) == "-", quoted))
                 out.append(text[i:m.end()])
                 i = m.end()
                 continue
         if c == "\n" and pending:
             out.append(c)
             j = i + 1
-            for delim, strip_tabs in pending:
+            for delim, strip_tabs, quoted in pending:
+                body = []
                 while True:
                     k = text.find("\n", j)
                     line = text[j:] if k == -1 else text[j:k]
@@ -446,9 +508,10 @@ def strip_heredocs(text, bodies=None):
                         break
                     if k == -1:
                         return None
-                    if bodies is not None:
-                        bodies.append(line)
+                    body.append(line)
                     j = k + 1
+                if bodies is not None:
+                    bodies.append(("\n".join(body), quoted))
             pending = []
             i = j
             continue
@@ -475,21 +538,34 @@ def is_redirect(tok):
             and not tok.endswith("("))
 
 
-def split_commands(tokens):
-    """Words grouped per simple command, redirections and targets removed."""
-    cmds, skip = [[]], False
+def split_commands(tokens, heredocs=()):
+    """The command as steps: ("cmd", words, redirections, heredoc texts) for
+    each simple command and ("op", token) for each operator between them."""
+    heredocs = list(heredocs)
+    steps, words, redirs, texts, op = [], [], [], [], None
+
+    def close():
+        if words or redirs:
+            steps.append(("cmd", list(words), list(redirs), list(texts)))
+        del words[:], redirs[:], texts[:]
+
     for t in tokens:
-        if skip:
-            skip = False
-            continue
-        if is_op(t):
-            if is_redirect(t):
-                skip = True
+        if op is not None:
+            if op == "<<":
+                if heredocs:
+                    texts.append(heredocs.pop(0)[0])
             else:
-                cmds.append([])
-            continue
-        cmds[-1].append(t)
-    return [c for c in cmds if c]
+                redirs.append((op, t))
+            op = None
+        elif is_op(t) and is_redirect(t):
+            op = t
+        elif is_op(t):
+            close()
+            steps.append(("op", t))
+        else:
+            words.append(t)
+    close()
+    return steps
 
 
 def substitutions(word):
@@ -517,15 +593,17 @@ API_VALUE_FLAGS = {"-H", "--header", "-q", "--jq", "-t", "--template",
                    "--hostname", "--cache", "-p", "--preview"}
 
 
-def gh_record(args, shell_vars):
+def gh_record(args, sh):
     """A record when `gh <args>` is a GitHub write, else None."""
     if not args:
         return None
     sub, act = args[0], (args[1] if len(args) > 1 else "")
-    fields, files, stdin = [], [], False
+    fields, files, stdin, values = [], [], False, []
     if sub in ("issue", "pr") and act in GH_DENYLIST_ACTS:
-        marker = ((sub == "issue" and act in ("create", "comment", "edit")) or
-                  (sub == "pr" and act in ("create", "comment", "edit", "review")))
+        # Every act the denylist reads can carry text, but `gh issue` has no
+        # review or merge.
+        marker = sub == "pr" or act not in ("review", "merge")
+        closes = act in ("close", "reopen")
         rest = args[2:]
         has_body, paths = False, []
         for j, a in enumerate(rest):
@@ -534,7 +612,11 @@ def gh_record(args, shell_vars):
             if flag in GH_TEXT_FLAGS and (eq or nxt is not None) and \
                     not (sub == "issue" and flag in ("-H", "-s")):
                 fields.append((GH_TEXT_FLAGS[flag], val if eq else nxt))
+                if GH_TEXT_FLAGS[flag] in ("body", "comment"):
+                    values.append(val if eq else nxt)
             if a in ("--body", "-b") or a.startswith(("--body=", "-b=")):
+                has_body = True
+            elif closes and flag in ("--comment", "-c"):
                 has_body = True
             elif a in ("--body-file", "-F"):
                 has_body = True
@@ -546,7 +628,7 @@ def gh_record(args, shell_vars):
         approve = (sub == "pr" and act == "review"
                    and any(a in ("--approve", "-a") or a.startswith("--approve=")
                            for a in rest))
-        paths = [expand(p, shell_vars) for p in paths]
+        paths = [sh.path(p) for p in paths]
         files = [("body", p) for p in paths if p != "-"]
         stdin = "-" in paths
     elif sub == "api":
@@ -582,13 +664,15 @@ def gh_record(args, shell_vars):
                     if src == "-":
                         stdin = True
                     else:
-                        files.append((key, expand(src, shell_vars)))
+                        files.append((key, sh.path(src)))
                 else:
                     fields.append((key, val))
                 if key == "body":
                     body_field = True
                     if typed and val.startswith("@"):
                         paths.append(val[1:])
+                    else:
+                        values.append(val)
                 j += step
                 continue
             elif a == "--input" or a.startswith("--input="):
@@ -596,7 +680,7 @@ def gh_record(args, shell_vars):
                 if src == "-":
                     stdin = True
                 elif src:
-                    files.append(("input", expand(src, shell_vars)))
+                    files.append(("input", sh.path(src)))
                 if "=" not in a:
                     j += 2
                     continue
@@ -612,11 +696,13 @@ def gh_record(args, shell_vars):
         marker = bool(any(API_PATH.search(a) for a in rest)
                       and (method or body_field))
         has_body, approve = body_field, False
-        paths = [expand(p, shell_vars) for p in paths]
+        paths = [sh.path(p) for p in paths]
     else:
         return None
     return record(marker=marker, approve=approve, has_body=has_body,
-                  paths=paths, fields=fields, files=files, stdin=stdin)
+                  paths=paths, fields=fields, files=files, stdin=stdin,
+                  values=[expand(v, sh.vars) for v in values], shell=sh.child(),
+                  at=len(sh.trace))
 
 
 GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
@@ -659,29 +745,227 @@ def git_push_record(args, shell_vars):
     return record(marker=False, fields=fields, branch=branch, cwd=cwd)
 
 
-def analyze(text, shell_vars, depth=0):
+# ── Text written by the same command ────────────────────────────────────────
+# Each pipeline that may write a file leaves one trace entry, in order:
+# {"outs": {path: appended?}, "ins": [paths its text is copied from], "live":
+# bool (its text is a fetched issue, PR or comment body), "code": str (the
+# program an interpreter runs), "names": [paths that program or its arguments
+# name]}. `trace_back` walks the entries back from a write to where its body file
+# came from. Nothing here runs a command; it only reads files.
+COPIES = {"cat", "sed", "awk", "perl", "envsubst", "tr", "tee", "jq", "cp", "mv"}
+INTERPRETER = re.compile(r"^(?:python[0-9.]*|node|perl|ruby|bash|sh|zsh|dash)(?:\.exe)?$")
+SCRIPT = re.compile(r"\.(?:py|sh|js|mjs|cjs|rb|pl)$")
+# Data that can hold other people's marked text, so never a body's source.
+DATA_FILE = re.compile(r"\.(?:json|jsonl|ndjson|csv|tsv|log)$", re.I)
+API_OBJECT = re.compile(r"/(?:issues|pulls|comments)/(?!comments$)[^/?]+$")
+STRING = re.compile(r"'([^'\n]{1,300})'|\"([^\"\n]{1,300})\"")
+VAR_FROM_COMMAND = re.compile(r"(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=\$\(")
+MAX_READ = 1 << 20
+TAIL = 800  # a body's footer is near its end
+
+
+def small_text(path):
+    """A regular file's text, or None; never a device, pipe or huge file."""
+    try:
+        if (re.match(r"^/(?:proc|sys|dev)/", path) or not os.path.isfile(path)
+                or os.path.getsize(path) > MAX_READ):
+            return None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except (OSError, ValueError):
+        return None
+
+
+def fetches_body(args):
+    """Is `gh <args>` a read of one issue's, PR's or comment's body?"""
+    if not any("body" in a for a in args):
+        return False
+    if args[0] in ("issue", "pr"):
+        return args[1:2] == ["view"]
+    return args[0] == "api" and any(API_OBJECT.search(a) for a in args[1:])
+
+
+def note_command(words, redirs, texts, sh):
+    """Add one simple command to the pipeline being read."""
+    if sh.pipe is None:
+        sh.pipe = {"outs": {}, "ins": [], "live": False, "code": "",
+                   "names": [], "copies": True}
+    entry = sh.pipe
+    for op, target in redirs:
+        if op in (">", ">>", ">|", "&>", "&>>"):
+            entry["outs"][sh.path(target)] = op.endswith(">>")
+        elif op == "<":
+            entry["ins"].append(sh.path(target))
+    if not words:
+        return
+    base = words[0].rsplit("/", 1)[-1]
+    plain = [a for a in words[1:] if not a.startswith("-")]
+    if base == "gh":
+        if fetches_body(words[1:] or [""]):
+            entry["live"] = True
+        else:
+            entry["copies"] = False
+    elif INTERPRETER.match(base) or SCRIPT.search(base):
+        code = list(texts)
+        files = plain if INTERPRETER.match(base) else [words[0]] + plain
+        for j, a in enumerate(words[1:], start=1):
+            if a in ("-c", "-e") and j + 1 < len(words):
+                code.append(words[j + 1])
+        if files and SCRIPT.search(files[0]):
+            code.append(small_text(sh.path(files[0])) or "")
+        code = "\n".join(code)
+        named = [a or b for a, b in STRING.findall(code)][:200]
+        entry["code"] += code + "\n"
+        entry["names"] += [sh.path(w) for w in files + named if "\0" not in w]
+    elif base in ("cp", "mv") and len(plain) > 1:
+        dest = sh.path(plain[-1])
+        sources = [sh.path(a) for a in plain[:-1]]
+        for src in sources:
+            into = plain[-1].endswith("/") or os.path.isdir(dest)
+            out = os.path.join(dest, os.path.basename(src)) if into else dest
+            entry["outs"][out] = False
+        entry["ins"] += sources
+    elif base == "tee":
+        for a in plain:
+            entry["outs"][sh.path(a)] = any(
+                f in ("-a", "--append") for f in words[1:])
+    elif base in COPIES:
+        entry["ins"] += [sh.path(a) for a in plain]
+    else:
+        entry["copies"] = False
+
+
+def end_pipeline(sh):
+    entry, sh.pipe = sh.pipe, None
+    if entry and (entry["outs"] or entry["code"]):
+        if not entry["copies"]:
+            entry["ins"], entry["live"] = [], False
+        sh.trace.append(entry)
+
+
+def traced(path, trace, at, used, tail=False):
+    """`trace_back`, with each answer kept: a long command asks it again."""
+    key = (path, at, tail)
+    if key not in trace.answers:
+        trace.answers[key] = trace_back(path, trace, at, used, tail)
+    return trace.answers[key]
+
+
+def trace_back(path, trace, at, used, tail):
+    """Does the text `path` holds before trace entry `at` carry the marker?
+    `tail`: the text reaches the body through a program, so only a file that
+    ends with the marker counts, and a fetched body does not. Files the text
+    comes from are added to `used`."""
+    for i in range(at - 1, -1, -1):
+        entry = trace[i]
+        if path in entry["outs"]:
+            if entry["live"] and not tail:
+                used.update(entry["ins"])
+                return True
+            if any([traced(p, trace, i, used, tail) for p in entry["ins"]]):
+                used.update(entry["ins"])
+                return True
+            if entry["code"] and from_program(path, entry, trace, i, used):
+                return True
+            if entry["outs"][path]:
+                continue  # appended to: what it held before still counts
+            return False
+        if entry["code"] and (path in entry["names"]
+                              or os.path.basename(path) in entry["code"]):
+            if from_program(path, entry, trace, i, used):
+                return True
+            # Edited in place: what it held before still counts.
+    if DATA_FILE.search(path):
+        return False
+    text = small_text(path)
+    if text is None or TOKEN not in (text[-TAIL:] if tail else text):
+        return False
+    used.add(path)
+    return True
+
+
+def from_program(path, entry, trace, i, used):
+    """Did an interpreter make `path` from marked text?"""
+    if TOKEN in entry["code"]:
+        return True
+    return any(traced(p, trace, i, used, True)
+               for p in dict.fromkeys(entry["names"])
+               if p != path and not SCRIPT.search(p))
+
+
+def traced_value(value, rec, used):
+    """Is an inline body `$(...)` text that carries the marker?"""
+    for inner in substitutions(value):
+        sh = rec["shell"].child()
+        sh.trace = Trace(sh.trace[:rec["at"]])
+        heredocs = []
+        stripped = strip_heredocs(inner, heredocs)
+        try:
+            steps = split_commands(tokenize(inner if stripped is None else stripped),
+                                   heredocs)
+        except ValueError:
+            continue
+        # One pipeline only, its output captured under a name no file has.
+        if any(s[0] == "op" and s[1] != "|" for s in steps):
+            continue
+        for s in steps:
+            if s[0] == "cmd":
+                note_command(s[1], s[2], s[3], sh)
+        if sh.pipe:
+            sh.pipe["outs"]["\0"] = False
+            end_pipeline(sh)
+            if traced("\0", sh.trace, len(sh.trace), used):
+                return True
+    return False
+
+
+def analyze(text, sh, depth=0):
     """Every GitHub write in a shell command, as records."""
     if depth > 4:
         return regex_records(text)
-    stripped = strip_heredocs(text)
+    heredocs = []
+    stripped = strip_heredocs(text, heredocs)
     try:
         tokens = tokenize(text if stripped is None else stripped)
     except ValueError:
         return regex_records(text)
     records = []
     # A backtick span may cross words, so it is cut from the text, not a word.
-    if "`" in text:
-        for span in text.split("`")[1::2]:
-            records += analyze(span, shell_vars, depth + 1)
-    for words in split_commands(tokens):
+    # A heredoc with a quoted delimiter is plain text: no span in it runs.
+    for part in ([text] if stripped is None else
+                 [stripped] + [b for b, quoted in heredocs if not quoted]):
+        for span in part.split("`")[1::2]:
+            records += analyze(span, sh.child(), depth + 1)
+    # `NAME=$(...)` unquoted is split at the `(`; keep its command's text.
+    from_command = {}
+    whole = text if stripped is None else stripped
+    for m in VAR_FROM_COMMAND.finditer(whole):
+        inner = substitutions(whole[m.end() - 2:])
+        if inner:
+            from_command[m.group(1)] = "$(%s)" % inner[0]
+    outer = []
+    for step in split_commands(tokens, heredocs if stripped is not None else ()):
+        if step[0] == "op":
+            if step[1] != "|":
+                end_pipeline(sh)
+            for ch in step[1]:
+                if ch == "(":
+                    outer.append((sh.cwd, sh.pipe))
+                    sh.pipe = None
+                elif ch == ")" and outer:
+                    sh.cwd, sh.pipe = outer.pop()
+            continue
+        _, words, redirs, texts = step
         for w in words:
             for inner in substitutions(w):
-                records += analyze(inner, shell_vars, depth + 1)
+                records += analyze(inner, sh.child(), depth + 1)
         i = 0
         while True:
             while i < len(words) and ASSIGN.match(words[i]):
                 name, _, value = words[i].partition("=")
-                shell_vars[name] = expand(value, shell_vars)
+                sh.vars[name] = (from_command[name]
+                                 if value == "$" and name in from_command
+                                 else expand(value, sh.vars))
                 i += 1
             if i < len(words) and words[i] in WRAPPERS:
                 i += 1
@@ -689,6 +973,7 @@ def analyze(text, shell_vars, depth=0):
                     i += 1
                 continue
             break
+        note_command(words[i:], redirs, texts, sh)
         if i >= len(words):
             continue
         cmd0, args = words[i], words[i + 1:]
@@ -697,22 +982,28 @@ def analyze(text, shell_vars, depth=0):
             for a in args:
                 if ASSIGN.match(a):
                     name, _, value = a.partition("=")
-                    shell_vars[name] = expand(value, shell_vars)
+                    sh.vars[name] = expand(value, sh.vars)
+        elif cmd0 == "cd":
+            where = [a for a in args if a == "-" or not a.startswith("-")] or ["~"]
+            where = sh.path(where[0])
+            if where != "-" and "$" not in where:
+                sh.cwd = where
         elif base in SHELLS:
             for j, a in enumerate(args):
                 if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a) and j + 1 < len(args):
-                    records += analyze(args[j + 1], shell_vars, depth + 1)
+                    records += analyze(args[j + 1], sh.child(), depth + 1)
                     break
         elif cmd0 == "eval":
-            records += analyze(" ".join(args), shell_vars, depth + 1)
+            records += analyze(" ".join(args), sh, depth + 1)
         elif base == "gh":
-            rec = gh_record(args, shell_vars)
+            rec = gh_record(args, sh)
             if rec:
                 records.append(rec)
         elif base == "git":
-            rec = git_push_record(args, shell_vars)
+            rec = git_push_record(args, sh.vars)
             if rec:
                 records.append(rec)
+    end_pipeline(sh)
     return records
 
 
@@ -776,15 +1067,15 @@ if isinstance(cmd, list) and all(isinstance(w, str) for w in cmd):
 if not isinstance(cmd, str):
     allow()
 
+cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else ""
 try:
-    records = analyze(cmd, {})
+    records = analyze(cmd, Shell(cwd))
 except Exception:
     records = regex_records(cmd)  # a tokenizer fault fails toward checking
 if not records:
     allow()
 
 # ── The privacy denylist, over every write's user-visible fields ──────────
-cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else ""
 fields = [f for r in records for f in r["fields"]]
 for r in records:
     for name, path in r["files"]:
@@ -800,7 +1091,22 @@ if any(r["stdin"] for r in records):
     if strip_heredocs(cmd, bodies) is None:
         fields.append(("command", cmd))
     else:
-        fields.append(("body", "\n".join(bodies)))
+        fields.append(("body", "\n".join(b for b, _ in bodies)))
+# A body made from other files in this command: their text goes out too.
+made_from, is_traced = set(), False
+if TOKEN not in cmd:
+    for r in records:
+        if r["marker"] and r["shell"]:
+            trace = r["shell"].trace
+            for path in r["paths"]:
+                if path != "-" and "$" not in path:
+                    is_traced |= traced(path, trace, r["at"], made_from)
+            for value in r["values"]:
+                is_traced |= traced_value(value, r, made_from)
+for path in sorted(made_from):
+    text = small_text(path)
+    if text is not None:
+        fields.append(("body", text))
 check_denylist(fields)
 
 records = [r for r in records if r["marker"]]
@@ -810,7 +1116,7 @@ if not records:
 if any(r["approve"] for r in records):
     block_approve()
 
-if TOKEN in cmd:
+if TOKEN in cmd or is_traced:
     allow()
 
 unreadable = []

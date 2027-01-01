@@ -177,8 +177,109 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "gh pr create --title T --body-file - <<'EOF'${nl}It's a body.${nl}EOF"
     assert_contains "$d/err-$n" "stdin" \
         "github-write-marker: the heredoc block says the body comes from stdin"
+    gwmc 0 "a quoted heredoc whose prose quotes a gh command in backticks" \
+        "cat >> notes.md <<'EOF'${nl}Run \`gh pr create --body-file x.md\` next.${nl}EOF"
     gwmc 2 "unmarked gh pr comment after a heredoc" \
         "cat <<'EOF' > notes.txt${nl}It's a note; gh is mentioned.${nl}EOF${nl}gh pr comment 1 --body hi"
+
+    # ── Closing, reopening and merging with text; GitHub in capitals ──
+    gwmc 2 "unmarked gh issue close --comment" \
+        'gh issue close 5 --comment "Done."'
+    gwmc 2 "unmarked gh issue close -c" \
+        'gh issue close 5 -r completed -c "Done."'
+    gwmc 2 "unmarked gh pr reopen --comment=" \
+        'gh pr reopen 5 --comment="Back."'
+    gwmc 2 "unmarked gh pr merge --body" \
+        'gh pr merge 5 --merge --body "All good."'
+    gwmc 2 "gh pr merge whose --body-file lacks the marker" \
+        "gh pr merge 5 --merge --body-file $d/unmarked.md"
+    gwmc 2 "unmarked gh issue close --comment in an untokenizable command" \
+        "gh issue close 5 --comment it's done"
+    gwmc 0 "marked gh issue close --comment" \
+        "gh issue close 5 --comment \"Done. $mark\""
+    gwmc 0 "marked gh pr merge --body" \
+        "gh pr merge 5 --merge --body \"All good. $mark\""
+    gwmc 0 "gh issue close with no comment" \
+        'gh issue close 5 --reason completed'
+    gwmc 0 "gh pr merge with no body" \
+        'gh pr merge 5 --merge --delete-branch'
+    gwm 2 "unmarked MCP add_issue_comment (mcp__GitHub__)" \
+        '{"tool_name":"mcp__GitHub__add_issue_comment","tool_input":{"owner":"o","repo":"r","issue_number":5,"body":"Done."}}'
+    gwm 0 "marked MCP add_issue_comment (mcp__GitHub__)" \
+        "{\"tool_name\":\"mcp__GitHub__add_issue_comment\",\"tool_input\":{\"body\":\"Done. $mark\"}}"
+    gwm 0 "an MCP read (mcp__GitHub__) with a body" \
+        '{"tool_name":"mcp__GitHub__issue_read","tool_input":{"body":"Done."}}'
+
+    # ── A relative path after cd ──
+    mkdir -p "$d/sub" "$d/bare"
+    cp "$d/marked.md" "$d/sub/body.md"
+    cp "$d/unmarked.md" "$d/body.md"
+    gwmc 0 "--body-file relative to a cd in the command" \
+        "cd $d/sub && gh pr create --title T --body-file body.md" "$d"
+    gwmc 0 "--body-file relative to a relative cd" \
+        'cd sub; gh api repos/o/r/issues -X POST -F body=@body.md' "$d"
+    gwmc 0 "--body-file ../ after a cd" \
+        "cd $d/bare && gh pr edit 5 --body-file ../marked.md" "/"
+    gwmc 2 "an unmarked --body-file after a cd" \
+        "cd $d && gh pr create --title T --body-file body.md" "$d/sub"
+    gwmc 2 "a cd inside ( ) does not outlive it" \
+        '(cd sub && ls); gh pr create --title T --body-file body.md' "$d"
+    gwmc 0 "a --body-file inside the same ( ) as its cd" \
+        '(cd sub && gh pr create --title T --body-file body.md)' "$d"
+
+    # ── A body file the same command writes ──
+    # None of the written files exists when the hook runs. Each form has an
+    # accepted leg and, beside it, the unmarked one that must still block.
+    printf '{"body":"Someone said: %s"}\n' "$mark" > "$d/data.json"
+    printf '%s\n' "open('made.md', 'w').write('x $mark')" > "$d/gen.py"
+    printf '%s\n' "open('made.md', 'w').write('x')" > "$d/genbare.py"
+    local post='gh pr edit 5 --body-file new.md' live='gh pr view 5 --json body --jq .body'
+    gwmc 0 "sed of a marked file into the body file" \
+        "sed 's|A|B|' marked.md > new.md && $post" "$d"
+    gwmc 2 "sed of an unmarked file into the body file" \
+        "sed 's|A|B|' unmarked.md > new.md && $post" "$d"
+    gwmc 0 "cat of parts, one of them marked" \
+        "cat unmarked.md marked.md > new.md && $post" "$d"
+    gwmc 2 "cat of parts, none marked" \
+        "cat unmarked.md body.md > new.md && $post" "$d"
+    gwmc 0 "cp of a marked file, then an append" \
+        "cp marked.md new.md && printf 'more' >> new.md && $post" "$d"
+    gwmc 2 "cp of an unmarked file, then an append" \
+        "cp unmarked.md new.md && printf 'more' >> new.md && $post" "$d"
+    gwmc 2 "a marked copy overwritten with new text" \
+        "cp marked.md new.md; echo fresh > new.md; $post" "$d"
+    gwmc 0 "a fetched live body posted back" \
+        "$live > new.md && $post" "$d"
+    gwmc 0 "a fetched live body edited by python" \
+        "$live > new.md && python3 - <<'E'${nl}p='new.md'; s=open(p).read(); open(p,'w').write(s+'x')${nl}E${nl}$post" "$d"
+    gwmc 0 "a fetched comment body edited by sed" \
+        "gh api repos/o/r/issues/comments/9 --jq .body > new.md; sed -i 's/a/b/' new.md; $post" "$d"
+    gwmc 2 "a new body python writes beside a fetched one" \
+        "$live > old.md && python3 - <<'E'${nl}s=open('old.md').read(); open('new.md','w').write('fresh')${nl}E${nl}$post" "$d"
+    gwmc 2 "a fetched title is not a body" \
+        "gh pr view 5 --json title > new.md && $post" "$d"
+    gwmc 2 "a fetched list of comments is not a body" \
+        "gh api repos/o/r/issues/5/comments --jq '.[].body' > new.md && $post" "$d"
+    gwmc 0 "python fills a marked template into the body file" \
+        "python3 - <<'E'${nl}open('$d/new.md','w').write(open('$d/marked.md').read())${nl}E${nl}gh pr create --title T --body-file $d/new.md" "$d"
+    gwmc 2 "python writes an unmarked body" \
+        "python3 - <<'E'${nl}open('$d/new.md','w').write('hi')${nl}E${nl}gh pr create --title T --body-file $d/new.md" "$d"
+    gwmc 2 "python reads marked data and writes an unmarked body" \
+        "python3 -c \"import json; d=json.load(open('data.json')); open('new.md','w').write(str(len(d)))\" && $post" "$d"
+    gwmc 0 "a script whose text holds the marker writes the body file" \
+        'cd '"$d"' && python3 gen.py && gh issue create --title T --body-file made.md' "/"
+    gwmc 2 "a script whose text holds no marker writes the body file" \
+        'cd '"$d"' && python3 genbare.py && gh issue create --title T --body-file made.md' "/"
+    gwmc 2 "a heredoc with no marker writes the body file" \
+        "cat > new.md <<'EOF'${nl}Plain.${nl}EOF${nl}$post" "$d"
+    gwmc 0 "--body \"\$(cat <marked file>)\"" \
+        'gh pr comment 5 --body "$(cat marked.md)"' "$d"
+    gwmc 2 "--body \"\$(cat <unmarked file>)\"" \
+        'gh pr comment 5 --body "$(cat unmarked.md)"' "$d"
+    gwmc 0 "an inline body edited from the live one through a variable" \
+        "new=\$($live | sed 's/a/b/'); gh issue edit 5 --body \"\$new\"" "$d"
+    gwmc 2 "an inline body from an unrelated command" \
+        'gh pr comment 5 --body "$(date)"' "$d"
 
     # ── Privacy denylist: a personal detail never reaches GitHub ──
     # The terms are made up; the block message must name the field and the
@@ -212,6 +313,10 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwm_quiet "a --head block"
     gwmc 2 "denylisted term in a --body-file" \
         "gh pr create --title T --body-file $d/denied-body.md"
+    gwmc 2 "denylisted term in a file the body file is made from" \
+        "sed 's/a/b/' $d/denied-body.md > $d/new.md && gh pr edit 5 --body-file $d/new.md"
+    gwmc 2 "denylisted term in a --body-file relative to a cd" \
+        "cd $d && gh pr create --title T --body-file denied-body.md" "/"
     gwmc 2 "denylisted term in a heredoc read from stdin" \
         "gh pr create --title T --body-file - <<'EOF'${nl}About zebrafinch.${nl}${mark}${nl}EOF"
     gwmc 2 "denylisted term in a \$(cat <<EOF) body" \
