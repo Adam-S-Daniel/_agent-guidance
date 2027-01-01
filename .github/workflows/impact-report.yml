@@ -3,7 +3,7 @@ name: Impact report
 # merged, reverted, agent-authored, red after merge; agent-checks CI runs and
 # failures on PR heads) per fleet repo per ISO week over the last 8 weeks, and
 # publishes them as usage/weekly-ci.json on skills-evals' persistent/eval-results
-# branch for the project dashboard's impact view. Private repos are folded
+# branch for the ACSI Dashboard's impact view. Private repos are folded
 # into one "private" row per week; nothing identifying reaches the file or
 # this public log.
 #
