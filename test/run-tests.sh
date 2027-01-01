@@ -5845,7 +5845,6 @@ TEST_GROUPS=(
     codex
     memory_home
     memory_audit
-    article_watch
     github_write_marker
     gitattr
     automerge
@@ -6129,11 +6128,6 @@ GROUP_codex_memory_audit=(
 # shellcheck disable=SC2034
 GROUP_memory_audit=(
     test_memory_audit
-)
-
-# shellcheck disable=SC2034
-GROUP_article_watch=(
-    test_article_watch
 )
 
 GROUP_runner=(

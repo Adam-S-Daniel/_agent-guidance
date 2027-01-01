@@ -66,7 +66,7 @@ DATA_FILES=(
     "docs/routines/memory-promotion.md|README.md scripts/worker-preflight.js test/test-fleet-worker-fire.js test/test-prompt-audit-sweep.js scripts/ci-scope.sh|self_hosted"
     "docs/routines/memory-curation.md|README.md scripts/memory_audit.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh test/groups/runner.sh|memory_audit self_hosted"
     "docs/routines/fleet-health-audit.md|README.md scripts/guidance-overlap.js scripts/ci-scope.sh|self_hosted"
-    "docs/routines/article-lift.md|.github/workflows/article-watch.yml scripts/article_watch.py test/test-prompt-audit-sweep.js scripts/ci-scope.sh|article_watch self_hosted"
+    "docs/routines/article-lift.md|test/test-prompt-audit-sweep.js scripts/ci-scope.sh|self_hosted"
 )
 
 emit() {
