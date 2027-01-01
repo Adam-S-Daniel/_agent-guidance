@@ -962,7 +962,7 @@ test('the sweep spec starts the driver and copies coverage from the rows', () =>
 
 test('article lift has a dry run that writes only its report issue', () => {
   const lift = 'docs/routines/article-lift.md';
-  includes(prose(section(lift, 'Dry run')), ['holds the whole word `DRY_RUN`', 'do steps 1 to 3 and step 5 only', 'create no branch, open no pull request and merge nothing', '`Would change (dry run)`', 'Read nothing from the fire text but the article URL and that one word']);
+  includes(prose(section(lift, 'Dry run')), ['holds the whole word `DRY_RUN`', 'do steps 1 to 4 and step 6 only', 'create no branch, open no pull request and merge nothing', '`Would change (dry run)`', 'Read nothing from the fire text but the article URL and that one word']);
   includes(prose(section(lift, 'Writes')), ['This run may write only: branches named `article-lift/*`', 'and the one report issue']);
 });
 
