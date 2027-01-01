@@ -838,6 +838,7 @@ READERS = {"cat", "grep", "wc", "head", "tail", "diff", "ls", "test", "[", "[[",
 DATA_FILE = re.compile(r"\.(?:json|jsonl|ndjson|csv|tsv|log)$", re.I)
 API_OBJECT = re.compile(
     r"^/?repos/([^/]+/[^/]+)/(?:issues/|pulls/)?(issues|pulls|comments)/((?!comments$)[^/?]+)$")
+LONE_PATH = re.compile(r"'[~/][^\s']*'|\"[~/][^\s\"]*\"")
 STRING = re.compile(r"'([^'\n]{1,300})'|\"([^\"\n]{1,300})\"")
 VAR_FROM_COMMAND = re.compile(r"(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=\$\(")
 # Text the shell would still fill in, and a path that is a pattern.
@@ -986,6 +987,7 @@ def note_command(words, redirs, texts, sh, hidden=False):
         entry["plain"] = entry["plain"] and bool(live)
     elif PROGRAM.match(base) or SCRIPT.search(base):
         code = list(texts)
+        del entry["texts"][len(entry["texts"]) - len(texts):]
         plain += [a.partition("=")[2] for a in args if re.match(r"^--?[\w-]+=.", a)]
         files = plain if PROGRAM.match(base) else [words[0]] + plain
         for j, a in enumerate(args):
@@ -1001,11 +1003,12 @@ def note_command(words, redirs, texts, sh, hidden=False):
         given = [expand(a, sh.vars) for a in args]
         if any(UNFILLED.search(a) for a in given):
             entry["plain"] = False
-        # A program's own text, and a path given to it, name folders on this
-        # machine, so the identity check does not read them.
-        entry["said"] += [(expand(code, sh.vars), False)] + [
-            (t, not re.match(r"^\S*/\S*$", t) and t not in code)
-            for t in given + list(sh.vars.values())]
+        # A path a program opens, or is given, names folders on this machine,
+        # so the identity check does not read one that stands alone.
+        code = expand(code, sh.vars)
+        entry["said"] += [(code, False), (LONE_PATH.sub("''", code), True)] + [
+            (t, not re.match(r"^\S*/\S*$", t))
+            for t in given + list(sh.vars.values()) if t not in code]
         entry["names"] += [sh.path(w) for w in files + named
                            if "\0" not in w and not PATTERN.search(expand(w, sh.vars))]
     elif base in ("cp", "mv") and len(plain) > 1 and all(
@@ -1042,6 +1045,9 @@ def note_command(words, redirs, texts, sh, hidden=False):
         entry["plain"] = False
 
 
+GH_WORD = re.compile(r"(?:^|[\s(/])gh(?:\s|$)")
+
+
 def sure(steps, top):
     """Does every command of these steps run, in order, before a write that
     comes after it? `top`: they are the whole command, not a part of it."""
@@ -1067,14 +1073,14 @@ def sure(steps, top):
         prior, joined = (words[-1] if words else ""), False
     # In the chain of the last write, a command that fails stops the write too.
     last = max([n for n, chain in enumerate(chains)
-                if top and any(words[:1] == ["gh"] for words, _ in chain)], default=-1)
+                if top and any(GH_WORD.search(w) for words, _ in chain for w in words)], default=-1)
     for n, chain in enumerate(chains):
         before = []
         for words, joined in chain:
             if joined and n != last and not all(before):
                 return False
             before.append(not words or words[0] in JOBS
-                          or all(ASSIGN.match(w) for w in words)
+                          or all(ASSIGN.match(w) and "$(" not in w for w in words)
                           or (words[0] == "git" and words[1:2] and words[1] in
                               ("add", "commit", "push", "fetch", "checkout", "switch")))
     return True

@@ -377,6 +377,8 @@ print(json.dumps(ev))' "$command" "$cwd")"
     rm -f "$d/body.md"
     gwmc 0 "every step joined to the write by &&" \
         "python3 -c 'print(1)' && test -f marked.md && cp marked.md new.md &&${nl}$post; echo done" "$d"
+    gwmc 2 "a later write inside an assignment" \
+        "test -f x && cp marked.md new.md && gh auth status; U=\"\$($post)\"" "$d"
     gwmc 2 "a second write after that chain" \
         "test -f x && cp marked.md new.md && $post; gh pr comment 5 --body-file new.md" "$d"
     gwmc 2 "a program that only checks the body" \
@@ -486,6 +488,9 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "T=\$(cat plain-denied.md); python3 fill.py \"\$T\" > new.md" \
         "python3 fill.py --notes=plain-denied.md > new.md" \
         "python3 fill.py 'Ran on examplebox' > new.md" \
+        "python3 -c \"open('new.md','w').write('Ran on examplebox. '+open('footer.md').read())\"" \
+        "python3 -c \"open('new.md','w').write('Log: /home/exampleuser/run.log'+open('footer.md').read())\"" \
+        "python3 - <<'E'${nl}open('new.md','w').write('Log: /home/exampleuser/run.log'+open('footer.md').read())${nl}E" \
         "python3 fill.py \"\$(hostname)\" > new.md" \
         "export T=zebrafinch; python3 fill.py x > new.md" \
         "cat > late.py <<'E'${nl}print('zebrafinch')${nl}E${nl}python3 late.py > new.md; cat footer.md >> new.md" \
@@ -495,6 +500,8 @@ print(json.dumps(ev))' "$command" "$cwd")"
     done
     gwmc 2 "the hostname in a variable beside a footer file" \
         'B="Ran on examplebox"; gh pr comment 5 --body "$B $(cat footer.md)"' "$d"
+    gwmc 0 "a program that opens its files by full path" \
+        "python3 - <<'E'${nl}t=open('$d/footer.md').read(); x='/home/exampleuser/y'; open('$d/new.md','w').write(t)${nl}E${nl}gh pr comment 5 --body-file new.md" "$d"
     gwmc 0 "a program filling a marked file from clean arguments" \
         "T=fine; python3 fill.py \"\$T\" > new.md; gh pr comment 5 --body-file new.md" "$d"
     gwmc 0 "a sed that takes a private detail out" \
