@@ -1104,8 +1104,11 @@ later run, never this one (in step 2d, after item 4's hour), and merges only
 on that review's `CLEAN`. That reviewer also gets the `Review findings:`
 blocks of the fix commits and their messages, reads the messages as part of
 the PR body, and answers `CLEAN` only if each quoted finding is fixed, so
-a fix cannot re-roll a refusal into a `CLEAN`. A `FINDINGS` on the fixed
-head comes back here while item 2 allows.
+a fix cannot re-roll a refusal into a `CLEAN`. Tell it that a count or list
+in the PR body is superseded by the message of a later fix commit (one with a
+`Review-fix-round:` trailer) that changes it. A mismatch which such a message
+explains is not a finding; any other mismatch still is. A `FINDINGS` on the
+fixed head comes back here while item 2 allows.
 
 ### 3. Tell the owner which PRs need him
 
