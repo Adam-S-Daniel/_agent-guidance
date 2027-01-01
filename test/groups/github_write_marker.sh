@@ -347,8 +347,9 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "sed -i 's/x*/_/g' new.md"; do
         gwmc 2 "a marked copy, then: $cut" "cp marked.md new.md; $cut; $post" "$d"
     done
-    for cut in "sed -i 's/q/b/' new.md" "sed -i 's/v1\\.[0-9]*/v2/g' new.md" \
-        "sed -i 's/^/> /' new.md" "sed -i 's/(x)/y/' new.md" "sed -i -e 's|q|b|g' -e 's/c/d/' new.md" \
+    # These patterns hold a `_`, which no login can, so no owner's marker matches.
+    for cut in "sed -i 's/q_q/b/' new.md" "sed -i 's/v1\\.[0-9]*/v2/g' new.md" \
+        "sed -i 's/^/> /' new.md" "sed -i 's/(x)/y/' new.md" "sed -i -e 's|q_q|b|g' -e 's/c_c/d/' new.md" \
         "cat new.md" "wc -c new.md" "grep -c x new.md" "head -3 new.md" \
         "echo more >> new.md" "echo more | tee -a new.md" \
         "python3 -c \"print(len(open('new.md').read()))\"" \
