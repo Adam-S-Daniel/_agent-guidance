@@ -61,6 +61,8 @@ test_sync_agent_checks() {
     ac_section "$out-dry.log" ac-none > "$out-dry-none"
     assert_contains "$out-dry-none" "[DRY RUN] Would write $runner (runner missing)" \
         "agent-checks (dry run): the runner is reported"
+    assert_contains "$out-dry-none" "[DRY RUN] Would add .github/pull_request_template.md" \
+        "agent-checks (dry run): the pull request template is reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would add $wf" \
         "agent-checks (dry run): the workflow is reported"
     assert_contains "$out-dry-none" "[DRY RUN] Would write .githooks/dated-phrasing.js, its allowlist and package files, action-release-age.js, workflow-rules.js and privacy-denylist.py (dated-phrasing missing)" \
@@ -319,6 +321,20 @@ $sec_line
         pass "agent-checks (secret): the delivered template and this repo's own workflow both pass the secret"
     else
         fail "agent-checks (secret): the delivered template and this repo's own workflow both pass the secret"
+    fi
+
+    # The pull request template: added once, never over a repo's own.
+    local prtpl=".github/pull_request_template.md"
+    if cmp -s <(ac_show ac-none "$prtpl") "$tmpl/pull_request_template.md" \
+       && cmp -s "$REPO_ROOT/$prtpl" "$tmpl/pull_request_template.md"; then
+        pass "pull request template (sync): arrives byte for byte, and this repo uses the same one"
+    else
+        fail "pull request template (sync): arrives byte for byte, and this repo uses the same one"
+    fi
+    if [[ -z "$(ac_show ac-present-tpl "$prtpl")" && "$(ac_show ac-present-tpl docs/PULL_REQUEST_TEMPLATE.md)" == "own template" ]]; then
+        pass "pull request template (sync): a repo with its own template keeps it and gets no second one"
+    else
+        fail "pull request template (sync): a repo with its own template keeps it and gets no second one"
     fi
 
     # The privacy-comment-alert lane rides the same switch and the same skips.
