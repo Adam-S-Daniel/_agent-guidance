@@ -246,9 +246,9 @@ print(json.dumps(ev))' "$command" "$cwd")"
     printf '%s\n' "open('made.md', 'w').write('x')" > "$d/genbare.py"
     local post='gh pr edit 5 --body-file new.md' live='gh pr view 5 --json body --jq .body'
     gwmc 0 "sed of a marked file into the body file" \
-        "sed 's|A|B|' marked.md > new.md && $post" "$d"
+        "sed 's|Q|B|' marked.md > new.md && $post" "$d"
     gwmc 2 "sed of an unmarked file into the body file" \
-        "sed 's|A|B|' unmarked.md > new.md && $post" "$d"
+        "sed 's|Q|B|' unmarked.md > new.md && $post" "$d"
     gwmc 0 "cat of parts, one of them marked" \
         "cat unmarked.md marked.md > new.md && $post" "$d"
     gwmc 2 "cat of parts, none marked" \
@@ -264,7 +264,7 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 0 "a fetched live body edited by python" \
         "$live > new.md && python3 - <<'E'${nl}p='new.md'; s=open(p).read(); open(p,'w').write(s+'x')${nl}E${nl}$post" "$d"
     gwmc 0 "a fetched comment body edited by sed" \
-        "gh api repos/o/r/issues/comments/9 --jq .body > new.md; sed -i 's/a/b/' new.md; gh api -X PATCH repos/o/r/issues/comments/9 -F body=@new.md" "$d"
+        "gh api repos/o/r/issues/comments/9 --jq .body > new.md; sed -i 's/q/b/' new.md; gh api -X PATCH repos/o/r/issues/comments/9 -F body=@new.md" "$d"
     gwmc 2 "a fetched body posted to another item" \
         "$live > new.md && gh issue create --title T --body-file new.md" "$d"
     gwmc 2 "a fetched comment quoted in a reply" \
@@ -274,7 +274,7 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 2 "a fetched body summarized by a program" \
         "gh pr view 5 --json title,body | python3 -c 'print(1)' > new.md && $post" "$d"
     gwmc 2 "an edit, then an unmarked comment" \
-        "$live > new.md && sed -i 's/a/b/' new.md && $post && gh pr comment 5 --body 'Updated.'" "$d"
+        "$live > new.md && sed -i 's/q/b/' new.md && $post && gh pr comment 5 --body 'Updated.'" "$d"
     gwmc 2 "a traced comment, then an unmarked one" \
         "cat marked.md > new.md; $post; gh issue comment 9 --body-file unmarked.md" "$d"
     gwmc 2 "one section cut from a marked file by sed -n" \
@@ -319,7 +319,7 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 2 "--body \"\$(cat <unmarked file>)\"" \
         'gh pr comment 5 --body "$(cat unmarked.md)"' "$d"
     gwmc 0 "an inline body edited from the live one through a variable" \
-        "new=\$($live | sed 's/a/b/'); gh issue edit 5 --body \"\$new\"" "$d"
+        "new=\$($live | sed 's/q/b/'); gh issue edit 5 --body \"\$new\"" "$d"
     gwmc 2 "an inline body from an unrelated command" \
         'gh pr comment 5 --body "$(date)"' "$d"
 
@@ -335,12 +335,16 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "python3 -c \"open('new.md','w').write('fresh')\"" \
         "true > new.md" ": > new.md" "{ echo a; } > new.md" \
         "sh -c 'echo a > new.md'" "git show x > new.md" "ls | xargs cp -t new.md" \
-        "ls | xargs sed -i '\$d'" "sed -i 's/a/b/' *.md; sed -i '\$d' *.md" \
+        "ls | xargs sed -i '\$d'" "sed -i 's/q/b/' *.md; sed -i '\$d' *.md" \
         "sed -i '\$d' n{ew,ot}.md" "f=\$(ls); cp unmarked.md \$f" \
-        "find . -name '*.md' -exec sed -i '\$d' {} +"; do
+        "find . -name '*.md' -exec sed -i '\$d' {} +" \
+        "sed -i 's/@//g' new.md" "sed -i 's/ *🤖.*//' new.md" \
+        "sed -i 's/Claude Code.*\$//' new.md" "sed -i 's/<[^>]*>.*//' new.md" \
+        "sed -i -E 's/(Written|x).*//' new.md" "sed -i 's/written.*//I' new.md"; do
         gwmc 2 "a marked copy, then: $cut" "cp marked.md new.md; $cut; $post" "$d"
     done
-    for cut in "sed -i 's/a/b/' new.md" "sed -i -e 's|a|b|g' -e 's/c/d/' new.md" \
+    for cut in "sed -i 's/q/b/' new.md" "sed -i 's/v1\\.[0-9]*/v2/g' new.md" \
+        "sed -i 's/^/> /' new.md" "sed -i 's/(x)/y/' new.md" "sed -i -e 's|q|b|g' -e 's/c/d/' new.md" \
         "cat new.md" "wc -c new.md" "grep -c x new.md" "head -3 new.md" \
         "echo more >> new.md" "echo more | tee -a new.md" \
         "python3 -c \"print(len(open('new.md').read()))\"" \
@@ -348,6 +352,29 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "mv new.md b.md; cp b.md new.md" "git add -A" "rm -f old.md" "cp other.md elsewhere.md"; do
         gwmc 0 "a marked copy, then: $cut" "cp marked.md new.md; $cut; $post" "$d"
     done
+    # A step that may not run does not vouch for the body.
+    for cut in "[ -f body.md ] || cp marked.md body.md" \
+        "[ ! -f body.md ] && cp marked.md body.md" \
+        "if [ ! -f body.md ]; then cp marked.md body.md; fi" \
+        "cp -n marked.md body.md" \
+        "cat > body.md <<'E'${nl}x${nl}E${nl}[ -s body.md ] || cp marked.md body.md" \
+        "cp marked.md body.md &" "sleep 1 & cp marked.md body.md" \
+        "for i in; do cp marked.md body.md; done"; do
+        printf 'plain\n' > "$d/body.md"
+        gwmc 2 "a marked copy that may not be made: $cut" \
+            "$cut; gh pr edit 5 --body-file body.md" "$d"
+    done
+    rm -f "$d/body.md"
+    gwmc 2 "a program that only checks the body" \
+        "python3 -c \"import sys; sys.stdout.write(str(open('marked.md').read()==open('unmarked.md').read()))\"; gh pr edit 5 --body-file unmarked.md" "$d"
+    local start=$SECONDS
+    gwmc 2 "a long sed pattern, then an unmarked comment" \
+        "sed -i 's/\\([0-9]\\+\\)\\.\\([0-9]\\+\\)\\.\\([0-9]\\+\\)-\\(rc\\|beta\\)\\.\\([0-9]\\+\\)+\\([a-z0-9]\\+\\)/v\\1\\.\\2\\.\\3\\.\\4\\.\\5/p' x; gh pr comment 5 --body 'no marker'"
+    if ((SECONDS - start < 5)); then
+        pass "github-write-marker: a long sed pattern is read quickly"
+    else
+        fail "github-write-marker: a long sed pattern is read quickly — $((SECONDS - start)) s"
+    fi
     # A fetched body goes back only to the item it came from.
     gwmc 0 "a fetched body sent back to the same repo's item" \
         "gh pr view 5 -R o/r --json body --jq .body > new.md; gh pr edit 5 --repo o/r --body-file new.md" "$d"
@@ -412,7 +439,7 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 2 "denylisted term in a --body-file" \
         "gh pr create --title T --body-file $d/denied-body.md"
     gwmc 2 "denylisted term in a file the body file is made from" \
-        "sed 's/a/b/' $d/denied-body.md > $d/new.md && gh pr edit 5 --body-file $d/new.md"
+        "sed 's/q/b/' $d/denied-body.md > $d/new.md && gh pr edit 5 --body-file $d/new.md"
     printf 'zebrafinch\n' > "$d/plain-denied.md"
     printf '%s\n' "$mark" > "$d/footer.md"
     gwmc 2 "denylisted heredoc text joined to a footer file" \
@@ -437,6 +464,24 @@ print(json.dumps(ev))' "$command" "$cwd")"
         gwmc 2 "a footer file inline after: $part" \
             "gh pr comment 5 --body \"\$($part) \$(cat footer.md)\"" "$d"
     done
+    printf '%s\n' "import sys; print(open('marked.md').read() + sys.argv[1])" > "$d/fill.py"
+    for part in "cp marked.md new.md; (echo zebrafinch) | tee -a new.md" \
+        "T=zebrafinch; python3 fill.py \"\$T\" > new.md" \
+        "T=zebrafinch; python3 -c \"open('new.md','w').write('\$T'+open('footer.md').read())\"" \
+        "export T=zebrafinch; python3 fill.py x > new.md" \
+        "cat > late.py <<'E'${nl}print('zebrafinch')${nl}E${nl}python3 late.py > new.md; cat footer.md >> new.md" \
+        "echo /home/exampleuser/run > new.md; cat footer.md >> new.md" \
+        "echo on examplebox > new.md; cat footer.md >> new.md"; do
+        gwmc 2 "a private detail in: $part" "$part; gh pr comment 5 --body-file new.md" "$d"
+    done
+    gwmc 2 "the hostname in a variable beside a footer file" \
+        'B="Ran on examplebox"; gh pr comment 5 --body "$B $(cat footer.md)"' "$d"
+    gwmc 0 "a program filling a marked file from clean arguments" \
+        "T=fine; python3 fill.py \"\$T\" > new.md; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 0 "a sed that takes a private detail out" \
+        "sed 's/zebrafinch/a bird/' marked.md > new.md; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 0 "an unpaired backtick in a sed address before a marked body" \
+        "sed -n '/a \` tick/p' notes.md && cat > /tmp/s/-home-exampleuser-repos/body.md <<'EOF'${nl}Use \`x\` here, and one more \`.${nl}$mark${nl}EOF${nl}gh pr create --title t --body-file /tmp/s/-home-exampleuser-repos/body.md"
     gwmc 2 "a denylisted file named by a loop variable" \
         "for f in plain-denied; do cat \$f.md footer.md > new.md; done; gh pr comment 5 --body-file new.md" "$d"
     gwmc 0 "a marked file on disk beside unrelated denylisted text" \
@@ -444,7 +489,7 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 0 "a traced body beside unrelated denylisted text" \
         "echo zebrafinch; cp marked.md new.md; gh pr comment 5 --body-file new.md" "$d"
     gwmc 0 "clean text joined to a footer file" \
-        "cat > new.md <<'EOF'${nl}All fine in /home/exampleuser/x.${nl}EOF${nl}cat footer.md >> new.md; gh pr comment 5 --body-file new.md" "$d"
+        "cat > new.md <<'EOF'${nl}All fine in /srv/x.${nl}EOF${nl}cat footer.md >> new.md; gh pr comment 5 --body-file new.md" "$d"
     gwmc 2 "denylisted term in a --body-file relative to a cd" \
         "cd $d && gh pr create --title T --body-file denied-body.md" "/"
     gwmc 2 "denylisted term in a heredoc read from stdin" \

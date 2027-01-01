@@ -65,7 +65,8 @@
 # - A body file is often written by the same command that posts it, so it does
 #   not exist yet when this hook runs. A write the rules above would block is
 #   therefore traced (TEXT WRITTEN BY THE SAME COMMAND below): it is accepted
-#   when every step that made its body is one the hook fully understands and
+#   when every step that made its body is one the hook fully understands,
+#   always runs (no loop, `if`, `||`, group or background job), and
 #   the text comes from a file holding the token, or from the body of the same
 #   issue, PR or comment, fetched to be edited and sent back (an agent's own
 #   was checked when it was posted; a person's has no marker and needs none).
@@ -427,9 +428,10 @@ NETWORK = re.compile(r"^(?://|\\\\)")
 class Trace(list):
     """The pipelines so far (TEXT WRITTEN BY THE SAME COMMAND below)."""
 
-    def __init__(self, entries=()):
+    def __init__(self, entries=(), sure=True):
         super().__init__(entries)
         self.answers = {}
+        self.sure = sure  # every command of it runs, in order
 
 
 class Shell:
@@ -456,7 +458,10 @@ class Shell:
             return word
         # As the kernel reads it: `..` after a symbolic link leaves its target.
         real = os.path.normpath if NETWORK.match(word) else os.path.realpath
-        path = real(os.path.join(self.cwd, word))
+        try:
+            path = real(os.path.join(self.cwd, word))
+        except (OSError, ValueError):
+            return word
         if self.cwd != self.start and not os.path.isabs(word):
             # A `cd` that failed, or was undone in a way not followed here.
             first = real(os.path.join(self.start, word))
@@ -819,6 +824,7 @@ def git_push_record(args, shell_vars):
 #   "live"   the item whose body it fetches (`item_of`), or None
 #   "code"   the program an interpreter runs, or None
 #   "names"  [paths that program or its arguments name]
+#   "said"   [that program's text and arguments, which may reach the body]
 #   "touch"  {paths, or patterns of them, a command not understood may change}
 #   "plain"  bool: every command in it is understood
 # `origin` walks them back from a write to where its body came from, and raises
@@ -838,11 +844,15 @@ VAR_FROM_COMMAND = re.compile(r"(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=\$\(")
 UNFILLED = re.compile(r"\$[A-Za-z_({]|`")
 PATTERN = re.compile(r"[$`*?\[\]{}]")
 # One `s` command of sed, which keeps every line it does not match.
-SED_S = re.compile(r"\s*s([^\w\s\\])((?:\\.|(?!\1).)*)\1(?:\\.|(?!\1).)*\1[gIi0-9]*\s*(?:[;\n]|$)", re.S)
-FOOTER_WORDS = re.compile(r"sub>|writ|behalf|adam|^\^?\.\*", re.I)
+SED_S = re.compile(
+    r"\s*s([^\w\s\\])((?:\\.|(?!\1)[^\\])*)\1((?:\\.|(?!\1)[^\\])*)\1([gIi0-9]*)\s*(?:[;\n]|$)", re.S)
+# Shell words after which a command may not run, or runs out of order.
+UNSURE = {"if", "while", "until", "for", "case", "select", "function"}
+TESTS = {"[", "[[", "test", "grep", "diff", "cmp", "command", "which"}
 CODE_READS = re.compile(r"read|load")
 CODE_WRITES = re.compile(
     r"writ|dump|save|['\"][wax]b?\+?['\"]|replace|rename|copy|subprocess|system|spawn|exec|truncate")
+STREAMS = re.compile(r"\b(?:stdout|stderr)\.(?:buffer\.)?write\b")
 MAX_READ = 1 << 20
 TAIL = 800  # a body's footer is near its end
 TRACE_SECONDS = 3.0  # of the hook's 10; past it nothing more is traced
@@ -883,9 +893,32 @@ def fetches_body(args):
     return item_of(args) if args[0] == "api" else None
 
 
+def keeps_footer(pattern, flags, extended):
+    """Does `s/pattern/.../flags` leave every agent's footer its marker? Tried
+    on the footers themselves; False for a pattern Python may read otherwise."""
+    if "[:" in pattern or len(pattern) > 300:
+        return False
+    if not extended:  # in a basic pattern `\\(` groups and `(` is itself
+        pattern = re.sub(
+            r"\\\\|\\([(){}+?|])|\[\^?\]?[^\]]*\]|\\.|([(){}+?|])",
+            lambda m: m.group(1) or ("\\" + m.group(2) if m.group(2) else m.group(0)),
+            pattern, flags=re.S)
+    if re.search(r"\)\s*[*+?{]", pattern) or len(re.findall(r"[*+?{]", pattern)) > 3:
+        return False  # slow to try
+    try:
+        rx = re.compile(pattern, re.I if re.search("[iI]", flags) else 0)
+    except (re.error, OverflowError):
+        return False
+    return all(TOKEN in rx.sub("", lead + FOOTER.replace("Claude Code", agent),
+                                  0 if re.search(r"[g\d]", flags) else 1)
+               for agent in ("Claude Code", "Codex") for lead in ("", "> ", "- "))
+
+
 def sed_parts(args):
-    """(files, scripts, in place?) of a sed that only substitutes, else None."""
-    files, scripts, in_place, j = [], [], False, 0
+    """(files, the text it puts in, in place?) of a sed that only substitutes
+    and leaves the footer alone, else None."""
+    files, scripts, added, in_place, j = [], [], [], False, 0
+    extended = "-E" in args or "-r" in args
     while j < len(args):
         a = args[j]
         if a == "-e" and j + 1 < len(args):
@@ -904,10 +937,11 @@ def sed_parts(args):
         at = 0
         while at < len(script):
             m = SED_S.match(script, at)
-            if not m or FOOTER_WORDS.search(m.group(2)):
+            if not m or not keeps_footer(m.group(2), m.group(4), extended):
                 return None
+            added.append(m.group(3))
             at = m.end()
-    return (files, scripts, in_place) if scripts else None
+    return (files, added, in_place) if scripts else None
 
 
 def note_command(words, redirs, texts, sh, hidden=False):
@@ -915,7 +949,7 @@ def note_command(words, redirs, texts, sh, hidden=False):
     arguments not seen here (xargs)."""
     if sh.pipe is None:
         sh.pipe = {"outs": {}, "ins": [], "texts": [], "live": None, "code": None,
-                   "names": [], "touch": set(), "plain": True}
+                   "names": [], "touch": set(), "plain": True, "said": []}
     entry = sh.pipe
 
     def paths(given, written=False):
@@ -954,13 +988,17 @@ def note_command(words, redirs, texts, sh, hidden=False):
                 code.append(args[j + 1])
         if files and SCRIPT.search(files[0]):
             code.append(small_text(sh.path(files[0])) or "")
+            if not code[-1].strip():
+                entry["plain"] = False  # not written yet, so not seen
         code = "\n".join(code)
         named = [a or b for a, b in STRING.findall(code)][:200]
         entry["code"] = (entry["code"] or "") + code + "\n"
-        entry["texts"] += [code] + args
+        entry["said"] += [expand(t, sh.vars) for t in [code] + args]
+        entry["said"] += list(sh.vars.values())
         entry["names"] += [sh.path(w) for w in files + named
                            if "\0" not in w and not PATTERN.search(expand(w, sh.vars))]
-    elif base in ("cp", "mv") and len(plain) > 1:
+    elif base in ("cp", "mv") and len(plain) > 1 and all(
+            re.match(r"^-[afprv]+$", a) for a in args if a.startswith("-")):
         dest = paths(plain[-1:], True)[0]
         sources = paths(plain[:-1])
         into = plain[-1].endswith("/") or (
@@ -974,8 +1012,8 @@ def note_command(words, redirs, texts, sh, hidden=False):
     elif base == "cat":
         entry["ins"] += paths(plain)
     elif base == "sed" and sed_parts(args):
-        files, scripts, in_place = sed_parts(args)
-        entry["texts"] += [expand(t, sh.vars) for t in scripts]
+        files, added, in_place = sed_parts(args)
+        entry["texts"] += [expand(t, sh.vars) for t in added]
         if in_place:
             entry["outs"].update((p, "edited") for p in paths(files, True))
         else:
@@ -991,6 +1029,29 @@ def note_command(words, redirs, texts, sh, hidden=False):
                     entry["touch"].add(sh.path(a) + "/*")
     else:
         entry["plain"] = False
+
+
+def sure(steps):
+    """Does every command of these steps run, one after the other, whenever
+    the last one does?"""
+    prior, inside = None, 0
+    for n, step in enumerate(steps):
+        if step[0] == "op":
+            op = step[1].strip()
+            if prior and prior.endswith("$") and op[:1] == "(":
+                op, inside = op[1:], inside + 1  # NAME=$(...), split at the `(`
+            while inside and op[:1] == ")":
+                op, inside = op[1:].strip(), inside - 1
+            if op not in ("", ";", "&&", "|"):
+                return False
+            continue
+        word = step[1][0] if step[1] else ""
+        if word in UNSURE or word in ("{", "!"):
+            return False
+        if prior in TESTS and steps[n - 1] == ("op", "&&"):
+            return False
+        prior = step[1][-1] if step[1] and step[1][-1].endswith("$") else word
+    return True
 
 
 def end_pipeline(sh):
@@ -1025,7 +1086,9 @@ def touches(pattern, path):
 
 
 def walk_back(path, trace, at, item, tail):
-    marked, files, texts = False, set(), []
+    marked, files, texts = False, set(), set()
+    if not trace.sure:
+        raise Unclear
     for i in range(at - 1, -1, -1):
         entry = trace[i]
         how = entry["outs"].get(path)
@@ -1038,12 +1101,12 @@ def walk_back(path, trace, at, item, tail):
         if named and not how:
             if not entry["code"].strip():
                 raise Unclear
-            if not CODE_WRITES.search(entry["code"]):
+            if not CODE_WRITES.search(STREAMS.sub("", entry["code"])):
                 continue  # it only reads the file
         step, more, said = made_by(path, entry, trace, i, item, tail)
         marked |= step
         files |= more
-        texts += said
+        texts |= said
         if how == "new" or (named and not how and not CODE_READS.search(entry["code"])):
             return marked, files, texts
         # Added to, or edited in place: what it held before is still there.
@@ -1051,23 +1114,25 @@ def walk_back(path, trace, at, item, tail):
     if text is not None:
         files.add(path)
         marked |= not DATA_FILE.search(path) and TOKEN in (text[-TAIL:] if tail else text)
-    elif os.path.lexists(path) or not files | set(texts):
+    elif os.path.lexists(path) or not files | texts:
         raise Unclear  # unreadable, or nothing in the command makes it
     return marked, files, texts
 
 
 def made_by(path, entry, trace, i, item, tail):
     """`origin` of the text one trace entry puts in `path`."""
-    texts = list(entry["texts"])
-    if entry["code"] is None and any(UNFILLED.search(t) for t in texts):
+    if any(UNFILLED.search(t) for t in entry["texts"]):
         raise Unclear
+    # Marked with who said it: a program's own text names folders on this
+    # machine, so the identity check does not read it.
+    texts = {(t, True) for t in entry["texts"]} | {(t, False) for t in entry["said"]}
     marked = bool(item) and entry["live"] == item and entry["code"] is None
     files = set()
     for p in entry["ins"]:
         found, more, said = origin(p, trace, i, item, tail)
         marked |= found and entry["code"] is None
         files |= more
-        texts += said
+        texts |= said
     if entry["code"] is not None:
         marked |= TOKEN in entry["code"]
         for p in dict.fromkeys(entry["names"]):
@@ -1077,17 +1142,17 @@ def made_by(path, entry, trace, i, item, tail):
             found, more, said = origin(p, trace, i, None, True)
             marked |= found and bool(CODE_READS.search(entry["code"]))
             files |= more
-            texts += said
+            texts |= said
     return marked, files, texts
 
 
 def value_origin(value, rec):
     """`origin` of an inline body that holds `$(...)`."""
-    marked, files, texts, rest = False, set(), [], value
+    marked, files, texts, rest = False, set(), set(), value
     for inner in substitutions(value):
         rest = rest.replace("$(%s)" % inner, "", 1)
         sh = rec["shell"].child()
-        sh.trace = Trace(sh.trace[:rec["at"]])
+        sh.trace = Trace(sh.trace[:rec["at"]], sh.trace.sure)
         heredocs = []
         stripped = strip_heredocs(inner, heredocs)
         try:
@@ -1108,10 +1173,10 @@ def value_origin(value, rec):
         found, more, said = origin("\0", sh.trace, len(sh.trace), rec["edits"])
         marked |= found
         files |= more
-        texts += said
+        texts |= said
     if UNFILLED.search(rest):
         raise Unclear
-    return marked, files, texts + [rest]
+    return marked, files, texts | {(rest, True)}
 
 
 def traces(rec):
@@ -1119,21 +1184,22 @@ def traces(rec):
     Then the denylist reads what it is made from."""
     if rec["shell"] is None:
         return False
-    marked, files, texts = False, set(), []
+    marked, files, texts = False, set(), set()
     for made in ([origin(p, rec["shell"].trace, rec["at"], rec["edits"])
                   for p in rec["paths"] if p != "-" and "$" not in p]
                  + [value_origin(v, rec) for v in rec["values"]]):
         marked |= made[0]
         files |= made[1]
-        texts += made[2]
+        texts |= made[2]
     if not marked or any(p == "-" or "$" in p for p in rec["paths"]):
         return False
     found = [("body", small_text(p)) for p in sorted(files)]
     if sum(len(t or "") for _, t in found) > 2 * MAX_READ:
         return False
     check_denylist(found)
-    # A program's own text names folders on this machine, so no identity check.
-    check_denylist([("body", t) for t in texts], identity=False)
+    for identity in (True, False):
+        check_denylist([("body", t) for t, own in sorted(texts) if own == identity],
+                       identity=identity)
     return True
 
 
@@ -1154,7 +1220,7 @@ def analyze(text, sh, depth=0):
     fed = any(t.rsplit("/", 1)[-1] in SHELLS for t in tokens)
     for part in ([text] if stripped is None or fed else
                  [stripped] + [b for b, quoted in heredocs if not quoted]):
-        for span in part.split("`")[1::2]:
+        for span in part.split("`")[1:-1:2]:  # an unpaired backtick opens none
             records += analyze(span, sh.child(), depth + 1)
     # `NAME=$(...)` unquoted is split at the `(`; keep its command's text.
     from_command = {}
@@ -1164,7 +1230,9 @@ def analyze(text, sh, depth=0):
         if inner:
             from_command.setdefault(m.group(1), []).append("$(%s)" % inner[0])
     outer = []
-    for step in split_commands(tokens, heredocs if stripped is not None else ()):
+    steps = split_commands(tokens, heredocs if stripped is not None else ())
+    sh.trace.sure = sh.trace.sure and sure(steps)
+    for step in steps:
         if step[0] == "op":
             if step[1] != "|":
                 end_pipeline(sh)
