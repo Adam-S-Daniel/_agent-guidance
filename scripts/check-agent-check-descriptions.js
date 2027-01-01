@@ -3,7 +3,7 @@
  * check-agent-check-descriptions.js — every agent-checks check has a plain
  * description, and every description names a real check.
  *
- * WHY THIS EXISTS. The Improvement Loop Explorer (skills-evals) shows what each
+ * WHY THIS EXISTS. The ACSI Explorer (skills-evals) shows what each
  * check enforces from templates/agent-checks/descriptions.yml. A check added
  * to the runner without an entry there showed "A plain description of this
  * check has not been written yet." on its page, and nothing flagged it: seven

@@ -1,6 +1,6 @@
 # What each agent-checks check enforces, in one plain sentence, keyed by the
 # check's id in the runner beside this file (`note_ran <id>`, `lesson_checks`).
-# The Improvement Loop Explorer (skills-evals) shows this text on each check's
+# The ACSI Explorer (skills-evals) shows this text on each check's
 # page. scripts/check-agent-check-descriptions.js fails CI when a check id has
 # no entry here, or an entry names no check, so a new check cannot ship
 # without its description. Not delivered to consumer repos.

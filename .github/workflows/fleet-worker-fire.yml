@@ -1,8 +1,8 @@
 name: Fire fleet worker
 
 # Starts the two scheduled tasks that docs/routines/fleet-worker.md describes:
-# the Fleet worker (general maintenance) and the Loop worker (the continuous
-# improvement system's work), on separate cadences so their costs are
+# the Fleet worker (general maintenance) and the Loop worker (ACSI's
+# own work), on separate cadences so their costs are
 # measured separately (ADR 0046). The claude.ai Routines page offers hourly or
 # daily, nothing between, and hourly cost about $150-215 a week in sessions
 # that mostly found nothing to do (2026-11-08 measurement), so the schedule

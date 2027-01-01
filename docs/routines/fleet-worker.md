@@ -24,7 +24,7 @@ has not been followed.**
 [`fleet-worker-fire.yml`](../../.github/workflows/fleet-worker-fire.yml), which
 calls the API triggers of two claude.ai scheduled tasks in Adam's account
 (see "Three tasks" below): `Fleet worker`, the maintenance task, and `Loop
-worker`, the continuous improvement system's task. A third task, `Memory
+worker`, ACSI's task. A third task, `Memory
 promotion`, has a schedule of its own and is not fired from the workflow
 ([ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
 The Fleet worker was
@@ -132,8 +132,8 @@ heading; it means this section.
 The work is split between three scheduled tasks, so what each costs is
 measured separately. The first two each have an API trigger and a cadence
 (owner decision 2026-11-15, [ADR 0046](../decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md)).
-The **Loop worker** does the work that is part of the continuous improvement
-system, whose targets are skills, guidance sections and git hooks; its spend
+The **Loop worker** does the work that is part of ACSI,
+whose targets are skills, guidance sections and git hooks; its spend
 must fit inside the 25% weekly eval cap, so it runs less often. The **Fleet
 worker** does general maintenance, outside that cap. The **Memory promotion**
 task turns memory-promotion issues into merged lessons, on a daily schedule of

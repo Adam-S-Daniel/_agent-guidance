@@ -351,8 +351,10 @@ that helps only alone gets a shorten-or-merge issue
 ([ADR 0030](docs/decisions/0030-a-sections-worth-is-measured-by-ablation-and-weighed-against-its-bytes.md),
 2026-11-02 addendum).
 The results are public in the
-[Evals Explorer](https://adamdaniel.ai/tools/evals/)'s
+[ACSI Explorer](https://adamdaniel.ai/tools/evals/)'s
 guidance view.
+What the system and its parts are called, in every repo:
+skills-evals' [`docs/terminology.md`](https://github.com/Adam-S-Daniel/skills-evals/blob/main/docs/terminology.md).
 The harness is described in skills-evals'
 [DESIGN.md "Guidance subject"](https://github.com/Adam-S-Daniel/skills-evals/blob/main/DESIGN.md).
 

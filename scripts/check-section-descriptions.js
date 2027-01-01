@@ -4,7 +4,7 @@
  * agents-md/eval-coverage.yml has a plain description in
  * agents-md/descriptions.yml.
  *
- * WHY THIS EXISTS. The Improvement Loop Explorer (skills-evals) shows what each
+ * WHY THIS EXISTS. The ACSI Explorer (skills-evals) shows what each
  * guidance section asks of agents beside it, from agents-md/descriptions.yml.
  * A section added without an entry there would show nothing, and nothing would
  * flag it. This gate makes the description part of adding the section, as
