@@ -57,17 +57,21 @@
 #   `NAME=value` assignments (standalone, `export`ed, or a prefix) earlier in
 #   the same command, then from the hook's own environment, then `~`; a
 #   relative one is resolved against the last `cd` before it in the command (a
-#   `cd` inside `( )` ends with it), else the hook's `cwd`; on Windows, Git
+#   `cd` inside `( )` ends with it), or the hook's `cwd` when no such file is
+#   there; on Windows, Git
 #   Bash's `/c/...` and `/tmp/...` are read as the drive and the temp folder.
 #   A path that still holds `$`, cannot be read, or is `-` (stdin) is named in
 #   the block message.
 # - A body file is often written by the same command that posts it, so it does
 #   not exist yet when this hook runs. The hook then follows where its text
 #   comes from (TEXT WRITTEN BY THE SAME COMMAND below): it is accepted when a
-#   file it is made from holds the token, or when it is a fetched issue, PR or
-#   comment body being edited, whose marker was checked when it was posted. So
-#   is an inline body of the form `--body "$(cat <file>)"`. Anything the hook
-#   cannot trace to a marker is still blocked.
+#   file it is made from holds the token, or when it is an issue, PR or comment
+#   body fetched to be edited and sent back to that same item (an agent's own
+#   was checked when it was posted; a person's has no marker and needs none).
+#   So is an inline body of the form `--body "$(cat <file>)"`. Anything the
+#   hook cannot trace to a marker is still blocked, and each write in the
+#   command is traced by itself. For a body accepted this way the privacy
+#   denylist also reads every file it may be made from and the command text.
 #   If `shlex` cannot tokenize the command (an unbalanced quote), the hook
 #   falls back to the old regex over the whole text, which errs toward
 #   checking.
@@ -164,6 +168,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 TOKEN = "on behalf of @Adam-S-Daniel"
 AGENT = "Codex" if os.environ.get("AGENT_NAME", "").strip().lower() == "codex" else "Claude Code"
@@ -180,10 +185,11 @@ MCP_READ = re.compile(r"^(?:get_|list_|search_)|_read$", re.I)
 
 # Bash, REGEX FALLBACK: used only when shlex cannot tokenize the command.
 # A gh subcommand that writes a body-bearing object.
-GH_WRITE = re.compile(r"\bgh\s+(?:issue\s+(?:create|comment|edit)|pr\s+(?:create|comment|edit|review|merge))\b")
-# Closing or reopening with a comment.
+GH_WRITE = re.compile(r"\bgh\s+(?:issue\s+(?:create|comment|edit)|pr\s+(?:create|comment|edit|review))\b")
+# Closing or reopening with a comment, or merging with a body.
 GH_CLOSE = re.compile(
-    r"\bgh\s+(?:issue|pr)\s+(?:close|reopen)\b[^;&|\n]*?\s(?:--comment|-c)(?=\s|=)")
+    r"\bgh\s+(?:(?:issue|pr)\s+(?:close|reopen)\b[^;&|\n]{0,4000}?\s(?:--comment|-c)"
+    r"|pr\s+merge\b[^;&|\n]{0,4000}?\s(?:--body|--body-file|-b|-F))(?=\s|=)")
 GH_PR_REVIEW = re.compile(r"\bgh\s+pr\s+review\b")
 APPROVE_FLAG = re.compile(r"(?:^|\s)(?:--approve|-a)(?=\s|=|$|[;&|)])")
 # Bash, regex fallback for the denylist: anything that may write to GitHub.
@@ -337,12 +343,14 @@ def identity_patterns():
     return out
 
 
-def check_denylist(fields):
+def check_denylist(fields, identity=True):
     """Block on the first (field, text) holding a denylisted detail."""
     if not fields:
         return
     checks = [("privacy denylist pattern #%d" % n, rx)
-              for n, rx in denylist_patterns()] + identity_patterns()
+              for n, rx in denylist_patterns()]
+    if identity:
+        checks += identity_patterns()
     for field, text in fields:
         if not isinstance(text, str) or not text:
             continue
@@ -377,12 +385,14 @@ def current_branch(cwd):
 # "fields": [(name, text)], "files": [(name, path)], "stdin": bool,
 # "branch": bool (a push of the current branch), "cwd": str or None,
 # "values": [inline body texts], "shell": the Shell at that point or None,
-# "at": how many trace entries came before it}.
+# "at": how many trace entries came before it, "edits": the item whose body it
+# replaces, as `item_of` names it, or None}.
 
 def record(**kw):
     rec = {"marker": True, "approve": False, "has_body": False, "paths": [],
            "fields": [], "files": [], "stdin": False, "branch": False,
-           "cwd": None, "values": [], "shell": None, "at": 0}
+           "cwd": None, "values": [], "shell": None, "at": 0,
+           "edits": None}
     rec.update(kw)
     return rec
 
@@ -418,21 +428,31 @@ class Shell:
     """What the walk over one command knows so far."""
 
     def __init__(self, cwd, shell_vars=None, trace=None):
-        self.cwd = cwd
+        self.cwd = self.start = cwd
         self.vars = {} if shell_vars is None else shell_vars
         self.trace = Trace() if trace is None else trace
         self.pipe = None  # the pipeline being read, not in the trace yet
 
     def child(self):
         """A subshell: its `cd` and assignments do not reach this one."""
-        return Shell(self.cwd, dict(self.vars), self.trace)
+        sh = Shell(self.cwd, dict(self.vars), self.trace)
+        sh.start = self.start
+        return sh
 
     def path(self, word):
         """A word as a path; one still holding `$`, or `-`, is left alone."""
         word = native(expand(word, self.vars))
         if word == "-" or "$" in word:
             return word
-        return os.path.normpath(os.path.join(self.cwd, word)) if word else word
+        if not word:
+            return word
+        path = os.path.normpath(os.path.join(self.cwd, word))
+        if self.cwd != self.start and not os.path.isabs(word):
+            # A `cd` that failed, or was undone in a way not followed here.
+            first = os.path.normpath(os.path.join(self.start, word))
+            if not os.path.exists(path) and os.path.exists(first):
+                return first
+        return path
 
 
 def regex_records(text):
@@ -559,6 +579,9 @@ def split_commands(tokens, heredocs=()):
             op = None
         elif is_op(t) and is_redirect(t):
             op = t
+            if t[0] == ">" and words and words[-1] in ("1", "2"):
+                if words.pop() == "2":
+                    op = "2" + t  # `2>` carries no text of the command's
         elif is_op(t):
             close()
             steps.append(("op", t))
@@ -568,12 +591,13 @@ def split_commands(tokens, heredocs=()):
     return steps
 
 
-def substitutions(word):
-    """The text of each `$(...)` inside one word (a quoted one stays one)."""
+def substitutions(word, first=False):
+    """The text of each `$(...)` inside one word (a quoted one stays one), or
+    of the first only."""
     found, start = [], 0
     while True:
         i = word.find("$(", start)
-        if i == -1:
+        if i == -1 or (first and found):
             return found
         depth, j = 1, i + 2
         while j < len(word) and depth:
@@ -591,6 +615,19 @@ GH_DENYLIST_ACTS = {"create", "comment", "edit", "review", "close", "reopen",
                     "merge"}
 API_VALUE_FLAGS = {"-H", "--header", "-q", "--jq", "-t", "--template",
                    "--hostname", "--cache", "-p", "--preview"}
+
+
+def item_of(args):
+    """The issue, PR or comment `gh <args>` names, or None."""
+    if args[0] in ("issue", "pr"):
+        number = args[2] if len(args) > 2 and not args[2].startswith("-") else ""
+        return "item " + number.rsplit("/", 1)[-1]
+    for a in args[1:]:
+        m = API_OBJECT.search(a)
+        if m:
+            return "%s %s" % ("comment" if m.group(1) == "comments" else "item",
+                              m.group(2))
+    return None
 
 
 def gh_record(args, sh):
@@ -614,10 +651,12 @@ def gh_record(args, sh):
                 fields.append((GH_TEXT_FLAGS[flag], val if eq else nxt))
                 if GH_TEXT_FLAGS[flag] in ("body", "comment"):
                     values.append(val if eq else nxt)
+            given = val if eq else nxt
             if a in ("--body", "-b") or a.startswith(("--body=", "-b=")):
-                has_body = True
+                # `gh pr merge --body ""` blanks the text: there is no body.
+                has_body = has_body or act != "merge" or bool(given)
             elif closes and flag in ("--comment", "-c"):
-                has_body = True
+                has_body = has_body or bool(given)
             elif a in ("--body-file", "-F"):
                 has_body = True
                 if nxt is not None:
@@ -631,6 +670,7 @@ def gh_record(args, sh):
         paths = [sh.path(p) for p in paths]
         files = [("body", p) for p in paths if p != "-"]
         stdin = "-" in paths
+        edits = item_of(args) if act == "edit" else None
     elif sub == "api":
         rest = args[1:]
         method = body_field = False
@@ -697,12 +737,13 @@ def gh_record(args, sh):
                       and (method or body_field))
         has_body, approve = body_field, False
         paths = [sh.path(p) for p in paths]
+        edits = item_of(args) if method_given == "PATCH" else None
     else:
         return None
     return record(marker=marker, approve=approve, has_body=has_body,
                   paths=paths, fields=fields, files=files, stdin=stdin,
                   values=[expand(v, sh.vars) for v in values], shell=sh.child(),
-                  at=len(sh.trace))
+                  at=len(sh.trace), edits=edits and expand(edits, sh.vars))
 
 
 GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
@@ -748,26 +789,30 @@ def git_push_record(args, shell_vars):
 # ── Text written by the same command ────────────────────────────────────────
 # Each pipeline that may write a file leaves one trace entry, in order:
 # {"outs": {path: appended?}, "ins": [paths its text is copied from], "live":
-# bool (its text is a fetched issue, PR or comment body), "code": str (the
+# the item whose body it fetches (`item_of`) or None, "code": str (the
 # program an interpreter runs), "names": [paths that program or its arguments
 # name]}. `trace_back` walks the entries back from a write to where its body file
 # came from. Nothing here runs a command; it only reads files.
-COPIES = {"cat", "sed", "awk", "perl", "envsubst", "tr", "tee", "jq", "cp", "mv"}
+COPIES = {"cat", "sed", "envsubst", "tr", "tee", "cp", "mv"}
+# A sed script that deletes lines or quits, so it may drop the footer.
+SED_CUTS = re.compile(r"(?:^|[\s/0-9$;{!])[dDqQ]\s*(?:$|[;}\n])")
 INTERPRETER = re.compile(r"^(?:python[0-9.]*|node|perl|ruby|bash|sh|zsh|dash)(?:\.exe)?$")
 SCRIPT = re.compile(r"\.(?:py|sh|js|mjs|cjs|rb|pl)$")
 # Data that can hold other people's marked text, so never a body's source.
 DATA_FILE = re.compile(r"\.(?:json|jsonl|ndjson|csv|tsv|log)$", re.I)
-API_OBJECT = re.compile(r"/(?:issues|pulls|comments)/(?!comments$)[^/?]+$")
+API_OBJECT = re.compile(r"/(issues|pulls|comments)/((?!comments$)[^/?]+)$")
 STRING = re.compile(r"'([^'\n]{1,300})'|\"([^\"\n]{1,300})\"")
 VAR_FROM_COMMAND = re.compile(r"(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=\$\(")
 MAX_READ = 1 << 20
 TAIL = 800  # a body's footer is near its end
+TRACE_SECONDS = 3.0  # of the hook's 10; past it nothing more is traced
 
 
 def small_text(path):
     """A regular file's text, or None; never a device, pipe or huge file."""
     try:
-        if (re.match(r"^/(?:proc|sys|dev)/", path) or not os.path.isfile(path)
+        if (re.match(r"^(?:/(?:proc|sys|dev)/|//|\\\\)", path)  # nor a network share
+                or not os.path.isfile(path)
                 or os.path.getsize(path) > MAX_READ):
             return None
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -777,18 +822,26 @@ def small_text(path):
 
 
 def fetches_body(args):
-    """Is `gh <args>` a read of one issue's, PR's or comment's body?"""
-    if not any("body" in a for a in args):
-        return False
+    """The item whose body, and nothing else, `gh <args>` prints, or None."""
+    given = {}
+    for j, a in enumerate(args):
+        flag, eq, val = a.partition("=")
+        if a in ("--json", "--jq", "-q") and j + 1 < len(args):
+            given[a] = args[j + 1]
+        elif eq and flag in ("--json", "--jq"):
+            given[flag] = val
+    if not re.match(r"^\.body(?:\s*//\s*(?:\"\"|empty))?$",
+                    given.get("--jq", given.get("-q", ""))):
+        return None
     if args[0] in ("issue", "pr"):
-        return args[1:2] == ["view"]
-    return args[0] == "api" and any(API_OBJECT.search(a) for a in args[1:])
+        return item_of(args) if args[1:2] == ["view"] and given.get("--json") == "body" else None
+    return item_of(args) if args[0] == "api" else None
 
 
 def note_command(words, redirs, texts, sh):
     """Add one simple command to the pipeline being read."""
     if sh.pipe is None:
-        sh.pipe = {"outs": {}, "ins": [], "live": False, "code": "",
+        sh.pipe = {"outs": {}, "ins": [], "live": None, "code": "",
                    "names": [], "copies": True}
     entry = sh.pipe
     for op, target in redirs:
@@ -801,8 +854,9 @@ def note_command(words, redirs, texts, sh):
     base = words[0].rsplit("/", 1)[-1]
     plain = [a for a in words[1:] if not a.startswith("-")]
     if base == "gh":
-        if fetches_body(words[1:] or [""]):
-            entry["live"] = True
+        entry["live"] = fetches_body(words[1:] or [""])
+        if entry["live"]:
+            entry["live"] = expand(entry["live"], sh.vars)
         else:
             entry["copies"] = False
     elif INTERPRETER.match(base) or SCRIPT.search(base):
@@ -815,13 +869,15 @@ def note_command(words, redirs, texts, sh):
             code.append(small_text(sh.path(files[0])) or "")
         code = "\n".join(code)
         named = [a or b for a, b in STRING.findall(code)][:200]
+        entry["copies"] = False
         entry["code"] += code + "\n"
         entry["names"] += [sh.path(w) for w in files + named if "\0" not in w]
     elif base in ("cp", "mv") and len(plain) > 1:
         dest = sh.path(plain[-1])
         sources = [sh.path(a) for a in plain[:-1]]
+        into = plain[-1].endswith("/") or (
+            not dest.startswith(("//", "\\\\")) and os.path.isdir(dest))
         for src in sources:
-            into = plain[-1].endswith("/") or os.path.isdir(dest)
             out = os.path.join(dest, os.path.basename(src)) if into else dest
             entry["outs"][out] = False
         entry["ins"] += sources
@@ -829,6 +885,10 @@ def note_command(words, redirs, texts, sh):
         for a in plain:
             entry["outs"][sh.path(a)] = any(
                 f in ("-a", "--append") for f in words[1:])
+    elif base == "sed" and any(
+            re.match(r"^-[a-zA-Z]*n|^--(?:quiet|silent)$", a) or SED_CUTS.search(a)
+            for a in words[1:]):
+        entry["copies"] = False
     elif base in COPIES:
         entry["ins"] += [sh.path(a) for a in plain]
     else:
@@ -839,62 +899,57 @@ def end_pipeline(sh):
     entry, sh.pipe = sh.pipe, None
     if entry and (entry["outs"] or entry["code"]):
         if not entry["copies"]:
-            entry["ins"], entry["live"] = [], False
+            entry["ins"], entry["live"] = [], None
         sh.trace.append(entry)
 
 
-def traced(path, trace, at, used, tail=False):
+def traced(path, trace, at, item=None, tail=False):
     """`trace_back`, with each answer kept: a long command asks it again."""
-    key = (path, at, tail)
+    key = (path, at, item, tail)
     if key not in trace.answers:
-        trace.answers[key] = trace_back(path, trace, at, used, tail)
+        if time.monotonic() > DEADLINE:
+            raise TimeoutError
+        trace.answers[key] = trace_back(path, trace, at, item, tail)
     return trace.answers[key]
 
 
-def trace_back(path, trace, at, used, tail):
+def trace_back(path, trace, at, item, tail):
     """Does the text `path` holds before trace entry `at` carry the marker?
+    `item`: the item being edited, whose own fetched body is accepted.
     `tail`: the text reaches the body through a program, so only a file that
-    ends with the marker counts, and a fetched body does not. Files the text
-    comes from are added to `used`."""
+    ends with the marker counts."""
     for i in range(at - 1, -1, -1):
         entry = trace[i]
-        if path in entry["outs"]:
-            if entry["live"] and not tail:
-                used.update(entry["ins"])
-                return True
-            if any([traced(p, trace, i, used, tail) for p in entry["ins"]]):
-                used.update(entry["ins"])
-                return True
-            if entry["code"] and from_program(path, entry, trace, i, used):
-                return True
-            if entry["outs"][path]:
-                continue  # appended to: what it held before still counts
-            return False
-        if entry["code"] and (path in entry["names"]
+        written = path in entry["outs"]
+        if written and ((item and entry["live"] == item) or any(
+                traced(p, trace, i, item, tail) for p in entry["ins"])):
+            return True
+        if entry["code"] and (written or path in entry["names"]
                               or os.path.basename(path) in entry["code"]):
-            if from_program(path, entry, trace, i, used):
+            if from_program(path, entry, trace, i):
                 return True
-            # Edited in place: what it held before still counts.
+        if written and not entry["outs"][path]:
+            return False
+        # Appended to, or edited in place: what it held before still counts.
     if DATA_FILE.search(path):
         return False
     text = small_text(path)
-    if text is None or TOKEN not in (text[-TAIL:] if tail else text):
-        return False
-    used.add(path)
-    return True
+    return text is not None and TOKEN in (text[-TAIL:] if tail else text)
 
 
-def from_program(path, entry, trace, i, used):
+def from_program(path, entry, trace, i):
     """Did an interpreter make `path` from marked text?"""
     if TOKEN in entry["code"]:
         return True
-    return any(traced(p, trace, i, used, True)
+    return any(traced(p, trace, i, None, True)
                for p in dict.fromkeys(entry["names"])
                if p != path and not SCRIPT.search(p))
 
 
-def traced_value(value, rec, used):
-    """Is an inline body `$(...)` text that carries the marker?"""
+def traced_value(value, rec, sources):
+    """Is an inline body `$(...)` text that carries the marker? The trace
+    entries it adds go to `sources`, for the denylist."""
+    found = False
     for inner in substitutions(value):
         sh = rec["shell"].child()
         sh.trace = Trace(sh.trace[:rec["at"]])
@@ -914,9 +969,21 @@ def traced_value(value, rec, used):
         if sh.pipe:
             sh.pipe["outs"]["\0"] = False
             end_pipeline(sh)
-            if traced("\0", sh.trace, len(sh.trace), used):
-                return True
-    return False
+            sources.append(sh.trace[-1])
+            found = found or traced("\0", sh.trace, len(sh.trace), rec["edits"])
+    return found
+
+
+def trace_record(rec, sources):
+    """Does this write's own body trace to a marker?"""
+    trace, found = rec["shell"].trace, False
+    sources += trace[:rec["at"]]
+    for path in rec["paths"]:
+        if path != "-" and "$" not in path:
+            found = found or traced(path, trace, rec["at"], rec["edits"])
+    for value in rec["values"]:
+        found = traced_value(value, rec, sources) or found
+    return found
 
 
 def analyze(text, sh, depth=0):
@@ -940,7 +1007,7 @@ def analyze(text, sh, depth=0):
     from_command = {}
     whole = text if stripped is None else stripped
     for m in VAR_FROM_COMMAND.finditer(whole):
-        inner = substitutions(whole[m.end() - 2:])
+        inner = substitutions(whole[m.end() - 2:], first=True)
         if inner:
             from_command[m.group(1)] = "$(%s)" % inner[0]
     outer = []
@@ -989,6 +1056,8 @@ def analyze(text, sh, depth=0):
             if where != "-" and "$" not in where:
                 sh.cwd = where
         elif base in SHELLS:
+            for span in [sp for t in texts for sp in t.split("`")[1::2]]:
+                records += analyze(span, sh.child(), depth + 1)
             for j, a in enumerate(args):
                 if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a) and j + 1 < len(args):
                     records += analyze(args[j + 1], sh.child(), depth + 1)
@@ -1092,21 +1161,6 @@ if any(r["stdin"] for r in records):
         fields.append(("command", cmd))
     else:
         fields.append(("body", "\n".join(b for b, _ in bodies)))
-# A body made from other files in this command: their text goes out too.
-made_from, is_traced = set(), False
-if TOKEN not in cmd:
-    for r in records:
-        if r["marker"] and r["shell"]:
-            trace = r["shell"].trace
-            for path in r["paths"]:
-                if path != "-" and "$" not in path:
-                    is_traced |= traced(path, trace, r["at"], made_from)
-            for value in r["values"]:
-                is_traced |= traced_value(value, r, made_from)
-for path in sorted(made_from):
-    text = small_text(path)
-    if text is not None:
-        fields.append(("body", text))
 check_denylist(fields)
 
 records = [r for r in records if r["marker"]]
@@ -1116,7 +1170,28 @@ if not records:
 if any(r["approve"] for r in records):
     block_approve()
 
-if TOKEN in cmd or is_traced:
+if TOKEN in cmd:
+    allow()
+
+# Each write is traced by itself; one that is not stays for the check below.
+DEADLINE = time.monotonic() + TRACE_SECONDS
+sources, left = [], []
+for r in records:
+    try:
+        ok = r["shell"] is not None and trace_record(r, sources)
+    except Exception:  # too deep, too slow: not traced
+        ok = False
+    if not ok:
+        left.append(r)
+if len(left) < len(records):
+    # A body accepted by its source: read what it may be made from.
+    made_from = {p for e in sources for p in e["ins"]}
+    named = {p for e in sources for p in e["names"]}
+    check_denylist([("body", small_text(p)) for p in sorted(made_from)])
+    check_denylist([("body", small_text(p)) for p in sorted(named - made_from)]
+                   + [("command", cmd)], identity=False)
+records = left
+if not records:
     allow()
 
 unreadable = []

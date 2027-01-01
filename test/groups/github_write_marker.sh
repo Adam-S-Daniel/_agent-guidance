@@ -201,6 +201,12 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "gh pr merge 5 --merge --body \"All good. $mark\""
     gwmc 0 "gh issue close with no comment" \
         'gh issue close 5 --reason completed'
+    gwmc 0 "gh pr merge with an empty --body" \
+        'gh pr merge 5 --squash --body ""'
+    gwmc 0 "gh issue close with an empty --comment" \
+        'gh issue close 5 --comment ""'
+    gwmc 0 "an untokenizable gh pr merge beside another command's -b" \
+        "# don't wait${nl}gh pr merge 5 --squash${nl}git checkout -b next"
     gwmc 0 "gh pr merge with no body" \
         'gh pr merge 5 --merge --delete-branch'
     gwm 2 "unmarked MCP add_issue_comment (mcp__GitHub__)" \
@@ -226,6 +232,11 @@ print(json.dumps(ev))' "$command" "$cwd")"
         '(cd sub && ls); gh pr create --title T --body-file body.md' "$d"
     gwmc 0 "a --body-file inside the same ( ) as its cd" \
         '(cd sub && gh pr create --title T --body-file body.md)' "$d"
+
+    gwmc 0 "a path the cd does not reach is read from the hook's cwd" \
+        'cd sub && ls; cd - && gh pr comment 5 --body-file marked.md' "$d"
+    gwmc 0 "a cd to a folder that does not exist" \
+        'cd nowhere 2>/dev/null || true; gh pr comment 5 --body-file marked.md' "$d"
 
     # ── A body file the same command writes ──
     # None of the written files exists when the hook runs. Each form has an
@@ -253,7 +264,38 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 0 "a fetched live body edited by python" \
         "$live > new.md && python3 - <<'E'${nl}p='new.md'; s=open(p).read(); open(p,'w').write(s+'x')${nl}E${nl}$post" "$d"
     gwmc 0 "a fetched comment body edited by sed" \
-        "gh api repos/o/r/issues/comments/9 --jq .body > new.md; sed -i 's/a/b/' new.md; $post" "$d"
+        "gh api repos/o/r/issues/comments/9 --jq .body > new.md; sed -i 's/a/b/' new.md; gh api -X PATCH repos/o/r/issues/comments/9 -F body=@new.md" "$d"
+    gwmc 2 "a fetched body posted to another item" \
+        "$live > new.md && gh issue create --title T --body-file new.md" "$d"
+    gwmc 2 "a fetched comment quoted in a reply" \
+        "gh api repos/o/r/issues/comments/9 --jq .body | sed 's/^/> /' > new.md; printf 'Fixed.' >> new.md; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 2 "a fetched comment quoted inline" \
+        'gh pr comment 5 --body "> $(gh api repos/o/r/issues/comments/9 --jq .body) Fixed."' "$d"
+    gwmc 2 "a fetched body summarized by a program" \
+        "gh pr view 5 --json title,body | python3 -c 'print(1)' > new.md && $post" "$d"
+    gwmc 2 "an edit, then an unmarked comment" \
+        "$live > new.md && sed -i 's/a/b/' new.md && $post && gh pr comment 5 --body 'Updated.'" "$d"
+    gwmc 2 "a traced comment, then an unmarked one" \
+        "cat marked.md > new.md; $post; gh issue comment 9 --body-file unmarked.md" "$d"
+    gwmc 2 "one section cut from a marked file by sed -n" \
+        "sed -n '/A/,/B/p' marked.md > new.md && $post" "$d"
+    gwmc 2 "the footer deleted from a marked file by sed" \
+        "sed '/Written by/d' marked.md > new.md && $post" "$d"
+    gwmc 2 "one line cut from a marked file by awk" \
+        "awk 'NR==1' marked.md > new.md && $post" "$d"
+    gwmc 0 "cp of a marked file with its errors discarded" \
+        "cp marked.md new.md 2>/dev/null; $post" "$d"
+    gwmc 2 "a marked copy overwritten by a cp with its errors discarded" \
+        "cp marked.md new.md; cp unmarked.md new.md 2>/dev/null; $post" "$d"
+    # A chain too long to trace is not accepted, and hides no approval.
+    local chain
+    chain="cp marked.md a0$(seq 0 1199 | awk '{printf "; cp a%d a%d", $1, $1+1}')"
+    gwmc 2 "a chain of copies too long to trace" \
+        "$chain; gh pr comment 5 --body-file a1200" "$d"
+    gwmc 2 "an approval after that chain" \
+        "$chain; gh pr comment 5 --body-file a1200; gh pr review 3 --approve" "$d"
+    assert_contains "$d/err-$n" "never submits an APPROVE review" \
+        "github-write-marker: the approval is what that block names"
     gwmc 2 "a new body python writes beside a fetched one" \
         "$live > old.md && python3 - <<'E'${nl}s=open('old.md').read(); open('new.md','w').write('fresh')${nl}E${nl}$post" "$d"
     gwmc 2 "a fetched title is not a body" \
@@ -315,6 +357,20 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "gh pr create --title T --body-file $d/denied-body.md"
     gwmc 2 "denylisted term in a file the body file is made from" \
         "sed 's/a/b/' $d/denied-body.md > $d/new.md && gh pr edit 5 --body-file $d/new.md"
+    printf 'zebrafinch\n' > "$d/plain-denied.md"
+    printf '%s\n' "$mark" > "$d/footer.md"
+    gwmc 2 "denylisted heredoc text joined to a footer file" \
+        "cat > new.md <<'EOF'${nl}About zebrafinch.${nl}EOF${nl}cat footer.md >> new.md; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 2 "a denylisted file joined to a footer file" \
+        "cp plain-denied.md part.md; cat part.md footer.md > new.md; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 2 "a denylisted file a program joins to a footer file" \
+        "python3 -c \"open('new.md','w').write(open('plain-denied.md').read()+open('footer.md').read())\"; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 2 "a denylisted file beside a footer file inline" \
+        'gh pr edit 5 --body "$(cat footer.md) $(cat plain-denied.md)"' "$d"
+    gwmc 2 "a denylisted word in a variable beside a footer file" \
+        'N=zebrafinch; gh pr edit 5 --body "$N $(cat footer.md)"' "$d"
+    gwmc 0 "clean text joined to a footer file" \
+        "cat > new.md <<'EOF'${nl}All fine in /home/exampleuser/x.${nl}EOF${nl}cat footer.md >> new.md; gh pr comment 5 --body-file new.md" "$d"
     gwmc 2 "denylisted term in a --body-file relative to a cd" \
         "cd $d && gh pr create --title T --body-file denied-body.md" "/"
     gwmc 2 "denylisted term in a heredoc read from stdin" \
