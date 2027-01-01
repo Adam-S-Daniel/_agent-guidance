@@ -323,6 +323,62 @@ print(json.dumps(ev))' "$command" "$cwd")"
     gwmc 2 "an inline body from an unrelated command" \
         'gh pr comment 5 --body "$(date)"' "$d"
 
+    # Only forms the hook fully understands are followed: any other step
+    # between a marked file and the body keeps the block.
+    local cut
+    for cut in "sed -i '/Written by/d' new.md" "sed -i '\$d' new.md" \
+        "truncate -s 5 new.md" "perl -i -ne 'print if \$. < 2' new.md" \
+        "sed -i '/written/Id' new.md" "sed -i '\\|sub|d' new.md" \
+        "sed -i 'c\\\\gone' new.md" "sed -i -f cut.sed new.md" \
+        "sed -i 's/<sub>.*//' new.md" "sed -i 's/^.*\$//' new.md" \
+        "head -1 new.md > b.md; mv b.md new.md" "echo fresh | tee new.md" \
+        "python3 -c \"open('new.md','w').write('fresh')\"" \
+        "true > new.md" ": > new.md" "{ echo a; } > new.md" \
+        "sh -c 'echo a > new.md'" "git show x > new.md" "ls | xargs cp -t new.md" \
+        "ls | xargs sed -i '\$d'" "sed -i 's/a/b/' *.md; sed -i '\$d' *.md" \
+        "sed -i '\$d' n{ew,ot}.md" "f=\$(ls); cp unmarked.md \$f" \
+        "find . -name '*.md' -exec sed -i '\$d' {} +"; do
+        gwmc 2 "a marked copy, then: $cut" "cp marked.md new.md; $cut; $post" "$d"
+    done
+    for cut in "sed -i 's/a/b/' new.md" "sed -i -e 's|a|b|g' -e 's/c/d/' new.md" \
+        "cat new.md" "wc -c new.md" "grep -c x new.md" "head -3 new.md" \
+        "echo more >> new.md" "echo more | tee -a new.md" \
+        "python3 -c \"print(len(open('new.md').read()))\"" \
+        "python3 -c \"s=open('new.md').read(); open('new.md','w').write(s+'x')\"" \
+        "mv new.md b.md; cp b.md new.md" "git add -A" "rm -f old.md" "cp other.md elsewhere.md"; do
+        gwmc 0 "a marked copy, then: $cut" "cp marked.md new.md; $cut; $post" "$d"
+    done
+    # A fetched body goes back only to the item it came from.
+    gwmc 0 "a fetched body sent back to the same repo's item" \
+        "gh pr view 5 -R o/r --json body --jq .body > new.md; gh pr edit 5 --repo o/r --body-file new.md" "$d"
+    gwmc 2 "a fetched body sent to the same number in another repo" \
+        "gh pr view 5 -R o/r --json body --jq .body > new.md; gh pr edit 5 -R o/z --body-file new.md" "$d"
+    gwmc 2 "a fetched comment sent to the same number in another repo" \
+        "gh api repos/o/r/issues/comments/9 --jq .body > new.md; gh api -X PATCH repos/o/z/issues/comments/9 -F body=@new.md" "$d"
+    gwmc 0 "a fetched body with the flags before the number" \
+        "gh pr view --json body --jq .body 5 > new.md; gh pr edit --body-file new.md 5" "$d"
+    gwmc 2 "a fetched body sent to two items" \
+        "$live > new.md; gh pr edit 5 6 --body-file new.md" "$d"
+    gwmc 2 "a fetched body of an unnamed item" \
+        "gh pr view --json body --jq .body > new.md; gh pr edit --body-file new.md" "$d"
+    gwmc 2 "a fetched body, the variable then set to new text" \
+        "b=\$($live); b=\$(date); gh pr edit 5 --body \"\$b\"" "$d"
+    gwmc 2 "new text, sent before the variable holds the fetched body" \
+        "b=\$(date); gh pr edit 5 --body \"\$b\"; b=\$($live)" "$d"
+    gwmc 0 "an empty body where the text cannot be tokenized" \
+        "gh issue close 5 --comment \"\" # don't" "$d"
+    mkdir -p "$d/two" "$d/real/deep"
+    cp "$d/marked.md" "$d/two/marked.md"
+    cp "$d/marked.md" "$d/real/up.md"
+    ln -s "$d/real/deep" "$d/link"
+    printf 'plain\n' > "$d/up.md"
+    gwmc 0 "cd - returns to the folder before" \
+        "cd two && ls; cd -; cp marked.md new.md; $post" "$d"
+    gwmc 0 "a parent folder reached through a symbolic link" \
+        "gh pr comment 5 --body-file $d/link/../up.md" "$d"
+    gwm 0 "an unmarked MCP read under a mixed-case server name" \
+        '{"tool_name":"mcp__GitHub__issue_read","tool_input":{"body":"x"}}'
+
     # ── Privacy denylist: a personal detail never reaches GitHub ──
     # The terms are made up; the block message must name the field and the
     # pattern number and never the term or the pattern.
@@ -369,6 +425,24 @@ print(json.dumps(ev))' "$command" "$cwd")"
         'gh pr edit 5 --body "$(cat footer.md) $(cat plain-denied.md)"' "$d"
     gwmc 2 "a denylisted word in a variable beside a footer file" \
         'N=zebrafinch; gh pr edit 5 --body "$N $(cat footer.md)"' "$d"
+    local part
+    for part in "head -5 plain-denied.md" "sed -n 1p plain-denied.md" \
+        "cat plain-den*.md" "cat {plain-denied,body}.md" "tac plain-denied.md" \
+        "printf '%s' \"\$(cat plain-denied.md)\"" "sed 's/q/z/' plain-denied.md" \
+        "sed '1r plain-denied.md' body.md" "tail -1 < plain-denied.md" \
+        "echo zebrafinch" "sed 's/q/zebrafinch/' unmarked.md" "cat <<< zebrafinch" \
+        "jq -r .a plain-denied.md"; do
+        gwmc 2 "a footer file after: $part" \
+            "$part > new.md; cat footer.md >> new.md; gh pr comment 5 --body-file new.md" "$d"
+        gwmc 2 "a footer file inline after: $part" \
+            "gh pr comment 5 --body \"\$($part) \$(cat footer.md)\"" "$d"
+    done
+    gwmc 2 "a denylisted file named by a loop variable" \
+        "for f in plain-denied; do cat \$f.md footer.md > new.md; done; gh pr comment 5 --body-file new.md" "$d"
+    gwmc 0 "a marked file on disk beside unrelated denylisted text" \
+        "grep -c x plain-denied.md; echo zebrafinch; gh pr comment 5 --body-file marked.md" "$d"
+    gwmc 0 "a traced body beside unrelated denylisted text" \
+        "echo zebrafinch; cp marked.md new.md; gh pr comment 5 --body-file new.md" "$d"
     gwmc 0 "clean text joined to a footer file" \
         "cat > new.md <<'EOF'${nl}All fine in /home/exampleuser/x.${nl}EOF${nl}cat footer.md >> new.md; gh pr comment 5 --body-file new.md" "$d"
     gwmc 2 "denylisted term in a --body-file relative to a cd" \

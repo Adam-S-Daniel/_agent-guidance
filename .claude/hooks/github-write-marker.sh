@@ -63,15 +63,15 @@
 #   A path that still holds `$`, cannot be read, or is `-` (stdin) is named in
 #   the block message.
 # - A body file is often written by the same command that posts it, so it does
-#   not exist yet when this hook runs. The hook then follows where its text
-#   comes from (TEXT WRITTEN BY THE SAME COMMAND below): it is accepted when a
-#   file it is made from holds the token, or when it is an issue, PR or comment
-#   body fetched to be edited and sent back to that same item (an agent's own
+#   not exist yet when this hook runs. A write the rules above would block is
+#   therefore traced (TEXT WRITTEN BY THE SAME COMMAND below): it is accepted
+#   when every step that made its body is one the hook fully understands and
+#   the text comes from a file holding the token, or from the body of the same
+#   issue, PR or comment, fetched to be edited and sent back (an agent's own
 #   was checked when it was posted; a person's has no marker and needs none).
-#   So is an inline body of the form `--body "$(cat <file>)"`. Anything the
-#   hook cannot trace to a marker is still blocked, and each write in the
-#   command is traced by itself. For a body accepted this way the privacy
-#   denylist also reads every file it may be made from and the command text.
+#   So is an inline body of the form `--body "$(cat <file>)"`. Every write in
+#   the command must trace, and the privacy denylist reads every file and text
+#   an accepted body is made from. Any other step leaves the block in place.
 #   If `shlex` cannot tokenize the command (an unbalanced quote), the hook
 #   falls back to the old regex over the whole text, which errs toward
 #   checking.
@@ -118,7 +118,10 @@
 # tokenizing, so a single-quoted `'$(gh pr comment ...)'` or backtick span is
 # still checked as a write, and a single-quoted `'$VAR'` path is expanded. A
 # `cd` to a path the hook cannot expand is ignored, and a prefix assignment is
-# applied to its own command's path although bash would not. A `gh` reached through anything the wrapper list
+# applied to its own command's path although bash would not. A program in the
+# command that reads a marked file, or whose own text holds the token, is
+# trusted to keep the marker in the body it writes, and a file it opens by a
+# name built at run time is not seen by the denylist. A `gh` reached through anything the wrapper list
 # does not name (`ssh host gh ...`, `find -exec gh ...`, a function or alias)
 # is not seen.
 #
@@ -160,6 +163,7 @@ fi
 # The event travels in the environment because stdin carries the script.
 rc=0
 GITHUB_WRITE_MARKER_EVENT="$EVENT" python3 - <<'PY' || rc=$?
+import fnmatch
 import json
 import os
 import re
@@ -189,7 +193,8 @@ GH_WRITE = re.compile(r"\bgh\s+(?:issue\s+(?:create|comment|edit)|pr\s+(?:create
 # Closing or reopening with a comment, or merging with a body.
 GH_CLOSE = re.compile(
     r"\bgh\s+(?:(?:issue|pr)\s+(?:close|reopen)\b[^;&|\n]{0,4000}?\s(?:--comment|-c)"
-    r"|pr\s+merge\b[^;&|\n]{0,4000}?\s(?:--body|--body-file|-b|-F))(?=\s|=)")
+    r"|pr\s+merge\b[^;&|\n]{0,4000}?\s(?:--body|--body-file|-b|-F))"
+    r"(?=\s|=)(?![\s=]+(?:''|\"\")(?:\s|$))")
 GH_PR_REVIEW = re.compile(r"\bgh\s+pr\s+review\b")
 APPROVE_FLAG = re.compile(r"(?:^|\s)(?:--approve|-a)(?=\s|=|$|[;&|)])")
 # Bash, regex fallback for the denylist: anything that may write to GitHub.
@@ -416,6 +421,9 @@ def native(path):
     return path
 
 
+NETWORK = re.compile(r"^(?://|\\\\)")
+
+
 class Trace(list):
     """The pipelines so far (TEXT WRITTEN BY THE SAME COMMAND below)."""
 
@@ -428,7 +436,7 @@ class Shell:
     """What the walk over one command knows so far."""
 
     def __init__(self, cwd, shell_vars=None, trace=None):
-        self.cwd = self.start = cwd
+        self.cwd = self.start = self.last = cwd
         self.vars = {} if shell_vars is None else shell_vars
         self.trace = Trace() if trace is None else trace
         self.pipe = None  # the pipeline being read, not in the trace yet
@@ -436,7 +444,7 @@ class Shell:
     def child(self):
         """A subshell: its `cd` and assignments do not reach this one."""
         sh = Shell(self.cwd, dict(self.vars), self.trace)
-        sh.start = self.start
+        sh.start, sh.last = self.start, self.last
         return sh
 
     def path(self, word):
@@ -446,10 +454,12 @@ class Shell:
             return word
         if not word:
             return word
-        path = os.path.normpath(os.path.join(self.cwd, word))
+        # As the kernel reads it: `..` after a symbolic link leaves its target.
+        real = os.path.normpath if NETWORK.match(word) else os.path.realpath
+        path = real(os.path.join(self.cwd, word))
         if self.cwd != self.start and not os.path.isabs(word):
             # A `cd` that failed, or was undone in a way not followed here.
-            first = os.path.normpath(os.path.join(self.start, word))
+            first = real(os.path.join(self.start, word))
             if not os.path.exists(path) and os.path.exists(first):
                 return first
         return path
@@ -618,16 +628,31 @@ API_VALUE_FLAGS = {"-H", "--header", "-q", "--jq", "-t", "--template",
 
 
 def item_of(args):
-    """The issue, PR or comment `gh <args>` names, or None."""
-    if args[0] in ("issue", "pr"):
-        number = args[2] if len(args) > 2 and not args[2].startswith("-") else ""
-        return "item " + number.rsplit("/", 1)[-1]
-    for a in args[1:]:
-        m = API_OBJECT.search(a)
-        if m:
-            return "%s %s" % ("comment" if m.group(1) == "comments" else "item",
-                              m.group(2))
-    return None
+    """The one issue, PR or comment `gh <args>` names, with its repo, or None
+    when it names none, more than one, or not plainly."""
+    if args[0] == "api":
+        found = [m for m in map(API_OBJECT.search, args[1:]) if m]
+        if len(found) != 1:
+            return None
+        repo, kind, number = found[0].groups()
+        return "%s %s %s" % (repo, "comment" if kind == "comments" else "item", number)
+    repo, names, j = "", [], 2
+    while j < len(args):
+        flag, eq, val = args[j].partition("=")
+        if flag.startswith("-"):
+            if not eq and j + 1 < len(args) and not args[j + 1].startswith("-"):
+                j += 1
+                val = args[j]
+            if flag in ("-R", "--repo"):
+                repo = val
+        else:
+            names.append(args[j])
+        j += 1
+    if len(names) != 1:
+        return None
+    m = re.match(r"^https://github\.com/([^/]+/[^/]+)/(?:issues|pull)/(\d+)$", names[0])
+    repo, number = m.groups() if m else (repo, names[0])
+    return "%s item %s" % (repo, number)
 
 
 def gh_record(args, sh):
@@ -787,31 +812,51 @@ def git_push_record(args, shell_vars):
 
 
 # ── Text written by the same command ────────────────────────────────────────
-# Each pipeline that may write a file leaves one trace entry, in order:
-# {"outs": {path: appended?}, "ins": [paths its text is copied from], "live":
-# the item whose body it fetches (`item_of`) or None, "code": str (the
-# program an interpreter runs), "names": [paths that program or its arguments
-# name]}. `trace_back` walks the entries back from a write to where its body file
-# came from. Nothing here runs a command; it only reads files.
-COPIES = {"cat", "sed", "envsubst", "tr", "tee", "cp", "mv"}
-# A sed script that deletes lines or quits, so it may drop the footer.
-SED_CUTS = re.compile(r"(?:^|[\s/0-9$;{!])[dDqQ]\s*(?:$|[;}\n])")
-INTERPRETER = re.compile(r"^(?:python[0-9.]*|node|perl|ruby|bash|sh|zsh|dash)(?:\.exe)?$")
-SCRIPT = re.compile(r"\.(?:py|sh|js|mjs|cjs|rb|pl)$")
+# Each pipeline that may change a file leaves one trace entry, in order:
+#   "outs"   {path: how}: "new" text, text "added", or the file "edited"
+#   "ins"    [paths it copies text from]
+#   "texts"  [text the command itself holds: arguments, heredocs, programs]
+#   "live"   the item whose body it fetches (`item_of`), or None
+#   "code"   the program an interpreter runs, or None
+#   "names"  [paths that program or its arguments name]
+#   "touch"  {paths, or patterns of them, a command not understood may change}
+#   "plain"  bool: every command in it is understood
+# `origin` walks them back from a write to where its body came from, and raises
+# Unclear at the first step not understood, so the write stays blocked. Nothing
+# here runs a command; it only reads files.
+PROGRAM = re.compile(r"^(?:python[0-9.]*|node|ruby)(?:\.exe)?$")
+SCRIPT = re.compile(r"\.(?:py|js|mjs|cjs|rb)$")
+READERS = {"cat", "grep", "wc", "head", "tail", "diff", "ls", "test", "[", "[[",
+           "echo", "printf", "stat", "file", "cmp", "sha256sum", "gh"}
 # Data that can hold other people's marked text, so never a body's source.
 DATA_FILE = re.compile(r"\.(?:json|jsonl|ndjson|csv|tsv|log)$", re.I)
-API_OBJECT = re.compile(r"/(issues|pulls|comments)/((?!comments$)[^/?]+)$")
+API_OBJECT = re.compile(
+    r"^/?repos/([^/]+/[^/]+)/(?:issues/|pulls/)?(issues|pulls|comments)/((?!comments$)[^/?]+)$")
 STRING = re.compile(r"'([^'\n]{1,300})'|\"([^\"\n]{1,300})\"")
 VAR_FROM_COMMAND = re.compile(r"(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)=\$\(")
+# Text the shell would still fill in, and a path that is a pattern.
+UNFILLED = re.compile(r"\$[A-Za-z_({]|`")
+PATTERN = re.compile(r"[$`*?\[\]{}]")
+# One `s` command of sed, which keeps every line it does not match.
+SED_S = re.compile(r"\s*s([^\w\s\\])((?:\\.|(?!\1).)*)\1(?:\\.|(?!\1).)*\1[gIi0-9]*\s*(?:[;\n]|$)", re.S)
+FOOTER_WORDS = re.compile(r"sub>|writ|behalf|adam|^\^?\.\*", re.I)
+CODE_READS = re.compile(r"read|load")
+CODE_WRITES = re.compile(
+    r"writ|dump|save|['\"][wax]b?\+?['\"]|replace|rename|copy|subprocess|system|spawn|exec|truncate")
 MAX_READ = 1 << 20
 TAIL = 800  # a body's footer is near its end
 TRACE_SECONDS = 3.0  # of the hook's 10; past it nothing more is traced
 
 
+class Unclear(Exception):
+    """A step the hook does not understand made the body."""
+
+
 def small_text(path):
-    """A regular file's text, or None; never a device, pipe or huge file."""
+    """A regular file's text, or None; never a device, pipe, network share or
+    huge file."""
     try:
-        if (re.match(r"^(?:/(?:proc|sys|dev)/|//|\\\\)", path)  # nor a network share
+        if (re.match(r"^/(?:proc|sys|dev)/", path) or NETWORK.match(path)
                 or not os.path.isfile(path)
                 or os.path.getsize(path) > MAX_READ):
             return None
@@ -838,119 +883,209 @@ def fetches_body(args):
     return item_of(args) if args[0] == "api" else None
 
 
-def note_command(words, redirs, texts, sh):
-    """Add one simple command to the pipeline being read."""
+def sed_parts(args):
+    """(files, scripts, in place?) of a sed that only substitutes, else None."""
+    files, scripts, in_place, j = [], [], False, 0
+    while j < len(args):
+        a = args[j]
+        if a == "-e" and j + 1 < len(args):
+            j += 1
+            scripts.append(args[j])
+        elif re.match(r"^(?:-i(?:\.\w+)?|--in-place(?:=\.\w+)?)$", a):
+            in_place = True
+        elif a.startswith("-") and a not in ("-E", "-r", "-"):
+            return None
+        elif a != "-":
+            files.append(a)
+        j += 1
+    if not scripts and files:
+        scripts.append(files.pop(0))
+    for script in scripts:
+        at = 0
+        while at < len(script):
+            m = SED_S.match(script, at)
+            if not m or FOOTER_WORDS.search(m.group(2)):
+                return None
+            at = m.end()
+    return (files, scripts, in_place) if scripts else None
+
+
+def note_command(words, redirs, texts, sh, hidden=False):
+    """Add one simple command to the pipeline being read. `hidden`: it takes
+    arguments not seen here (xargs)."""
     if sh.pipe is None:
-        sh.pipe = {"outs": {}, "ins": [], "live": None, "code": "",
-                   "names": [], "copies": True}
+        sh.pipe = {"outs": {}, "ins": [], "texts": [], "live": None, "code": None,
+                   "names": [], "touch": set(), "plain": True}
     entry = sh.pipe
+
+    def paths(given, written=False):
+        found = [sh.path(a) for a in given]
+        for a, p in zip(given, found):
+            if PATTERN.search(expand(a, sh.vars)):
+                entry["plain"] = False
+                if written:
+                    entry["touch"].add(p)
+        return found
+
     for op, target in redirs:
         if op in (">", ">>", ">|", "&>", "&>>"):
-            entry["outs"][sh.path(target)] = op.endswith(">>")
+            entry["outs"][paths([target], True)[0]] = "added" if op.endswith(">>") else "new"
         elif op == "<":
-            entry["ins"].append(sh.path(target))
-    if not words:
+            entry["ins"] += paths([target])
+        elif op == "<<<":
+            entry["texts"].append(expand(target, sh.vars))
+    entry["texts"] += texts
+    if not words or hidden:
+        entry["plain"] = entry["plain"] and not redirs and not hidden
+        if hidden:
+            entry["touch"].add("*")
         return
-    base = words[0].rsplit("/", 1)[-1]
-    plain = [a for a in words[1:] if not a.startswith("-")]
+    base, args = words[0].rsplit("/", 1)[-1], words[1:]
+    plain = [a for a in args if not a.startswith("-")]
     if base == "gh":
-        entry["live"] = fetches_body(words[1:] or [""])
-        if entry["live"]:
-            entry["live"] = expand(entry["live"], sh.vars)
-        else:
-            entry["copies"] = False
-    elif INTERPRETER.match(base) or SCRIPT.search(base):
+        live = fetches_body(args or [""])
+        entry["live"] = expand(live, sh.vars) if live else None
+        entry["plain"] = entry["plain"] and bool(live)
+    elif PROGRAM.match(base) or SCRIPT.search(base):
         code = list(texts)
-        files = plain if INTERPRETER.match(base) else [words[0]] + plain
-        for j, a in enumerate(words[1:], start=1):
-            if a in ("-c", "-e") and j + 1 < len(words):
-                code.append(words[j + 1])
+        files = plain if PROGRAM.match(base) else [words[0]] + plain
+        for j, a in enumerate(args):
+            if a in ("-c", "-e") and j + 1 < len(args):
+                code.append(args[j + 1])
         if files and SCRIPT.search(files[0]):
             code.append(small_text(sh.path(files[0])) or "")
         code = "\n".join(code)
         named = [a or b for a, b in STRING.findall(code)][:200]
-        entry["copies"] = False
-        entry["code"] += code + "\n"
-        entry["names"] += [sh.path(w) for w in files + named if "\0" not in w]
+        entry["code"] = (entry["code"] or "") + code + "\n"
+        entry["texts"] += [code] + args
+        entry["names"] += [sh.path(w) for w in files + named
+                           if "\0" not in w and not PATTERN.search(expand(w, sh.vars))]
     elif base in ("cp", "mv") and len(plain) > 1:
-        dest = sh.path(plain[-1])
-        sources = [sh.path(a) for a in plain[:-1]]
+        dest = paths(plain[-1:], True)[0]
+        sources = paths(plain[:-1])
         into = plain[-1].endswith("/") or (
-            not dest.startswith(("//", "\\\\")) and os.path.isdir(dest))
+            not NETWORK.match(dest) and os.path.isdir(dest))
         for src in sources:
-            out = os.path.join(dest, os.path.basename(src)) if into else dest
-            entry["outs"][out] = False
+            entry["outs"][os.path.join(dest, os.path.basename(src)) if into else dest] = "new"
         entry["ins"] += sources
     elif base == "tee":
-        for a in plain:
-            entry["outs"][sh.path(a)] = any(
-                f in ("-a", "--append") for f in words[1:])
-    elif base == "sed" and any(
-            re.match(r"^-[a-zA-Z]*n|^--(?:quiet|silent)$", a) or SED_CUTS.search(a)
-            for a in words[1:]):
-        entry["copies"] = False
-    elif base in COPIES:
-        entry["ins"] += [sh.path(a) for a in plain]
+        how = "added" if "-a" in args or "--append" in args else "new"
+        entry["outs"].update((p, how) for p in paths(plain, True))
+    elif base == "cat":
+        entry["ins"] += paths(plain)
+    elif base == "sed" and sed_parts(args):
+        files, scripts, in_place = sed_parts(args)
+        entry["texts"] += [expand(t, sh.vars) for t in scripts]
+        if in_place:
+            entry["outs"].update((p, "edited") for p in paths(files, True))
+        else:
+            entry["ins"] += paths(files)
+    elif base in ("echo", "printf"):
+        entry["texts"] += [expand(a, sh.vars) for a in args]
+    elif base not in READERS:
+        entry["plain"] = False
+        for a in args:
+            if len(a) < 300 and "\n" not in a and "\0" not in a:
+                entry["touch"].add(sh.path(a))
+                if base not in ("git", "mkdir"):  # it may work on what is in there
+                    entry["touch"].add(sh.path(a) + "/*")
     else:
-        entry["copies"] = False
+        entry["plain"] = False
 
 
 def end_pipeline(sh):
     entry, sh.pipe = sh.pipe, None
-    if entry and (entry["outs"] or entry["code"]):
-        if not entry["copies"]:
-            entry["ins"], entry["live"] = [], None
+    if entry and (entry["outs"] or entry["touch"] or entry["code"] is not None):
         sh.trace.append(entry)
 
 
-def traced(path, trace, at, item=None, tail=False):
-    """`trace_back`, with each answer kept: a long command asks it again."""
+def origin(path, trace, at, item=None, tail=False):
+    """(does the text `path` holds before trace entry `at` carry the marker?,
+    the files it is made from, the texts it is made from).
+    `item`: the item being edited, whose own fetched body is accepted.
+    `tail`: the text reaches the body through a program, so only a file that
+    ends with the marker counts. Raises Unclear."""
     key = (path, at, item, tail)
     if key not in trace.answers:
         if time.monotonic() > DEADLINE:
-            raise TimeoutError
-        trace.answers[key] = trace_back(path, trace, at, item, tail)
+            raise Unclear
+        trace.answers[key] = walk_back(path, trace, at, item, tail)
     return trace.answers[key]
 
 
-def trace_back(path, trace, at, item, tail):
-    """Does the text `path` holds before trace entry `at` carry the marker?
-    `item`: the item being edited, whose own fetched body is accepted.
-    `tail`: the text reaches the body through a program, so only a file that
-    ends with the marker counts."""
+def touches(pattern, path):
+    """May `pattern`, with every `$NAME`, brace or glob matching anything, name
+    `path`?"""
+    if pattern == path or not PATTERN.search(pattern):
+        return pattern == path
+    if "$(" in pattern or "`" in pattern:
+        return True
+    return fnmatch.fnmatchcase(path, re.sub(
+        r"\$\{[^}]*\}|\$\w+|\{[^}]*\}|\[[^\]]*\]|[$`\[\]{}]", "*", pattern))
+
+
+def walk_back(path, trace, at, item, tail):
+    marked, files, texts = False, set(), []
     for i in range(at - 1, -1, -1):
         entry = trace[i]
-        written = path in entry["outs"]
-        if written and ((item and entry["live"] == item) or any(
-                traced(p, trace, i, item, tail) for p in entry["ins"])):
-            return True
-        if entry["code"] and (written or path in entry["names"]
-                              or os.path.basename(path) in entry["code"]):
-            if from_program(path, entry, trace, i):
-                return True
-        if written and not entry["outs"][path]:
-            return False
-        # Appended to, or edited in place: what it held before still counts.
-    if DATA_FILE.search(path):
-        return False
+        how = entry["outs"].get(path)
+        named = entry["code"] is not None and (
+            path in entry["names"] or os.path.basename(path) in entry["code"])
+        if any(touches(t, path) for t in entry["touch"]) or (how and not entry["plain"]):
+            raise Unclear
+        if not how and not named:
+            continue
+        if named and not how:
+            if not entry["code"].strip():
+                raise Unclear
+            if not CODE_WRITES.search(entry["code"]):
+                continue  # it only reads the file
+        step, more, said = made_by(path, entry, trace, i, item, tail)
+        marked |= step
+        files |= more
+        texts += said
+        if how == "new" or (named and not how and not CODE_READS.search(entry["code"])):
+            return marked, files, texts
+        # Added to, or edited in place: what it held before is still there.
     text = small_text(path)
-    return text is not None and TOKEN in (text[-TAIL:] if tail else text)
+    if text is not None:
+        files.add(path)
+        marked |= not DATA_FILE.search(path) and TOKEN in (text[-TAIL:] if tail else text)
+    elif os.path.lexists(path) or not files | set(texts):
+        raise Unclear  # unreadable, or nothing in the command makes it
+    return marked, files, texts
 
 
-def from_program(path, entry, trace, i):
-    """Did an interpreter make `path` from marked text?"""
-    if TOKEN in entry["code"]:
-        return True
-    return any(traced(p, trace, i, None, True)
-               for p in dict.fromkeys(entry["names"])
-               if p != path and not SCRIPT.search(p))
+def made_by(path, entry, trace, i, item, tail):
+    """`origin` of the text one trace entry puts in `path`."""
+    texts = list(entry["texts"])
+    if entry["code"] is None and any(UNFILLED.search(t) for t in texts):
+        raise Unclear
+    marked = bool(item) and entry["live"] == item and entry["code"] is None
+    files = set()
+    for p in entry["ins"]:
+        found, more, said = origin(p, trace, i, item, tail)
+        marked |= found and entry["code"] is None
+        files |= more
+        texts += said
+    if entry["code"] is not None:
+        marked |= TOKEN in entry["code"]
+        for p in dict.fromkeys(entry["names"]):
+            if p == path or SCRIPT.search(p) or not (
+                    os.path.exists(p) or any(p in e["outs"] for e in trace[:i])):
+                continue
+            found, more, said = origin(p, trace, i, None, True)
+            marked |= found and bool(CODE_READS.search(entry["code"]))
+            files |= more
+            texts += said
+    return marked, files, texts
 
 
-def traced_value(value, rec, sources):
-    """Is an inline body `$(...)` text that carries the marker? The trace
-    entries it adds go to `sources`, for the denylist."""
-    found = False
+def value_origin(value, rec):
+    """`origin` of an inline body that holds `$(...)`."""
+    marked, files, texts, rest = False, set(), [], value
     for inner in substitutions(value):
+        rest = rest.replace("$(%s)" % inner, "", 1)
         sh = rec["shell"].child()
         sh.trace = Trace(sh.trace[:rec["at"]])
         heredocs = []
@@ -959,31 +1094,47 @@ def traced_value(value, rec, sources):
             steps = split_commands(tokenize(inner if stripped is None else stripped),
                                    heredocs)
         except ValueError:
-            continue
+            raise Unclear from None
         # One pipeline only, its output captured under a name no file has.
         if any(s[0] == "op" and s[1] != "|" for s in steps):
-            continue
+            raise Unclear
         for s in steps:
             if s[0] == "cmd":
                 note_command(s[1], s[2], s[3], sh)
-        if sh.pipe:
-            sh.pipe["outs"]["\0"] = False
-            end_pipeline(sh)
-            sources.append(sh.trace[-1])
-            found = found or traced("\0", sh.trace, len(sh.trace), rec["edits"])
-    return found
+        if not sh.pipe:
+            raise Unclear
+        sh.pipe["outs"]["\0"] = "new"
+        end_pipeline(sh)
+        found, more, said = origin("\0", sh.trace, len(sh.trace), rec["edits"])
+        marked |= found
+        files |= more
+        texts += said
+    if UNFILLED.search(rest):
+        raise Unclear
+    return marked, files, texts + [rest]
 
 
-def trace_record(rec, sources):
-    """Does this write's own body trace to a marker?"""
-    trace, found = rec["shell"].trace, False
-    sources += trace[:rec["at"]]
-    for path in rec["paths"]:
-        if path != "-" and "$" not in path:
-            found = found or traced(path, trace, rec["at"], rec["edits"])
-    for value in rec["values"]:
-        found = traced_value(value, rec, sources) or found
-    return found
+def traces(rec):
+    """Is this write's body made, by steps all understood, from marked text?
+    Then the denylist reads what it is made from."""
+    if rec["shell"] is None:
+        return False
+    marked, files, texts = False, set(), []
+    for made in ([origin(p, rec["shell"].trace, rec["at"], rec["edits"])
+                  for p in rec["paths"] if p != "-" and "$" not in p]
+                 + [value_origin(v, rec) for v in rec["values"]]):
+        marked |= made[0]
+        files |= made[1]
+        texts += made[2]
+    if not marked or any(p == "-" or "$" in p for p in rec["paths"]):
+        return False
+    found = [("body", small_text(p)) for p in sorted(files)]
+    if sum(len(t or "") for _, t in found) > 2 * MAX_READ:
+        return False
+    check_denylist(found)
+    # A program's own text names folders on this machine, so no identity check.
+    check_denylist([("body", t) for t in texts], identity=False)
+    return True
 
 
 def analyze(text, sh, depth=0):
@@ -999,7 +1150,9 @@ def analyze(text, sh, depth=0):
     records = []
     # A backtick span may cross words, so it is cut from the text, not a word.
     # A heredoc with a quoted delimiter is plain text: no span in it runs.
-    for part in ([text] if stripped is None else
+    # Unless a shell may read it: then it is checked as before.
+    fed = any(t.rsplit("/", 1)[-1] in SHELLS for t in tokens)
+    for part in ([text] if stripped is None or fed else
                  [stripped] + [b for b, quoted in heredocs if not quoted]):
         for span in part.split("`")[1::2]:
             records += analyze(span, sh.child(), depth + 1)
@@ -1009,7 +1162,7 @@ def analyze(text, sh, depth=0):
     for m in VAR_FROM_COMMAND.finditer(whole):
         inner = substitutions(whole[m.end() - 2:], first=True)
         if inner:
-            from_command[m.group(1)] = "$(%s)" % inner[0]
+            from_command.setdefault(m.group(1), []).append("$(%s)" % inner[0])
     outer = []
     for step in split_commands(tokens, heredocs if stripped is not None else ()):
         if step[0] == "op":
@@ -1030,8 +1183,8 @@ def analyze(text, sh, depth=0):
         while True:
             while i < len(words) and ASSIGN.match(words[i]):
                 name, _, value = words[i].partition("=")
-                sh.vars[name] = (from_command[name]
-                                 if value == "$" and name in from_command
+                sh.vars[name] = (from_command[name].pop(0)
+                                 if value == "$" and from_command.get(name)
                                  else expand(value, sh.vars))
                 i += 1
             if i < len(words) and words[i] in WRAPPERS:
@@ -1040,7 +1193,7 @@ def analyze(text, sh, depth=0):
                     i += 1
                 continue
             break
-        note_command(words[i:], redirs, texts, sh)
+        note_command(words[i:], redirs, texts, sh, hidden="xargs" in words[:i])
         if i >= len(words):
             continue
         cmd0, args = words[i], words[i + 1:]
@@ -1052,12 +1205,13 @@ def analyze(text, sh, depth=0):
                     sh.vars[name] = expand(value, sh.vars)
         elif cmd0 == "cd":
             where = [a for a in args if a == "-" or not a.startswith("-")] or ["~"]
-            where = sh.path(where[0])
-            if where != "-" and "$" not in where:
-                sh.cwd = where
+            where = native(expand(where[0], sh.vars))
+            if where == "-":
+                sh.cwd, sh.last = sh.last, sh.cwd
+            elif "$" not in where:
+                sh.last = sh.cwd
+                sh.cwd = os.path.normpath(os.path.join(sh.cwd, where))
         elif base in SHELLS:
-            for span in [sp for t in texts for sp in t.split("`")[1::2]]:
-                records += analyze(span, sh.child(), depth + 1)
             for j, a in enumerate(args):
                 if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a) and j + 1 < len(args):
                     records += analyze(args[j + 1], sh.child(), depth + 1)
@@ -1113,7 +1267,7 @@ def strings(value, name):
 
 
 gm = MCP_GITHUB.match(tool)
-if gm and not MCP_READ.match(gm.group(1)):
+if gm and not MCP_READ.search(gm.group(1)):
     check_denylist(list(strings(tool_input, "")))
 
 m = MCP_TOOL.match(tool)
@@ -1173,27 +1327,6 @@ if any(r["approve"] for r in records):
 if TOKEN in cmd:
     allow()
 
-# Each write is traced by itself; one that is not stays for the check below.
-DEADLINE = time.monotonic() + TRACE_SECONDS
-sources, left = [], []
-for r in records:
-    try:
-        ok = r["shell"] is not None and trace_record(r, sources)
-    except Exception:  # too deep, too slow: not traced
-        ok = False
-    if not ok:
-        left.append(r)
-if len(left) < len(records):
-    # A body accepted by its source: read what it may be made from.
-    made_from = {p for e in sources for p in e["ins"]}
-    named = {p for e in sources for p in e["names"]}
-    check_denylist([("body", small_text(p)) for p in sorted(made_from)])
-    check_denylist([("body", small_text(p)) for p in sorted(named - made_from)]
-                   + [("command", cmd)], identity=False)
-records = left
-if not records:
-    allow()
-
 unreadable = []
 for path in [p for r in records for p in r["paths"]]:
     if path == "-":
@@ -1215,8 +1348,16 @@ for path in [p for r in records for p in r["paths"]]:
     except Exception as exc:
         unreadable.append((full, "it could not be read (%s)" % exc.__class__.__name__))
 
-if not any(r["has_body"] for r in records):
+records = [r for r in records if r["has_body"]]
+if not records:
     allow()
+
+DEADLINE = time.monotonic() + TRACE_SECONDS
+try:
+    if all([traces(r) for r in records]):
+        allow()
+except Exception:  # Unclear, too deep or too slow: it stays blocked
+    pass
 
 if unreadable:
     block_unreadable(unreadable)
