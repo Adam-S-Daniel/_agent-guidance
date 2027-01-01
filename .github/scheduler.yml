@@ -8,11 +8,6 @@ actions-minutes.yml:
   schedules:
     - cron: "17 5 * * *"
 
-article-watch.yml:
-  # Hourly, 24 minutes after rss-inator rebuilds the feed at :17.
-  schedules:
-    - cron: "41 * * * *"
-
 dependabot-config-health.yml:
   # Before this repo's scheduled-run-health (47 8 * * *), whose 48h scan
   # window covers this workflow's own runs too — no separate watcher needed.
