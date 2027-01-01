@@ -824,7 +824,7 @@ def git_push_record(args, shell_vars):
 #   "live"   the item whose body it fetches (`item_of`), or None
 #   "code"   the program an interpreter runs, or None
 #   "names"  [paths that program or its arguments name]
-#   "said"   [that program's text and arguments, which may reach the body]
+#   "said"   [(that program's text or an argument, does the identity check read it?)]
 #   "touch"  {paths, or patterns of them, a command not understood may change}
 #   "plain"  bool: every command in it is understood
 # `origin` walks them back from a write to where its body came from, and raises
@@ -848,7 +848,8 @@ SED_S = re.compile(
     r"\s*s([^\w\s\\])((?:\\.|(?!\1)[^\\])*)\1((?:\\.|(?!\1)[^\\])*)\1([gIi0-9]*)\s*(?:[;\n]|$)", re.S)
 # Shell words after which a command may not run, or runs out of order.
 UNSURE = {"if", "while", "until", "for", "case", "select", "function"}
-TESTS = {"[", "[[", "test", "grep", "diff", "cmp", "command", "which"}
+# Commands that do a job, not ask a question: what follows their `&&` runs.
+JOBS = {"cd", "cp", "mv", "rm", "mkdir", "cat", "echo", "printf", "tee", "sed", "export", "gh"}
 CODE_READS = re.compile(r"read|load")
 CODE_WRITES = re.compile(
     r"writ|dump|save|['\"][wax]b?\+?['\"]|replace|rename|copy|subprocess|system|spawn|exec|truncate")
@@ -896,7 +897,8 @@ def fetches_body(args):
 def keeps_footer(pattern, flags, extended):
     """Does `s/pattern/.../flags` leave every agent's footer its marker? Tried
     on the footers themselves; False for a pattern Python may read otherwise."""
-    if "[:" in pattern or len(pattern) > 300:
+    if ("[:" in pattern or len(pattern) > 300 or UNFILLED.search(pattern)
+            or re.search(r"\\[<>`']|\\[A-Zac-mo-rt-vx-z]", pattern)):
         return False
     if not extended:  # in a basic pattern `\\(` groups and `(` is itself
         pattern = re.sub(
@@ -909,12 +911,12 @@ def keeps_footer(pattern, flags, extended):
         rx = re.compile(pattern, re.I if re.search("[iI]", flags) else 0)
     except (re.error, OverflowError):
         return False
-    return all(TOKEN in rx.sub("", lead + FOOTER.replace("Claude Code", agent),
+    return all(TOKEN in rx.sub("\0", lead + FOOTER.replace("Claude Code", agent),
                                   0 if re.search(r"[g\d]", flags) else 1)
                for agent in ("Claude Code", "Codex") for lead in ("", "> ", "- "))
 
 
-def sed_parts(args):
+def sed_parts(args, sh):
     """(files, the text it puts in, in place?) of a sed that only substitutes
     and leaves the footer alone, else None."""
     files, scripts, added, in_place, j = [], [], [], False, 0
@@ -933,8 +935,10 @@ def sed_parts(args):
         j += 1
     if not scripts and files:
         scripts.append(files.pop(0))
+    if "" in args:
+        return None
     for script in scripts:
-        at = 0
+        script, at = expand(script, sh.vars), 0
         while at < len(script):
             m = SED_S.match(script, at)
             if not m or not keeps_footer(m.group(2), m.group(4), extended):
@@ -982,6 +986,7 @@ def note_command(words, redirs, texts, sh, hidden=False):
         entry["plain"] = entry["plain"] and bool(live)
     elif PROGRAM.match(base) or SCRIPT.search(base):
         code = list(texts)
+        plain += [a.partition("=")[2] for a in args if re.match(r"^--?[\w-]+=.", a)]
         files = plain if PROGRAM.match(base) else [words[0]] + plain
         for j, a in enumerate(args):
             if a in ("-c", "-e") and j + 1 < len(args):
@@ -993,8 +998,14 @@ def note_command(words, redirs, texts, sh, hidden=False):
         code = "\n".join(code)
         named = [a or b for a, b in STRING.findall(code)][:200]
         entry["code"] = (entry["code"] or "") + code + "\n"
-        entry["said"] += [expand(t, sh.vars) for t in [code] + args]
-        entry["said"] += list(sh.vars.values())
+        given = [expand(a, sh.vars) for a in args]
+        if any(UNFILLED.search(a) for a in given):
+            entry["plain"] = False
+        # A program's own text, and a path given to it, name folders on this
+        # machine, so the identity check does not read them.
+        entry["said"] += [(expand(code, sh.vars), False)] + [
+            (t, not re.match(r"^\S*/\S*$", t) and t not in code)
+            for t in given + list(sh.vars.values())]
         entry["names"] += [sh.path(w) for w in files + named
                            if "\0" not in w and not PATTERN.search(expand(w, sh.vars))]
     elif base in ("cp", "mv") and len(plain) > 1 and all(
@@ -1011,9 +1022,9 @@ def note_command(words, redirs, texts, sh, hidden=False):
         entry["outs"].update((p, how) for p in paths(plain, True))
     elif base == "cat":
         entry["ins"] += paths(plain)
-    elif base == "sed" and sed_parts(args):
-        files, added, in_place = sed_parts(args)
-        entry["texts"] += [expand(t, sh.vars) for t in added]
+    elif base == "sed" and sed_parts(args, sh):
+        files, added, in_place = sed_parts(args, sh)
+        entry["texts"] += added
         if in_place:
             entry["outs"].update((p, "edited") for p in paths(files, True))
         else:
@@ -1031,26 +1042,41 @@ def note_command(words, redirs, texts, sh, hidden=False):
         entry["plain"] = False
 
 
-def sure(steps):
-    """Does every command of these steps run, one after the other, whenever
-    the last one does?"""
-    prior, inside = None, 0
-    for n, step in enumerate(steps):
+def sure(steps, top):
+    """Does every command of these steps run, in order, before a write that
+    comes after it? `top`: they are the whole command, not a part of it."""
+    chains, prior, inside, joined = [[]], "", 0, False
+    for step in steps:
         if step[0] == "op":
             op = step[1].strip()
-            if prior and prior.endswith("$") and op[:1] == "(":
+            if prior.endswith("$") and op[:1] == "(":
                 op, inside = op[1:], inside + 1  # NAME=$(...), split at the `(`
             while inside and op[:1] == ")":
                 op, inside = op[1:].strip(), inside - 1
             if op not in ("", ";", "&&", "|"):
                 return False
+            if op == "&&":
+                joined = True
+            elif op == ";" or ("\n" in step[1] and not joined):
+                chains.append([])
             continue
-        word = step[1][0] if step[1] else ""
-        if word in UNSURE or word in ("{", "!"):
+        words = step[1]
+        if words and (words[0] in UNSURE or words[0] in ("{", "!")):
             return False
-        if prior in TESTS and steps[n - 1] == ("op", "&&"):
-            return False
-        prior = step[1][-1] if step[1] and step[1][-1].endswith("$") else word
+        chains[-1].append((words, joined))
+        prior, joined = (words[-1] if words else ""), False
+    # In the chain of the last write, a command that fails stops the write too.
+    last = max([n for n, chain in enumerate(chains)
+                if top and any(words[:1] == ["gh"] for words, _ in chain)], default=-1)
+    for n, chain in enumerate(chains):
+        before = []
+        for words, joined in chain:
+            if joined and n != last and not all(before):
+                return False
+            before.append(not words or words[0] in JOBS
+                          or all(ASSIGN.match(w) for w in words)
+                          or (words[0] == "git" and words[1:2] and words[1] in
+                              ("add", "commit", "push", "fetch", "checkout", "switch")))
     return True
 
 
@@ -1094,7 +1120,8 @@ def walk_back(path, trace, at, item, tail):
         how = entry["outs"].get(path)
         named = entry["code"] is not None and (
             path in entry["names"] or os.path.basename(path) in entry["code"])
-        if any(touches(t, path) for t in entry["touch"]) or (how and not entry["plain"]):
+        if any(touches(t, path) for t in entry["touch"]) or (
+                (how or named) and not entry["plain"]):
             raise Unclear
         if not how and not named:
             continue
@@ -1123,9 +1150,7 @@ def made_by(path, entry, trace, i, item, tail):
     """`origin` of the text one trace entry puts in `path`."""
     if any(UNFILLED.search(t) for t in entry["texts"]):
         raise Unclear
-    # Marked with who said it: a program's own text names folders on this
-    # machine, so the identity check does not read it.
-    texts = {(t, True) for t in entry["texts"]} | {(t, False) for t in entry["said"]}
+    texts = {(t, True) for t in entry["texts"]} | set(entry["said"])
     marked = bool(item) and entry["live"] == item and entry["code"] is None
     files = set()
     for p in entry["ins"]:
@@ -1231,7 +1256,7 @@ def analyze(text, sh, depth=0):
             from_command.setdefault(m.group(1), []).append("$(%s)" % inner[0])
     outer = []
     steps = split_commands(tokens, heredocs if stripped is not None else ())
-    sh.trace.sure = sh.trace.sure and sure(steps)
+    sh.trace.sure = sh.trace.sure and sure(steps, depth == 0)
     for step in steps:
         if step[0] == "op":
             if step[1] != "|":

@@ -340,7 +340,11 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "find . -name '*.md' -exec sed -i '\$d' {} +" \
         "sed -i 's/@//g' new.md" "sed -i 's/ *🤖.*//' new.md" \
         "sed -i 's/Claude Code.*\$//' new.md" "sed -i 's/<[^>]*>.*//' new.md" \
-        "sed -i -E 's/(Written|x).*//' new.md" "sed -i 's/written.*//I' new.md"; do
+        "sed -i -E 's/(Written|x).*//' new.md" "sed -i 's/written.*//I' new.md" \
+        "O=Adam-S-Daniel; sed -i \"s/\$O/x/g\" new.md" \
+        "sed -i \"s/\$(git config user.name)/x/g\" new.md" \
+        "sed -i 's/\\<Adam\\>/x/g' new.md" "sed -i '' 's/@//g' new.md" \
+        "sed -i 's/x*/_/g' new.md"; do
         gwmc 2 "a marked copy, then: $cut" "cp marked.md new.md; $cut; $post" "$d"
     done
     for cut in "sed -i 's/q/b/' new.md" "sed -i 's/v1\\.[0-9]*/v2/g' new.md" \
@@ -357,6 +361,12 @@ print(json.dumps(ev))' "$command" "$cwd")"
         "[ ! -f body.md ] && cp marked.md body.md" \
         "if [ ! -f body.md ]; then cp marked.md body.md; fi" \
         "cp -n marked.md body.md" \
+        "[ ! -f body.md ] &&${nl}  cp marked.md body.md" \
+        "[ ! -f body.md ] && ${nl}  cp marked.md body.md" \
+        "LC_ALL=C grep -q TODO body.md && cp marked.md body.md" \
+        "rg -q TODO body.md && cp marked.md body.md" \
+        "git diff --quiet body.md && cp marked.md body.md" \
+        "bash -c '[ ! -f body.md ] && cp marked.md body.md'" \
         "cat > body.md <<'E'${nl}x${nl}E${nl}[ -s body.md ] || cp marked.md body.md" \
         "cp marked.md body.md &" "sleep 1 & cp marked.md body.md" \
         "for i in; do cp marked.md body.md; done"; do
@@ -365,6 +375,10 @@ print(json.dumps(ev))' "$command" "$cwd")"
             "$cut; gh pr edit 5 --body-file body.md" "$d"
     done
     rm -f "$d/body.md"
+    gwmc 0 "every step joined to the write by &&" \
+        "python3 -c 'print(1)' && test -f marked.md && cp marked.md new.md &&${nl}$post; echo done" "$d"
+    gwmc 2 "a second write after that chain" \
+        "test -f x && cp marked.md new.md && $post; gh pr comment 5 --body-file new.md" "$d"
     gwmc 2 "a program that only checks the body" \
         "python3 -c \"import sys; sys.stdout.write(str(open('marked.md').read()==open('unmarked.md').read()))\"; gh pr edit 5 --body-file unmarked.md" "$d"
     local start=$SECONDS
@@ -468,6 +482,11 @@ print(json.dumps(ev))' "$command" "$cwd")"
     for part in "cp marked.md new.md; (echo zebrafinch) | tee -a new.md" \
         "T=zebrafinch; python3 fill.py \"\$T\" > new.md" \
         "T=zebrafinch; python3 -c \"open('new.md','w').write('\$T'+open('footer.md').read())\"" \
+        "python3 fill.py \"\$(cat plain-denied.md)\" > new.md" \
+        "T=\$(cat plain-denied.md); python3 fill.py \"\$T\" > new.md" \
+        "python3 fill.py --notes=plain-denied.md > new.md" \
+        "python3 fill.py 'Ran on examplebox' > new.md" \
+        "python3 fill.py \"\$(hostname)\" > new.md" \
         "export T=zebrafinch; python3 fill.py x > new.md" \
         "cat > late.py <<'E'${nl}print('zebrafinch')${nl}E${nl}python3 late.py > new.md; cat footer.md >> new.md" \
         "echo /home/exampleuser/run > new.md; cat footer.md >> new.md" \
