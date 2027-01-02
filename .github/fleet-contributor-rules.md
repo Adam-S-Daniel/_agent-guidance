@@ -28,17 +28,20 @@ read `base.md`, but neither report nor repair the skip.
 - Fix what was asked: no speculative features, premature abstractions or
   unused helpers. Prefer editing an existing file over creating one.
 - A public interface change updates its tests; new behavior gets a test, a
-  bug fix a regression test. Run the existing suite before calling a task
-  complete and say what you ran.
+  bug fix a regression test. Run the suite before calling a task complete;
+  say what you ran.
+- **A local test that fails without your change gets an issue** in that repo,
+  labeled `agent-ready`, unless an open one covers it. A mention is not
+  enough.
 - **American English spelling** in all text you add or change, comments and
   commits included: behavior, color, -ize.
 - Tests are deterministic: no sleeps, network or wall-clock time.
 - **Keep full numeric precision until the final output:** round or truncate
   only at the display or write.
-- **A lint or check that reasons about code SHAPE** (which functions or
-  `test()` blocks exist, what sits inside what, a call's arguments) **parses
-  a real AST, never a regex or line scan** — regex cannot see a template-literal
-  variable. Use `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a lexical token.
+- **A lint or check that reasons about code SHAPE** (which functions exist,
+  nesting, a call's arguments) **parses an AST, never a regex or line
+  scan**: `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a
+  lexical token.
 - Writing that goes out under Adam's name: invoke the
   `adam-writing-style` skill.
 - Text to paste: give all of it, never edits.
@@ -108,9 +111,9 @@ Fleet repos are PR-only on the default branch via ruleset, managed in
 - **Every CI job on pull requests is a required check** unless the repo's
   `AGENTS.md` documents why not. Ship the job and its ruleset change in one
   PR (`PUT` checked-in ruleset JSON; read back what is live).
-- **Every `pull_request`/`push` workflow filters on its salient paths**
-  (`/adam-coding-anywhere:workflow-path-audit`); update them when a step or
-  dependency moves; table them in the repo's `AGENTS.md`.
+- **Every `pull_request`/`push` workflow filters on its salient paths**;
+  update them when a step or dependency moves; table them in the repo's
+  `AGENTS.md`.
   **A required check cannot use `on.paths`** — a missing check blocks the
   merge. Keep the trigger broad, detect salient changes in an early step,
   gate every later step on its output: the job still reports success.
