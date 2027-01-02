@@ -1,6 +1,6 @@
 # What each fleet guidance section asks of agents, in one plain sentence,
 # keyed by the section's `id` in eval-coverage.yml beside this file. The
-# Improvement Loop Explorer (skills-evals) shows this text beside each section.
+# ACSI Explorer (skills-evals) shows this text beside each section.
 # scripts/check-section-descriptions.js fails CI when a manifest row has no
 # entry here, so a new section cannot ship without its description. An entry
 # whose row is gone (an automatic removal deletes only the row) is reported

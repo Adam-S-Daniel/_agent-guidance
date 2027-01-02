@@ -107,7 +107,7 @@ jobs:
           - shard: 3
             groups: runner codex_memory_audit bootstrap bump bump_federated sweep_merge sweep_reuse codex
           - shard: 4
-            groups: drift sweep_retry self_hosted memory_home memory_audit article_watch gitattr automerge
+            groups: drift sweep_retry self_hosted memory_home memory_audit gitattr automerge
     steps:
       # The same full-history checkout the suite ran on before the split, so
       # no test that reads this repo's own git history sees a different
@@ -423,14 +423,14 @@ jobs:
         run: node scripts/check-ci-shards.js
 
       # Every agent-checks check has a plain description in
-      # templates/agent-checks/descriptions.yml, which the Improvement Loop
+      # templates/agent-checks/descriptions.yml, which the ACSI
       # Explorer shows on the check's page; a check without one showed a
       # placeholder there. Also fails on an entry that names no check.
       - name: Every agent-checks check has a description
         run: node scripts/check-agent-check-descriptions.js
 
       # Every guidance section row in agents-md/eval-coverage.yml has a plain
-      # description in agents-md/descriptions.yml, which the Improvement Loop
+      # description in agents-md/descriptions.yml, which the ACSI
       # Explorer shows beside the section. A leftover entry for a removed
       # section is only a note, so automatic removals are not blocked.
       - name: Every guidance section has a description

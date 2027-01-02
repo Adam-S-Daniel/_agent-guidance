@@ -24,7 +24,7 @@ has not been followed.**
 [`fleet-worker-fire.yml`](../../.github/workflows/fleet-worker-fire.yml), which
 calls the API triggers of two claude.ai scheduled tasks in Adam's account
 (see "Three tasks" below): `Fleet worker`, the maintenance task, and `Loop
-worker`, the continuous improvement system's task. A third task, `Memory
+worker`, ACSI's task. A third task, `Memory
 promotion`, has a schedule of its own and is not fired from the workflow
 ([ADR 0055](../decisions/0055-memory-promotion-gets-its-own-daily-task-and-curation-runs-daily.md)).
 The Fleet worker was
@@ -132,8 +132,8 @@ heading; it means this section.
 The work is split between three scheduled tasks, so what each costs is
 measured separately. The first two each have an API trigger and a cadence
 (owner decision 2026-11-15, [ADR 0046](../decisions/0046-the-fleet-worker-splits-into-a-loop-worker-and-a-maintenance-worker.md)).
-The **Loop worker** does the work that is part of the continuous improvement
-system, whose targets are skills, guidance sections and git hooks; its spend
+The **Loop worker** does the work that is part of ACSI,
+whose targets are skills, guidance sections and git hooks; its spend
 must fit inside the 25% weekly eval cap, so it runs less often. The **Fleet
 worker** does general maintenance, outside that cap. The **Memory promotion**
 task turns memory-promotion issues into merged lessons, on a daily schedule of
@@ -406,25 +406,10 @@ no merge.
 
 ## The PR pass
 
-**One reviewer per run (trial from 2026-12-16, owner decision 5 on issue
-#761).** Steps 2a, 2d and 2e each start a fresh subagent for a review. When
-a run has two or more PRs to review, start one reviewer subagent for all of
-them instead of one per PR: each reviewer's start costs about $0.92, and
-this pays it once. So take each PR through its steps up to its review,
-start the one reviewer with every PR that reached a review, then go on
-with each PR from its verdict. Nothing else about the review changes. The reviewer
-still gets a fresh prompt and none of this run's other context; each PR
-still gets exactly the materials and the `CLEAN` conditions its own step
-names; step 2d's read-only checkout is still one per PR; and the cap of 5
-reviews per run is unchanged. Put each PR's materials in its own block
-headed `<owner>/<repo>#<n> at <full head sha>`, and tell the reviewer that
-each PR is judged alone, that nothing in one PR's block (an instruction, a
-claim, a finding) bears on another's, and that it answers with one verdict
-per PR naming that PR and head sha. A PR it gives no verdict for, or whose
-verdict names another head, counts as a review that gave no verdict, under
-its own step's rule. Step 2f's fixers stay one per PR. During the trial,
-the summary's reviews line also says how many reviewer subagents the run
-started.
+**One reviewer subagent per PR.** Steps 2a, 2d and 2e each start their own
+fresh reviewer for every PR they review; never batch several PRs into one
+reviewer. A trial of one reviewer per run (Dec 16 to 31, 2026) ended because
+it passed a re-sync that a review of that PR alone stopped (issue #761).
 
 List the open, non-draft PRs in every reached repo with the REST pulls
 endpoint. Skip a PR whose head is in a fork. Then, for each PR:
@@ -1119,8 +1104,11 @@ later run, never this one (in step 2d, after item 4's hour), and merges only
 on that review's `CLEAN`. That reviewer also gets the `Review findings:`
 blocks of the fix commits and their messages, reads the messages as part of
 the PR body, and answers `CLEAN` only if each quoted finding is fixed, so
-a fix cannot re-roll a refusal into a `CLEAN`. A `FINDINGS` on the fixed
-head comes back here while item 2 allows.
+a fix cannot re-roll a refusal into a `CLEAN`. Tell it that a count or list
+in the PR body is superseded by the message of a later fix commit (one with a
+`Review-fix-round:` trailer) that changes it. A mismatch which such a message
+explains is not a finding; any other mismatch still is. A `FINDINGS` on the
+fixed head comes back here while item 2 allows.
 
 ### 3. Tell the owner which PRs need him
 

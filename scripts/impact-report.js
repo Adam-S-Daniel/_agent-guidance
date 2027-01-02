@@ -2,7 +2,7 @@
 "use strict";
 /*
  * impact-report.js — weekly real-work outcomes per fleet repo, for the
- * project dashboard's impact view. Run daily by
+ * ACSI Dashboard's impact view. Run daily by
  * .github/workflows/impact-report.yml, which publishes the output to
  * skills-evals' `persistent/eval-results` branch as usage/weekly-ci.json.
  *
