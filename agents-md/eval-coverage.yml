@@ -95,7 +95,7 @@
   audience: owner
   status: covered
   fixture: evals/guidance/turn-lessons-into-checks/
-  bytes: 705
+  bytes: 752
 
 - id: workstation-layout
   heading: Workstation layout
@@ -163,7 +163,7 @@
   audience: contributor
   status: covered
   fixture: evals/guidance/automation-vs-branch-protection/
-  bytes: 2201
+  bytes: 2155
 
 - id: two-github-connectors
   heading: Two GitHub connectors, and which one you are holding

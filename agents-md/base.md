@@ -10,8 +10,8 @@ Only what is **specific to this account and learned the hard way**; depth
 lives in each repo's `docs/` and the skills registry. Delivered once per
 session to BOTH `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, so a rule for
 every agent goes here, not in `~/.claude/AGENTS.md` (one tool only). Keep it
-under 26 KiB; Codex silently cuts a full-mode AGENTS.md at 32 KiB. The
-incident behind each rule: `docs/evidence/base-md-incidents.md`.
+under 26 KiB. The incident behind each rule:
+`docs/evidence/base-md-incidents.md`.
 
 ## Working in these repos
 
@@ -85,10 +85,12 @@ what was asked" allows), in its own commit:
   `_agent-guidance`'s `templates/agent-checks/agent-checks`, one repo's in
   `.agent-checks/local.sh`.
 - **Else a skill** for a multi-step procedure, in the skills registry.
-- **Else a guidance section** in `_agent-guidance`'s `agents-md/base.md`.
+- **Else guidance**: `_agent-guidance`'s `agents-md/base.md`; one repo's
+  below its `## Repo-specific additions`.
 
-Name each in a commit trailer, `Captures: check|skill|section <id>`; the
-evals dashboard counts these and their blocks, uses and eval verdicts.
+Name each in a commit trailer:
+`Captures: check|skill|section <id> asked|approved|unasked [memory]`
+(approved: you proposed it; memory: from a note).
 
 ## Workstation layout
 
@@ -173,9 +175,9 @@ Fleet repos are PR-only on the default branch via ruleset, managed in
 - **Every CI job on pull requests is a required check** unless the repo's
   `AGENTS.md` documents why not. Ship the job and its ruleset change in one
   PR (`PUT` checked-in ruleset JSON; read back what is live).
-- **Every `pull_request`/`push` workflow filters on its salient paths**
-  (`/adam-coding-anywhere:workflow-path-audit`); update them when a step or
-  dependency moves; table them in the repo's `AGENTS.md`.
+- **Every `pull_request`/`push` workflow filters on its salient paths**;
+  update them when a step or dependency moves; table them in the repo's
+  `AGENTS.md`.
   **A required check cannot use `on.paths`** — a missing check blocks the
   merge. Keep the trigger broad, detect salient changes in an early step,
   gate every later step on its output: the job still reports success.
