@@ -54,8 +54,9 @@
  * It needs the `yaml` package (a real YAML parse, never a line scan), which the
  * runner installs from dated-phrasing/package-lock.json. Only the workflow
  * files the change touches (.github/workflows/*.yml|yaml) are checked; with no
- * base, every workflow at the head. The others are read only to see which of
- * them call a changed reusable workflow.
+ * base, every workflow at the head. The others are read to see who calls
+ * whom, and one that calls or is called by a changed file keeps the
+ * required-check rule too.
  *
  * Output: one line per finding on stdout, `REFUSE <message>` or
  * `NOTE <message>`. Exit 0 when it ran, 2 when it could not start.
@@ -195,7 +196,9 @@ function shownAs(id, job) {
 }
 
 // `workflows` is a Map of path -> parsed document, every workflow at the head.
-// Returns (file, id, job) -> the required contexts that job produces.
+// Returns `produced` (file, id, job) -> the required contexts that job produces,
+// and `linked` (files) -> the other workflows here that call them or that they
+// call, at any depth: a change to one end decides what the other end reports.
 function contextMatcher(workflows, required) {
   const repo = String(process.env.GITHUB_REPOSITORY || "").toLowerCase();
   const localCallee = (uses) => {
@@ -233,11 +236,39 @@ function contextMatcher(workflows, required) {
     }
     return found;
   };
-  return (file, id, job) => {
+  const produced = (file, id, job) => {
     const rest = shownAs(id, job) + tail(job, [file]);
     const rxs = prefixes(file, [file]).map((p) => new RegExp(`^${p}${rest}$`));
     return [...required.set].filter((ctx) => rxs.some((rx) => rx.test(ctx)));
   };
+  const linked = (files) => {
+    const callsTo = (from, to) => jobsOf(workflows.get(from)).some(([, job]) => calls(job.uses, to));
+    const reach = (next) => {
+      const seen = new Set(files);
+      for (const f of seen) for (const g of workflows.keys()) if (next(f, g)) seen.add(g);
+      return seen;
+    };
+    // Up and down apart, so a callee's other callers are not pulled in.
+    const all = new Set([...reach((f, g) => callsTo(g, f)), ...reach(callsTo)]);
+    return [...all].filter((f) => !files.includes(f));
+  };
+  return { produced, linked };
+}
+
+// required-check, for one job that produces the contexts `hits`.
+function checkRequired(refuse, doc, id, job, hits) {
+  if (!hits.length) return;
+  const on = triggers(doc);
+  const filtered = PR_EVENTS.filter((e) => e in on && ("paths" in on[e] || "paths-ignore" in on[e]));
+  if (job.concurrency !== undefined || doc.concurrency !== undefined) {
+    refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has a concurrency group (${job.concurrency !== undefined ? "its own" : "the workflow's"}); a cancelled run can win that context and block the merge for good. Remove the group, or make the triggers of runs that can share a head sha disjoint.`);
+  }
+  if (job["timeout-minutes"] !== undefined) {
+    refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has timeout-minutes: ${job["timeout-minutes"]}; a job its limit stops reports cancelled, and a cancelled required context blocks the merge until someone re-runs it. Required checks keep no time limit; put limits on the jobs it waits on instead.`);
+  }
+  if (filtered.length) {
+    refuse("required-check", `job ${id} produces the required check ${hits.join(", ")}, but ${filtered.join(", ")} filters on paths, so a pull request outside them leaves the check missing and blocks the merge. Keep the trigger broad and gate the steps on an early salient-change step instead.`);
+  }
 }
 
 function makeApi() {
@@ -352,7 +383,6 @@ function checkWorkflow(file, doc, lock, produced, baseCrons, keepsCron) {
   }
 
   const locked = lock ? lock.get(file) : null;
-  const filtered = PR_EVENTS.filter((e) => e in on && ("paths" in on[e] || "paths-ignore" in on[e]));
   for (const [id, job] of Object.entries(jobs)) {
     if (!job || typeof job !== "object") continue;
     const steps = list(job.steps).filter((s) => s && typeof s === "object");
@@ -375,24 +405,14 @@ function checkWorkflow(file, doc, lock, produced, baseCrons, keepsCron) {
 
     // required-check
     const hits = produced(file, id, job);
-    if (hits.length) {
-      if (job.concurrency !== undefined || doc.concurrency !== undefined) {
-        refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has a concurrency group (${job.concurrency !== undefined ? "its own" : "the workflow's"}); a cancelled run can win that context and block the merge for good. Remove the group, or make the triggers of runs that can share a head sha disjoint.`);
-      }
-      if (job["timeout-minutes"] !== undefined) {
-        refuse("required-check", `job ${id} produces the required check ${hits.join(", ")} and has timeout-minutes: ${job["timeout-minutes"]}; a job its limit stops reports cancelled, and a cancelled required context blocks the merge until someone re-runs it. Required checks keep no time limit; put limits on the jobs it waits on instead.`);
-      }
-      if (filtered.length) {
-        refuse("required-check", `job ${id} produces the required check ${hits.join(", ")}, but ${filtered.join(", ")} filters on paths, so a pull request outside them leaves the check missing and blocks the merge. Keep the trigger broad and gate the steps on an early salient-change step instead.`);
-      }
-    }
+    checkRequired(refuse, doc, id, job, hits);
 
     // reported only
     // A required check keeps no limit (the owner's correction on
     // _agent-guidance#754): a job its limit stops reports cancelled, and a
     // cancelled required context blocks the merge.
     if (typeof job.uses !== "string" && job["timeout-minutes"] === undefined && !hits.length) {
-      note(`job ${id} has no timeout-minutes, so a hang holds a runner for 6 hours (reported, not refused).`);
+      note(`job ${id} has no timeout-minutes, so a hang holds a runner for 6 hours${"workflow_call" in on ? "; leave it so if a repo that calls this workflow requires the job's check" : ""} (reported, not refused).`);
     }
     const coe = (job["continue-on-error"] ? 1 : 0) + steps.filter((s) => s["continue-on-error"]).length;
     if (coe) note(`job ${id} has ${coe} continue-on-error setting(s); confirm a later step reads each outcome (reported, not refused).`);
@@ -441,8 +461,9 @@ async function main() {
   // Every workflow at the head, not only the changed ones: which context a job
   // reports depends on who calls it.
   let produced = () => [];
+  let linked = [];
+  const workflows = new Map();
   if (required) {
-    const workflows = new Map();
     for (const f of git("ls-tree", "-r", "-z", "--name-only", head, "--", ".github/workflows/").split("\0").filter(isWorkflow)) {
       try {
         const doc = YAML.parse(blob(head, f) || "");
@@ -451,7 +472,9 @@ async function main() {
         /* reported below when the change touches it */
       }
     }
-    produced = contextMatcher(workflows, required);
+    const matcher = contextMatcher(workflows, required);
+    produced = matcher.produced;
+    linked = matcher.linked(files);
   }
   for (const file of files) {
     const text = blob(head, file);
@@ -476,6 +499,13 @@ async function main() {
       }
     }
     checkWorkflow(file, doc, lock, produced, baseCrons, keepsCron);
+  }
+  // A workflow the change leaves alone, but calls or is called by, can become
+  // (or stop being) a required check's producer, so it keeps that one rule.
+  for (const file of linked) {
+    const doc = workflows.get(file);
+    const refuse = (rule, msg) => out("REFUSE", `${file} (not edited here, but it calls or is called by a workflow that is): ${msg} (workflow-rules: ${rule})`);
+    for (const [id, job] of jobsOf(doc)) checkRequired(refuse, doc, id, job, produced(file, id, job));
   }
   return 0;
 }

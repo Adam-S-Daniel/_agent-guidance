@@ -967,6 +967,24 @@ JSON
         WR_BASE=$(git -C "$repo" rev-parse HEAD)
         wr_case "$c_label" "$c_want" "$(wr_body '{pull_request: {}}' scan 'concurrency: x' 'uses: ./.github/workflows/callee.yml')"
     done
+    # The break sits in the file this change leaves alone: a limited callee
+    # gains its caller, and a path-filtered caller's callee gains the job.
+    git -C "$repo" checkout -q -B with-callee "$wr_plain_base"
+    wr_body '{workflow_call: {}}' scan "$plain" "$limit" "$steps" > "$repo/.github/workflows/callee.yml"
+    wr_body '{pull_request: {paths: [x]}}' unrelated "$plain" "$limit" "$steps" > "$repo/.github/workflows/other.yml"
+    ra_commit "$repo" "limited callee"
+    WR_BASE=$(git -C "$repo" rev-parse HEAD)
+    wr_case "a new caller of a limited reusable workflow" refuse:required-check \
+        "$(wr_body '{pull_request: {}}' scan 'uses: ./.github/workflows/callee.yml')"
+    wr_case "a new caller under another name of a limited reusable workflow" pass \
+        "$(wr_body '{pull_request: {}}' sweep 'uses: ./.github/workflows/callee.yml')"
+    git -C "$repo" checkout -q -B with-caller "$wr_plain_base"
+    wr_body '{pull_request: {paths: [x]}}' scan 'uses: ./.github/workflows/w.yml' > "$repo/.github/workflows/caller.yml"
+    wr_body '{workflow_call: {}}' other "$plain" "$steps" > "$repo/.github/workflows/w.yml"
+    ra_commit "$repo" "path-filtered caller"
+    WR_BASE=$(git -C "$repo" rev-parse HEAD)
+    wr_case "a job renamed into a path-filtered caller's required check" refuse:required-check \
+        "$(wr_body '{workflow_call: {}}' scan "$plain" "$steps")"
     WR_BASE=$wr_plain_base
 
     # No branch rules answer: a committed ruleset names the required checks.
