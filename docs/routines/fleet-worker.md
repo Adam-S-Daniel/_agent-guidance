@@ -48,7 +48,8 @@ runs (a successful `Send the fire` step of the Loop job); if they cannot be
 read, that run falls back to the cron-line test the Fleet worker uses. A
 scheduled Loop worker fire is skipped while skills-evals' pace hold is on
 (the account ahead of its weekly pace; `allowance_guard.py hold`), and fails
-closed when the hold cannot be read; a dispatch skips the cadence and the
+closed when the hold cannot be read, or when a missing usage reading has held
+it past its cadence plus a day; a dispatch skips the cadence and the
 hold. Why the
 worker exists, and why it may merge the
 kinds of PR its merge rule allows: [ADR 0025](../decisions/0025-a-cloud-fleet-worker-merges-narrow-instruction-fixes.md),

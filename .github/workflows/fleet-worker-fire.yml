@@ -71,7 +71,12 @@ name: Fire fleet worker
 #   ahead of its weekly pace; skills-evals#1111 and #1120): a scheduled Loop
 #   worker fire first reads skills-evals' `scripts/allowance_guard.py hold`
 #   against its public persistent/eval-results branch and is skipped, with a
-#   notice, while it prints pace_hold=true. Anything else (a failed clone, no
+#   notice, while it prints pace_hold=true. The notice gives the reason the
+#   guard printed (hold_reason). Held for want of a usage reading
+#   (no-reading), with no Loop worker fire in the last cadence plus a day, the
+#   run fails instead, so scheduled-run-health reports it: from 2026-12-30 to
+#   2027-01-02 every slot was held that way under green runs that said the
+#   account was ahead of its pace. Anything else (a failed clone, no
 #   PyYAML, no verdict) fails the run and fires nothing: fail closed, and red
 #   so it is seen. A dispatch is a person's own choice and skips the hold, as
 #   it skips the cadence. The Fleet worker is maintenance, not loop work, and
@@ -217,11 +222,14 @@ jobs:
             echo ""
           }
 
+          last=""
+          listed=false
           if [[ -n "${EVERY_HOURS:-}" && "$SCHEDULED" == true ]]; then
             if [[ "$WORKER" == loop ]]; then
               now=$(date -u +%s)
               window=$(( EVERY_HOURS * 3600 - 5400 ))
               if last=$(last_fire); then
+                listed=true
                 if [[ -n "$last" ]] && (( now - last < window )); then
                   echo "::notice::skipped: the Loop worker fired $(( (now - last) / 3600 )) hours ago and $EVERY_VAR is $EVERY_HOURS (a fire is due after $EVERY_HOURS hours less a 90-minute slack)"
                   skip
@@ -235,20 +243,32 @@ jobs:
             fi
           fi
           if [[ "$WORKER" == loop && "$SCHEDULED" == true ]]; then
+            reason=""
             pace=$(mktemp -d)
             src="https://github.com/$EVALS_REPO.git"
             hold=""
             if git clone -q --depth 1 --filter=blob:none --sparse "$src" "$pace/se" &&
               git -C "$pace/se" sparse-checkout set scripts harness evals vendor &&
               git clone -q --depth 1 --filter=blob:none --sparse --branch persistent/eval-results "$src" "$pace/er" &&
-              git -C "$pace/er" sparse-checkout set routine-results &&
+              git -C "$pace/er" sparse-checkout set routine-results spend &&
               { python3 -c 'import yaml' 2>/dev/null ||
                 python3 -m pip install -q --target "$pace/py" pyyaml==6.0.3; }; then
-              hold=$(cd "$pace/se" && PYTHONPATH="$pace/py" python3 scripts/allowance_guard.py hold --results-tree "$pace/er" | tail -n 1) || hold=""
+              said=$(cd "$pace/se" && PYTHONPATH="$pace/py" python3 scripts/allowance_guard.py hold --results-tree "$pace/er" --on-demand .) || said=""
+              hold=$(tail -n 1 <<<"$said")
+              reason=$(sed -n 's/^hold_reason=//p' <<<"$said")
             fi
             case "$hold" in
               pace_hold=true)
-                echo "::notice::skipped: the account is ahead of its weekly pace (skills-evals allowance_guard.py hold)"
+                case "$reason" in
+                  no-reading)
+                    if [[ "$listed" == true && -z "$last" ]]; then
+                      echo "::error::the Loop worker has not fired in over $EVERY_HOURS hours because there is no recent usage reading (skills-evals allowance_guard.py hold); only an eval's results bring one"
+                      exit 1
+                    fi
+                    echo "::notice::skipped: there is no recent usage reading, so the account's pace is unknown (skills-evals allowance_guard.py hold)" ;;
+                  cap) echo "::notice::skipped: the loop has used its weekly cap (skills-evals allowance_guard.py hold)" ;;
+                  *) echo "::notice::skipped: the account is ahead of its weekly pace (skills-evals allowance_guard.py hold)" ;;
+                esac
                 skip ;;
               pace_hold=false) ;;
               *)

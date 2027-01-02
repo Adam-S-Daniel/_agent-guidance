@@ -207,6 +207,7 @@ process.exit(Number(process.env.TEST_GIT_STATUS));
 const args = process.argv.slice(2);
 if (args[0] === '-c') process.exit(0);
 if (args[0] === 'scripts/allowance_guard.py' && args[1] === 'hold') {
+  if (args.slice(-2).join(' ') !== '--on-demand .') process.exit(2);
   process.stdout.write(process.env.TEST_HOLD ? process.env.TEST_HOLD + '\\n' : '');
   process.exit(0);
 }
@@ -564,7 +565,30 @@ test('a scheduled loop fire is skipped while skills-evals reports the pace hold'
   assert.ok(!clones[0].includes('--branch'), 'the hold is read from the default branch');
   const sparse = git.filter(a => a.includes('sparse-checkout'));
   assert.deepEqual(sparse.map(a => a.slice(a.indexOf('set') + 1)),
-    [['scripts', 'harness', 'evals', 'vendor'], ['routine-results']]);
+    [['scripts', 'harness', 'evals', 'vendor'], ['routine-results', 'spend']]);
+});
+
+test('a held loop run says why, and a long hold for want of a reading fails (2026-12-30 to 2027-01-02)', () => {
+  const held = (reason, over = {}) => runFire({ ...LOOP, line: OFF_LINE, hold: `hold_reason=${reason}\npace_hold=true`, ...over });
+  for (const [reason, words] of [['ahead', 'ahead of its weekly pace'], ['cap', 'used its weekly cap']]) {
+    const { result, curl, outputs } = held(reason);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(outputs, 'fire=false');
+    assert.equal(curl.length, 0);
+    assert.ok(result.stdout.includes(words), result.stdout);
+  }
+  // No fire in the cadence plus a day: red, so the health audit reports it.
+  const long = held('no-reading');
+  assert.equal(long.result.status, 1);
+  assert.equal(long.curl.length, 0);
+  assert.ok(long.result.stdout.includes('::error::the Loop worker has not fired in over 24 hours'), long.result.stdout);
+  // A fire within that, or a listing that could not be read, is only a notice.
+  for (const over of [{ runs: [priorRun(1, 25)] }, { api: 404, line: DAILY_LINE }]) {
+    const { result, curl } = held('no-reading', over);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(curl.length, 0);
+    assert.ok(result.stdout.includes('::notice::skipped: there is no recent usage reading'), result.stdout);
+  }
 });
 
 test('a scheduled loop fire goes when the hold is off', () => {
