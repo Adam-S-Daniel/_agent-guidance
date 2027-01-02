@@ -50,6 +50,90 @@ Rules:
 Entries before 2026-09-04 predate this file and live only in git history —
 no backfill is planned; the file adds the fields git does not capture.
 
+## 2026-12-30 — two-setup-gaps — remove
+- Motivation: owner decision, 2026-12-30: a list of cuts drawn from how often each section comes up in 628 laptop sessions (https://claude.ai/artifact/4SqgTm12tU1vnkQpUmR6n8); this one came up in 5.3%, and its cloud test reads the project settings file although the setup script has written the user settings file since 2026-10-31, so it called for a false prompt
+- Change: the section, its manifest row and its description are gone; the plugin update commands stay in adam-agentskills' README and ADR 0009, the cloud wiring in its docs/multi-repo-delivery.md
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28 (n=133 cloud sessions, 60 of them on the trimmed file): the trimmed file lacked this section, 0 harmful misses found
+- Outcome: pending
+
+## 2026-12-30 — finding-your-unknowns — edit
+- Motivation: owner decision, 2026-12-30: a list of cuts drawn from how often each section comes up in 628 laptop sessions (https://claude.ai/artifact/4SqgTm12tU1vnkQpUmR6n8); 8.9%, and it repeated the `finding-unknowns` skill and "Turn lessons into checks, skills and guidance"
+- Change: keeps when to use the skill and the memory-note pointer rule; drops the method and the routing of a new rule
+- Eval: exempt (skipped row)
+- Outcome: pending
+
+## 2026-12-30 — skills-ecosystem — edit
+- Motivation: owner decision, 2026-12-30: a list of cuts drawn from how often each section comes up in 628 laptop sessions (https://claude.ai/artifact/4SqgTm12tU1vnkQpUmR6n8); 16.7%, 9.6% in the last 56 days; mostly setup facts that adam-agentskills' README and ADRs hold
+- Change: keeps where the registry is, where new skills go and how a repo opts in; points at `skills-doctor`; drops the plugin list, the retired-hook symptom, the cloud install facts and the account-skill names
+- Eval: exempt (skipped row)
+- Outcome: pending
+
+## 2026-12-30 — automation-vs-branch-protection — edit
+- Motivation: owner decision, 2026-12-30: a list of cuts drawn from how often each section comes up in 628 laptop sessions (https://claude.ai/artifact/4SqgTm12tU1vnkQpUmR6n8); 9.6%; agent-checks' `workflow-rules` now refuses any `concurrency` group or `paths` filter on a required check, more strictly than the text, and `persistent-delete` refuses deleting a `persistent/*` branch
+- Change: one line per rule; the exceptions for bot write paths are left to repo-settings' ADRs; the concurrency rule loses its exception, to match the check
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28 (n=133 cloud sessions, 60 of them on the trimmed file): the trimmed file kept 3 of 8 bullets, 0 harmful misses found; `node scripts/check-guidance-coverage.js` exit 0; the section's evals were not re-run on the shorter text
+- Outcome: pending
+
+## 2026-12-30 — two-github-connectors — edit
+- Motivation: owner decision, 2026-12-30: a list of cuts drawn from how often each section comes up in 628 laptop sessions (https://claude.ai/artifact/4SqgTm12tU1vnkQpUmR6n8); 2.2%, cloud sessions not counted; it said to prefer `mcp__github__`, which project threads no longer have
+- Change: keeps: check which tools you hold, each can merge, push and delete, and read both CI status calls; adds `gh`; drops the tool-by-tool comparison and the preference
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28 (n=133 cloud sessions, 60 of them on the trimmed file): the trimmed file lacked this section, 0 harmful misses found; `node scripts/check-guidance-coverage.js` exit 0; the section's evals were not re-run on the shorter text
+- Outcome: pending
+
+## 2026-12-30 — github-404-means-not-authorized — edit
+- Motivation: owner decision, 2026-12-30: a list of cuts drawn from how often each section comes up in 628 laptop sessions (https://claude.ai/artifact/4SqgTm12tU1vnkQpUmR6n8); 10.5%, and followed in 3 of 14 laptop cases in 30 days
+- Change: keeps the core rule and the probe in one paragraph; drops the list
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28 (n=133 cloud sessions, 60 of them on the trimmed file): a script counted the rule missed in 15/15 cloud cases with the section and 11/11 without it; `node scripts/check-guidance-coverage.js` exit 0; the section's evals were not re-run on the shorter text
+- Outcome: pending
+
+## 2026-12-29 — anything-you-name-gets-its-link — remove
+- Motivation: issue 710: the section is about replies to the owner, but `~/.claude/CLAUDE.md` also loads into subagents, whose output only the parent session reads
+- Change: moved, not dropped: the same text now reaches the main session only, from `reply-rules.md` in adam-agentskills' adam-anything-anywhere plugin, printed at session start
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28: PR and issue numbers named without a link were 26% (n=879) in cloud sessions with the section and 34% (n=565) without it, 95% interval of the difference -5 to 22 points; it leans toward keeping the rule and does not prove it (results linked from issue 710)
+- Outcome: pending
+
+## 2026-12-29 — working-in-these-repos — edit
+- Motivation: issue 710, as above
+- Change: the `adam-writing-style` and text-to-paste bullets moved to the same plugin file, wording unchanged
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
+## 2026-12-29 — pinning-github-actions — remove
+- Motivation: issue 713 (owner decision, 2026-12-09): the how-to moves into a skill in adam-agentskills, which loads only when an action pin is being added, bumped or audited; the release-age step in agent-checks (issue 712) now fails a pull request that pins a third-party release under 7 days old
+- Change: the section, its manifest row and its description are gone; ADR 0024 still holds the decision, and "Dependency updates" still states the 7-day wait
+- Eval: trimmed-guidance test, 2026-12-08 to 2026-12-28: n=13 sessions edited a `uses:` line or an action lockfile, 0 would have made a wrong edit without the two lines the trimmed file kept, 1 applied one of them. Both arms carried those lines, so this shows use, not effect (results linked from issue 713)
+- Outcome: pending
+
+## 2026-12-29 — working-in-these-repos — edit
+- Motivation: issue 708 (memory promotion, trimmed by the owner on 2026-12-09): three rules kept in one project's memory apply in every repo
+- Change: removing unused code, config and docs counts as much as closing a gap; a count that a report or model depends on comes from a re-runnable script; text to paste goes inline in a code block, not only as an attached file
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0; fixture evals/guidance/working-in-these-repos/ re-runs on the new text
+- Outcome: pending
+
+## 2026-12-29 — working-in-these-repos — edit
+- Motivation: Adam (2026-12-29): when local tests fail without changes, an issue must be opened and labeled for an agent to fix. A fleet worker run had only mentioned six such failures in its text
+- Change: new bullet with that rule; the AST bullet lost an example and its template-literal aside, no rule change, to stay under base.md's 26,624-byte cap
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0; fixture evals/guidance/working-in-these-repos/ re-runs on the new text
+- Outcome: pending
+
+## 2026-12-28 — automation-vs-branch-protection — edit
+- Motivation: the `workflow-path-audit` skill is being removed (skills-evals issue 1566: its tests showed no measurable difference), and the salient-paths bullet sent agents to it
+- Change: the pointer to the skill is dropped; the rule itself is unchanged
+- Eval: not re-run (a dead pointer, no rule change); `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
+## 2026-12-28 — turn-lessons-into-checks — edit
+- Motivation: issue 870 (prompt-audit sweep, 2026-12-28): the list sent every lesson that is neither a check nor a skill into `base.md`, one repo's fact included, though each repo keeps those below its own `## Repo-specific additions` heading
+- Change: the last bullet names both places; the preamble keeps the 26 KiB limit but drops its reason (Codex cutting a full-mode AGENTS.md at 32 KiB), which stopped applying when consumer repos went to the stub (ADR 0043)
+- Eval: not re-run (no eval harness in the authoring session); `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
+## 2026-12-22 — turn-lessons-into-checks — edit
+- Motivation: issue 848: the section gave the trailer as `Captures: check|skill|section <id>`, but agent-checks' `captures-cause` check (PR #673) refuses one without `asked`, `approved` or `unasked`, so a push written from the guidance was refused (2026-12-22, a claude-memory-map commit). The 2026-11-04 entry below describes the same short form; this entry corrects it.
+- Change: the trailer reads `Captures: check|skill|section <id> asked|approved|unasked [memory]`, with a short gloss of `approved` and `memory`; the clause saying the evals dashboard counts these is dropped, to stay under base.md's 26,624-byte cap; the captures-cause test now fails if base.md and the check's own message disagree
+- Eval: not re-run (no eval harness in the authoring session); the explorer shows 0 runs on the section's text before this edit, and the fixtures' trailer check accepts both forms; `node scripts/check-guidance-coverage.js` exit 0
+- Outcome: pending
+
 ## 2026-11-19 — dependency-updates — edit
 - Motivation: Adam's policy (2026-11-19): third-party action bumps auto-merge after the Dependabot cooldown, a bump that resolves a security alert merges at once, and the owner's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`) skip the cooldown; the section still said only cms-platform is `exclude`d, which contradicted the github-actions configs merged fleet-wide on 2026-11-18
 - Change: the cms-platform note became "advisories and own actions (`exclude` `Adam-S-Daniel/*`, `jodidaniel/*`) skip it" and "Action bumps auto-merge once it passes" was added; the advisories, 3-day, minor/patch and harness-CLI notes are kept, with words trimmed (534 to 526 bytes) to hold base.md under its 26,624-byte cap

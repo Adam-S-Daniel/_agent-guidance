@@ -10,8 +10,8 @@ Only what is **specific to this account and learned the hard way**; depth
 lives in each repo's `docs/` and the skills registry. Delivered once per
 session to BOTH `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, so a rule for
 every agent goes here, not in `~/.claude/AGENTS.md` (one tool only). Keep it
-under 26 KiB; Codex silently cuts a full-mode AGENTS.md at 32 KiB. The
-incident behind each rule: `docs/evidence/base-md-incidents.md`.
+under 26 KiB. The incident behind each rule:
+`docs/evidence/base-md-incidents.md`.
 
 ## Working in these repos
 
@@ -22,58 +22,35 @@ incident behind each rule: `docs/evidence/base-md-incidents.md`.
   that session.
 - Fix what was asked: no speculative features, premature abstractions or
   unused helpers. Prefer editing an existing file over creating one.
+  Removing unused code, config and docs counts as much as closing a gap.
 - A public interface change updates its tests; new behavior gets a test, a
-  bug fix a regression test. Run the existing suite before calling a task
-  complete and say what you ran.
+  bug fix a regression test. Run the suite before calling a task complete;
+  say what you ran.
+- **A local test that fails without your change gets an issue** in that repo,
+  labeled `agent-ready`, unless an open one covers it. A mention is not
+  enough.
 - **American English spelling** in all text you add or change, comments and
   commits included: behavior, color, -ize.
 - Tests are deterministic: no sleeps, network or wall-clock time.
 - **Keep full numeric precision until the final output:** round or truncate
-  only at the display or write.
-- **A lint or check that reasons about code SHAPE** (which functions or
-  `test()` blocks exist, what sits inside what, a call's arguments) **parses
-  a real AST, never a regex or line scan** — regex cannot see a template-literal
-  variable. Use `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a lexical token.
-- Writing that goes out under Adam's name: invoke the
-  `adam-writing-style` skill.
-- Text to paste: give all of it, never edits.
+  only at the display or write. A count that a report or model depends on
+  comes from a script that can be re-run, never from a count made by hand.
+- **A lint or check that reasons about code SHAPE** (which functions exist,
+  nesting, a call's arguments) **parses an AST, never a regex or line
+  scan**: `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a
+  lexical token.
 
 ## Pasted config is a stub
 
 A pasted routine prompt or setup script only runs or reads a repo file.
 
-## Anything you name gets its link
-
-Any noun the reader might open gets its URL in the same sentence:
-**what you hand over**, **what YOU are waiting on** (every time you name
-it), **what you cite as DONE**.
-
-- **Link the surface that decides, not its parent.** A required environment
-  review lives on its job page, `.../actions/runs/<run_id>/job/<job_id>`, not
-  the PR; resolve the run `waiting` on the CURRENT head. With two surfaces
-  (the regression gate: Actions and `/admin/reviews/`), give both and say
-  which you verified.
-- **A link is not a description** — one clause of identification travels with
-  it. A bare `repo#123` autolinks only inside that repo; elsewhere, full URL.
-- **No URL? Say so** — "No link — local task `abc123`, output at `/tmp/…`".
-- **Stop naming it once it stops blocking** — cancel the check-in on a merged PR or finished run, and say so.
-
 ## Finding your unknowns
 
-Ambiguities surface *during* implementation. Before: name what you don't
-know, preferring a code reference to prose. During: surface departures
-and edge cases. After: explain what changed and why it is correct. Durable
-findings go in the repo, not agent memory. A rule a commit can mechanically
-check becomes a check first: fleet-wide in `_agent-guidance`'s
-`templates/agent-checks/agent-checks`, one repo's in its `.agent-checks/local.sh`
-(how-to atop `.githooks/agent-checks`). Otherwise: a fleet rule in
-`_agent-guidance`'s `agents-md/base.md`, a repo fact below
-`## Repo-specific additions`, a procedure in the skills registry. A note in
-`~/.claude/projects/*/memory/` is a POINTER: `metadata.home` names that copy as
-`<owner>/<repo>:<path>`, the memory-home Stop hook blocks a session that wrote
-one without it, and a `type: user` note about the person is exempt. The
-**`finding-unknowns`** skill is the full workflow: use it on unfamiliar code,
-a new domain or subjective criteria.
+On unfamiliar code, a new domain or subjective criteria, use the
+**`finding-unknowns`** skill. Durable findings go in the repo, not agent
+memory: a note in `~/.claude/projects/*/memory/` is a POINTER whose
+`metadata.home` names the repo copy as `<owner>/<repo>:<path>` (a
+`type: user` note about the person is exempt).
 
 ## Turn lessons into checks, skills and guidance
 
@@ -85,10 +62,12 @@ what was asked" allows), in its own commit:
   `_agent-guidance`'s `templates/agent-checks/agent-checks`, one repo's in
   `.agent-checks/local.sh`.
 - **Else a skill** for a multi-step procedure, in the skills registry.
-- **Else a guidance section** in `_agent-guidance`'s `agents-md/base.md`.
+- **Else guidance**: `_agent-guidance`'s `agents-md/base.md`; one repo's
+  below its `## Repo-specific additions`.
 
-Name each in a commit trailer, `Captures: check|skill|section <id>`; the
-evals dashboard counts these and their blocks, uses and eval verdicts.
+Name each in a commit trailer:
+`Captures: check|skill|section <id> asked|approved|unasked [memory]`
+(approved: you proposed it; memory: from a note).
 
 ## Workstation layout
 
@@ -148,60 +127,28 @@ Link skills-evals' `docs/rules.md`; never restate one.
 Fleet repos are PR-only on the default branch via ruleset, managed in
 `repo-settings` (ADR 0001).
 
-- Never design a bot that pushes to a protected default branch — rejected
-  (GH013), even from its own workflows.
-- Generated data goes on an unprotected results branch (skills-evals'
-  `persistent/eval-results`), treated as untrusted.
-- **A branch that outlives its PRs is `persistent/<purpose>`** (results,
-  routine accumulation), guarded by a per-repo deletion-only
-  `extra_rulesets` entry on `persistent/**` in `fleet.yml` (repo-settings
-  ADR 0007). Never delete one; stale-branch cleanups skip the prefix.
-- A bot that must write to a default branch needs a ruleset bypass actor
-  declared in repo-settings' `fleet.yml`, never
-  a hand-granted UI bypass.
-- PR + auto-merge is a sanctioned bot-write path only where a repo-settings
-  ADR declares the exception: the eval and guidance loops' PRs (ADRs 0003,
-  0012, 0014), lesson-check PRs (0013) and the changelog routine's (0015);
-  cms-platform-managed repos use it by design.
-- **A required status check gets no `concurrency` group** when its job can
-  fire twice on one head sha (label events, `opened` + `synchronize`): a
-  cancelled run can win the context and block the merge for good.
-  `cancel-in-progress: false` does not help (only the latest pending run
-  survives), a shared group cancels older siblings, so make triggers pairwise
-  disjoint; `push`/`synchronize`-only jobs may keep `cancel-in-progress:
-  true`. Lock it with a test that parses the YAML.
+- Never design a bot that pushes to a protected default branch: rejected
+  (GH013), even from its own workflows. Generated data goes on a
+  `persistent/<purpose>` branch, treated as untrusted; never delete one.
+  For any other bot write path, read `repo-settings`' ADRs first.
+- **A required status check gets no `concurrency` group and no `on.paths`**:
+  a cancelled or missing run blocks the merge. Keep the trigger broad, detect
+  salient changes in an early step, gate every later step on its output.
 - **Every CI job on pull requests is a required check** unless the repo's
   `AGENTS.md` documents why not. Ship the job and its ruleset change in one
-  PR (`PUT` checked-in ruleset JSON; read back what is live).
-- **Every `pull_request`/`push` workflow filters on its salient paths**
-  (`/adam-coding-anywhere:workflow-path-audit`); update them when a step or
-  dependency moves; table them in the repo's `AGENTS.md`.
-  **A required check cannot use `on.paths`** — a missing check blocks the
-  merge. Keep the trigger broad, detect salient changes in an early step,
-  gate every later step on its output: the job still reports success.
+  PR.
+- Other `pull_request`/`push` workflows filter on their salient paths; table
+  them in the repo's `AGENTS.md`.
 
 ## Two GitHub connectors, and which one you are holding
 
-`get_me` cannot tell the two GitHub MCP servers apart; establish which you
-hold before writing.
+A session may hold `mcp__github__*` (attached repos; Actions tools),
+`github-mcp` (the claude.ai connector, its prefix varies; its own repo list),
+`gh`, or several. Check which before writing.
 
-- **`mcp__github__*` — session-provisioned**, not in `ListConnectors`; the
-  only one with Actions tools (`actions_*`), job logs (`get_job_logs`),
-  auto-merge and review-thread resolution. Reach: the attached repos.
-- **`github-mcp` — the claude.ai org connector**, in `ListConnectors`, tool
-  prefix varying by surface: the same reads and PR/merge/push/delete writes,
-  none of those four; issue writes can 403. Reach: a GitHub App allowlist INDEPENDENT of the
-  attached repos. **Probe for it by connector NAME, never a remembered
-  prefix**. It checks a PR with `pull_request_read` `method:
-  "get_check_runs"` and `"get_status"`; read BOTH (`get_status` can
-  read `pending` while every check run is green). It cannot dispatch or read a
-  workflow RUN; its merge is synchronous.
-- **Fewer tools is not less dangerous.** Both merge, push and delete; the
-  subset's reach cannot be inferred from the session's repo list
-  (`github-mcp` can 404 on a private repo the other server reads).
-
-Prefer `mcp__github__`; use `github-mcp` only when the other cannot see a
-repo, say so, and name the connector in each verification.
+- Each can merge, push and delete, even where it has fewer tools.
+- `github-mcp` reads CI with `pull_request_read`: read BOTH `get_check_runs`
+  and `get_status`, which can say `pending` while every check run is green.
 
 ## Agent-made GitHub contributions carry a marker
 
@@ -223,20 +170,9 @@ may precede it (`agent-checks` enforces it).
 
 ## A GitHub 404 means "not authorized", not "not there"
 
-GitHub answers 404, not 403, to a caller not allowed to know a private repo
-exists, so every 404 is ambiguous: gone, or invisible to that credential.
-
-- **Probe the repo, not the object.** If `GET /repos/<owner>/<repo>/pulls`
-  404s too, the repo is invisible (a scope gap); if only the object does, it
-  is gone.
-- **Try the other connector first** (a mid-session MCP reconnect can bring
-  up a server blind to a private repo the other reads;
-  `add_repo` "already attached" is session scope).
-- **Git is a separate credential path:** `git ls-remote origin '<ref>'` asks
-  "does this branch exist", `git merge-base --is-ancestor <sha> origin/main`
-  "was it merged"; neither touches the API.
-- Never report a repo, PR or branch gone on a 404 alone; say which
-  credential could not see it and what you checked with.
+Never report a repo, PR or branch gone on a 404 alone: GitHub answers 404 when
+the credential cannot see it. Probe the repo itself (`git ls-remote`, or the
+other connector) and say what you checked with.
 
 ## The fleet spans TWO owners, and a scoped search will not say so
 
@@ -341,27 +277,6 @@ name outlives a rename).
 - **Suppress by value, never by path.** A `paths` entry skips the file before
   any rule runs.
 
-## Pinning GitHub Actions
-
-**Two forms while repos migrate** ([ADR 0024](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0024-actions-pin-through-lockfiles.md)):
-
-- **Lockfile, the target:** `.github/workflows/actions.lock` covers every
-  workflow; each `uses:` on its most exact tag, by hand; local actions
-  `$/<path>`, not `./`. Then `gh actions-lock --no-narrow`. Repos where actionlint
-  meets `$/`, or with `./` refs into a runtime checkout (`cms-platform`),
-  stay legacy.
-- **Legacy:** full 40-hex SHA, no trailing version comment.
-- **Cross-repo reusable workflows take a full SHA in both forms**; no lockfile
-  covers them.
-- **The runner runs whatever commit the lockfile names**, even off-tag:
-  require `Adam-S-Daniel/verify-actions-lock` (fails on a pin error) and
-  the Require lockfile policy. Review `actions.lock` as pins.
-- **Wait 7 days after a third-party release**, else pin the previous.
-- **Dereference annotated tags:** `git ls-remote <url> 'refs/tags/<tag>^{}'`.
-- **The one carve-out:** `cms-platform` refs stay on its release tag.
-
-`sha_pinning_required: true` stays on; a locked tag satisfies it.
-
 ## A test that can signal can kill every session
 
 A mocked pid became `kill(-1, SIGKILL)`; every user process died
@@ -425,60 +340,12 @@ A mocked pid became `kill(-1, SIGKILL)`; every user process died
 
 ## Skills ecosystem
 
-- The registry is `Adam-S-Daniel/adam-agentskills`: plugins
-  `adam-anything-anywhere`, `adam-coding-anywhere`,
-  `adam-coding-local`, `adam-non-coding-local`; invoke
-  `/<plugin>:<skill>`; `setup.sh` sets up a machine.
-- **A `git push` failing in EVERY repo**: retired sync-skills hook targets a
-  deleted script; `setup.sh --owner-machine` removes it.
-- Cloud/ephemeral sessions get no plugins from repo-declared settings
-  (registry ADR 0001): the repo's `skills.lock` and `skills-bootstrap`
-  SessionStart hook install the bundles, digest-verified; read the
-  `skills:` verdict at start.
-- **Adoption is opt-in and double-keyed:** an entry in `_agent-guidance`'s
-  `repos.yml` AND a `skills.lock` the repo committed itself (the sync never
-  writes one). Bundles cost always-on context, so a repo may be deliberately
-  out — check for `skills.lock`, don't guess.
-- **Terminals load the claude.ai account's skills** as `/<name>` (or
-  `/anthropic-skills:<name>` if taken); `setup.sh` opts a machine out
-  (`syncClaudeAiSkills: false`), cloud can't (registry ADR 0010).
-- New reusable skills graduate into the registry (sensitive ones in
-  `adam-agentskills-private`); a long skill splits across files.
-
-## Two setup gaps you may close, and must not nag about
-
-No repo can commit either; both are silent when missing. **Detect first;
-say nothing when the check passes.** Once per session, not as a greeting, not only for skills work.
-
-**Cloud (claude.ai) — PROMPT, never act.** Resolve `$project` first:
-`$CLAUDE_PROJECT_DIR` when set (**unset** in `remote_mobile`), else the
-nearest ancestor of the cwd holding more than one repo checkout; an empty
-value probes `/` and silently suppresses the prompt.
-Prompt only when all four hold:
-
-1. hosted — entrypoint `remote*`/`claude_in_slack`/`claude-in-slack`/
-   `claude-in-teams`, **or** `$CLAUDE_CODE_REMOTE_SESSION_ID` is set;
-2. multi-repo — `$project` has no `skills.lock` but a child does;
-3. `$project/.claude/settings.json` does not already register a
-   `skills-bootstrap` SessionStart hook;
-4. some child ships `.claude/hooks/skills-bootstrap.sh`.
-
-Then say it once, naming the snippet's home (adam-agentskills'
-`docs/multi-repo-delivery.md`; do not paraphrase it), and drop it.
-
-**Durable machine — ACT, then one line.** `claude plugin marketplace list
---json` is `[]` when nothing is configured: absent → `claude plugin
-marketplace add Adam-S-Daniel/adam-agentskills`, install the plugins wanted;
-marketplace behind → `claude plugin marketplace update adam-agentskills`;
-install behind → below; both current → silence. Use CLI ≥ 2.1.280 (older
-updates kept stale SHAs). After refreshing the clone (`installLocation`),
-compare each `gitCommitSha` in `~/.claude/plugins/installed_plugins.json` with
-`git -C <clone> rev-parse HEAD`: equal is current, different needs inspection,
-missing is unknown. The bundle is at `installPath`, which a marketplace
-refresh does not update; the clone is `--depth 1`, so ancestry checks may
-exit 128. Try `claude plugin update` and recheck; still stale →
-uninstall/reinstall (registry ADR 0009). Updates load next session. Neither
-belongs in a repo's `AGENTS.md`.
+- The registry is `Adam-S-Daniel/adam-agentskills`; invoke
+  `/<plugin>:<skill>`. New reusable skills graduate into it (sensitive ones
+  in `adam-agentskills-private`); a long skill splits across files.
+- A repo gets skills only with an entry in `_agent-guidance`'s `repos.yml`
+  AND its own committed `skills.lock`. One without may be deliberately out.
+- A skill missing or stale: `/adam-coding-anywhere:skills-doctor`.
 
 ## Git practices
 
