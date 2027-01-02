@@ -27,21 +27,23 @@ read `base.md`, but neither report nor repair the skip.
   that session.
 - Fix what was asked: no speculative features, premature abstractions or
   unused helpers. Prefer editing an existing file over creating one.
+  Removing unused code, config and docs counts as much as closing a gap.
 - A public interface change updates its tests; new behavior gets a test, a
-  bug fix a regression test. Run the existing suite before calling a task
-  complete and say what you ran.
+  bug fix a regression test. Run the suite before calling a task complete;
+  say what you ran.
+- **A local test that fails without your change gets an issue** in that repo,
+  labeled `agent-ready`, unless an open one covers it. A mention is not
+  enough.
 - **American English spelling** in all text you add or change, comments and
   commits included: behavior, color, -ize.
 - Tests are deterministic: no sleeps, network or wall-clock time.
 - **Keep full numeric precision until the final output:** round or truncate
-  only at the display or write.
-- **A lint or check that reasons about code SHAPE** (which functions or
-  `test()` blocks exist, what sits inside what, a call's arguments) **parses
-  a real AST, never a regex or line scan** — regex cannot see a template-literal
-  variable. Use `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a lexical token.
-- Writing that goes out under Adam's name: invoke the
-  `adam-writing-style` skill.
-- Text to paste: give all of it, never edits.
+  only at the display or write. A count that a report or model depends on
+  comes from a script that can be re-run, never from a count made by hand.
+- **A lint or check that reasons about code SHAPE** (which functions exist,
+  nesting, a call's arguments) **parses an AST, never a regex or line
+  scan**: `acorn`/`acorn-walk` for JS, `yaml` for YAML; regex only for a
+  lexical token.
 
 ## Security
 
@@ -108,9 +110,9 @@ Fleet repos are PR-only on the default branch via ruleset, managed in
 - **Every CI job on pull requests is a required check** unless the repo's
   `AGENTS.md` documents why not. Ship the job and its ruleset change in one
   PR (`PUT` checked-in ruleset JSON; read back what is live).
-- **Every `pull_request`/`push` workflow filters on its salient paths**
-  (`/adam-coding-anywhere:workflow-path-audit`); update them when a step or
-  dependency moves; table them in the repo's `AGENTS.md`.
+- **Every `pull_request`/`push` workflow filters on its salient paths**;
+  update them when a step or dependency moves; table them in the repo's
+  `AGENTS.md`.
   **A required check cannot use `on.paths`** — a missing check blocks the
   merge. Keep the trigger broad, detect salient changes in an early step,
   gate every later step on its output: the job still reports success.
@@ -176,27 +178,6 @@ name outlives a rename).
   only because `:` is outside its capture class.
 - **Suppress by value, never by path.** A `paths` entry skips the file before
   any rule runs.
-
-## Pinning GitHub Actions
-
-**Two forms while repos migrate** ([ADR 0024](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0024-actions-pin-through-lockfiles.md)):
-
-- **Lockfile, the target:** `.github/workflows/actions.lock` covers every
-  workflow; each `uses:` on its most exact tag, by hand; local actions
-  `$/<path>`, not `./`. Then `gh actions-lock --no-narrow`. Repos where actionlint
-  meets `$/`, or with `./` refs into a runtime checkout (`cms-platform`),
-  stay legacy.
-- **Legacy:** full 40-hex SHA, no trailing version comment.
-- **Cross-repo reusable workflows take a full SHA in both forms**; no lockfile
-  covers them.
-- **The runner runs whatever commit the lockfile names**, even off-tag:
-  require `Adam-S-Daniel/verify-actions-lock` (fails on a pin error) and
-  the Require lockfile policy. Review `actions.lock` as pins.
-- **Wait 7 days after a third-party release**, else pin the previous.
-- **Dereference annotated tags:** `git ls-remote <url> 'refs/tags/<tag>^{}'`.
-- **The one carve-out:** `cms-platform` refs stay on its release tag.
-
-`sha_pinning_required: true` stays on; a locked tag satisfies it.
 
 ## A test that can signal can kill every session
 
